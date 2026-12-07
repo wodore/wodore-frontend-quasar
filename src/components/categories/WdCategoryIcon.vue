@@ -15,8 +15,10 @@ import { computed, ref, watch } from 'vue';
 import { publicApiBase } from '@services/apiBase';
 
 interface Props {
-  /** Category identifier: `{parent}.{slug}` (e.g. `accommodation.hut`) */
-  identifier: string;
+  /** Category identifier: `{parent}.{slug}` (e.g. `accommodation.hut`) —
+   *  optional when `href` is given (then only the alt text and the
+   *  color-art fallback of a failed mono fetch have nothing to work from). */
+  identifier?: string;
   /**
    * Direct symbol URL from an API response (e.g. `type.symbol.mono`).
    * Always wins over `identifier` when set — better caching, no redirect.
@@ -28,13 +30,20 @@ interface Props {
   size?: number;
   /** Tint color for `mono` (CSS color string; ignored for color/primitive) */
   color?: string;
+  /** Chip look: the glyph on a white rounded tile — a colored mono glyph
+   *  reads on light AND dark panels (map legend + filter options; owner
+   *  decision 2026-12-07). Never inverted in dark mode: the glyph is
+   *  colored, not black. */
+  shield?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  identifier: '',
   href: undefined,
   variant: 'mono',
   size: 24,
   color: undefined,
+  shield: false,
 });
 
 // ---- SVG cache (module-level, shared across all instances) ----
@@ -118,12 +127,51 @@ const style = computed(() => ({
   height: `${props.size}px`,
   ...(props.variant === 'mono' && props.color ? { color: props.color } : {}),
 }));
+
+// ---- Shield (chip) geometry ----
+// The tile takes the requested size; the glyph sits inside the tile's
+// padding and hairline border. 4px radius = the control/chip step of the
+// 4/8/16 ramp (DESIGN.md); the border is the map-control border token, so
+// the white tile still reads as a shape on the light panel.
+const SHIELD_BORDER_PX = 1;
+const shieldPadding = computed(() => Math.round(props.size * 0.13));
+const shieldStyle = computed(() => ({
+  width: `${props.size}px`,
+  height: `${props.size}px`,
+  padding: `${shieldPadding.value}px`,
+}));
+const glyphStyle = computed(() => {
+  const inner = props.size - 2 * shieldPadding.value - 2 * SHIELD_BORDER_PX;
+  return {
+    width: `${inner}px`,
+    height: `${inner}px`,
+    ...(props.variant === 'mono' && props.color ? { color: props.color } : {}),
+  };
+});
 </script>
 
 <template>
+  <!-- Shield: the glyph on a white rounded tile (colored mono glyph, both
+       themes; a failed mono fetch degrades to the color art inside the tile) -->
+  <span v-if="shield" class="wd-cat-icon wd-cat-icon--shield" :style="shieldStyle">
+    <span
+      v-if="variant === 'mono' && inlineSvg"
+      class="wd-cat-icon__glyph"
+      :style="glyphStyle"
+      v-html="inlineSvg"
+    />
+    <img
+      v-else-if="imgSrc"
+      class="wd-cat-icon__glyph"
+      :src="imgSrc"
+      :style="glyphStyle"
+      :alt="identifier"
+    />
+    <span v-else class="wd-cat-icon__glyph" :style="glyphStyle" />
+  </span>
   <!-- Mono: inline SVG so currentColor tints correctly -->
   <span
-    v-if="variant === 'mono' && inlineSvg"
+    v-else-if="variant === 'mono' && inlineSvg"
     class="wd-cat-icon"
     :style="style"
     v-html="inlineSvg"
@@ -146,6 +194,19 @@ const style = computed(() => ({
   width: 100%;
   height: 100%;
   display: block;
+}
+.wd-cat-icon--shield {
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid var(--wd-ctl-border);
+  border-radius: 4px;
+}
+.wd-cat-icon__glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  line-height: 0;
 }
 .wd-cat-icon--empty {
   border-radius: 50%;

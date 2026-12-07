@@ -84,6 +84,8 @@ vi.mock('@clients/index', () => ({
           identifier: 'accommodation.hut',
           symbol_color: null,
           symbol_primitive: null,
+          symbol_mono: 'https://api.test/media/symbols/mono__hut.svg',
+          color: '#718096',
         },
         {
           slug: 'bivouac',
@@ -91,6 +93,8 @@ vi.mock('@clients/index', () => ({
           identifier: 'accommodation.bivouac',
           symbol_color: null,
           symbol_primitive: null,
+          symbol_mono: 'https://api.test/media/symbols/mono__bivouac.svg',
+          color: '#6B8F3D',
         },
       ],
       error: undefined,
@@ -132,6 +136,17 @@ function hutsOverlayItem(): Record<string, unknown> {
           mapProperty: 'mode',
         },
       ],
+      legend: {
+        sections: [
+          // Category-driven section — compiled with EMPTY items
+          {
+            title: 'Accommodation',
+            type: 'symbol_dual',
+            category: 'amenity.accommodation',
+            items: [],
+          },
+        ],
+      },
     },
   };
 }
@@ -150,6 +165,20 @@ describe('overlay config store (category-driven filters)', () => {
       }>
     ).find(o => o.name === 'huts');
     return huts?.config?.filters?.find(f => f.id === 'hutTypes');
+  }
+
+  function hutsLegendSection():
+    | import('@stores/map/overlay-configs/types').LegendSection
+    | undefined {
+    const huts = (
+      overlayStore.overlays as unknown as Array<{
+        name: string;
+        config?: { legend?: { sections?: unknown[] } };
+      }>
+    ).find(o => o.name === 'huts');
+    return huts?.config?.legend?.sections?.[0] as
+      | import('@stores/map/overlay-configs/types').LegendSection
+      | undefined;
   }
 
   beforeAll(async () => {
@@ -192,6 +221,20 @@ describe('overlay config store (category-driven filters)', () => {
       'accommodation.bivouac',
     ]);
     expect(filter!.options?.map(o => o.label)).toEqual(['Hut', 'Bivouac']);
+    // The tinted-glyph chips (filter options + legend) need the MONO
+    // symbol and the kind color next to the color art.
+    expect(filter!.options?.map(o => [o.iconMono, o.color])).toEqual([
+      ['https://api.test/media/symbols/mono__hut.svg', '#718096'],
+      ['https://api.test/media/symbols/mono__bivouac.svg', '#6B8F3D'],
+    ]);
+
+    const section = hutsLegendSection();
+    expect(
+      section?.items.map(i => [i.metadata?.identifier, i.metadata?.iconMono, i.color])
+    ).toEqual([
+      ['accommodation.hut', 'https://api.test/media/symbols/mono__hut.svg', '#718096'],
+      ['accommodation.bivouac', 'https://api.test/media/symbols/mono__bivouac.svg', '#6B8F3D'],
+    ]);
   });
 
   it('repopulates options after a later catalog swap (progressive emit)', async () => {

@@ -8,6 +8,7 @@
 
 import { computed, ref } from 'vue';
 import { useEventListener } from '@vueuse/core';
+import WdCategoryIcon from '@components/categories/WdCategoryIcon.vue';
 import type { FilterDefinition } from '@stores/map/overlay-configs/types';
 
 interface Props {
@@ -112,8 +113,20 @@ function toggleOption(value: string) {
         :class="{ 'option-inactive': !selectedValues.includes(option.value as string) }"
         @click="toggleOption(option.value as string)"
       >
-        <q-item-section avatar v-if="option.iconColor || option.iconPrimitive">
-          <q-avatar size="32px" square class="icon-container">
+        <q-item-section avatar v-if="option.iconMono || option.iconColor || option.iconPrimitive">
+          <!-- Category glyph: the MONO symbol tinted with the kind color, on
+               a white tile (owner decision 2026-12-07) — not the color art.
+               Options without a mono symbol keep the plain image. -->
+          <WdCategoryIcon
+            v-if="option.iconMono"
+            :href="option.iconMono"
+            :identifier="option.value"
+            variant="mono"
+            shield
+            :size="32"
+            :color="option.color"
+          />
+          <q-avatar v-else size="32px" square class="icon-container">
             <img
               :src="option.iconColor || option.iconPrimitive"
               :alt="option.label"
@@ -208,7 +221,8 @@ function toggleOption(value: string) {
   opacity: 0.5;
 }
 
-.option-inactive img {
+.option-inactive img,
+.option-inactive .wd-cat-icon {
   filter: grayscale(100%);
 }
 

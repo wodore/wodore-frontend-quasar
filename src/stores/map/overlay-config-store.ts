@@ -235,6 +235,7 @@ export const useOverlayConfigStore = defineStore('overlayConfig', () => {
         description: category.description || undefined,
         iconColor: category.symbol_color || undefined,
         iconPrimitive: category.symbol_primitive || undefined,
+        iconMono: category.symbol_mono || undefined,
         color: category.color || undefined,
       })
     );
@@ -295,6 +296,7 @@ export const useOverlayConfigStore = defineStore('overlayConfig', () => {
       color: category.color || undefined,
       dash: category.dash || undefined,
       metadata: {
+        identifier: category.identifier,
         iconColor: category.symbol_color,
         iconPrimitive: category.symbol_primitive,
         iconMono: category.symbol_mono,
