@@ -97,15 +97,9 @@ vi.mock('@clients/index', () => ({
   },
 }));
 
-interface FilterDef {
-  id: string;
-  type: string;
-  options?: Array<{ value: string; label: string }>;
-  category?: string;
-  defaultValue?: unknown;
-  mapLayers?: string[];
-  mapProperty?: string;
-}
+/** View of the loosely typed config objects under test — the store's own
+ *  filter shape, so the reads below line up with isFilterActive. */
+type FilterDef = import('@stores/map/overlay-configs/types').FilterDefinition;
 
 /** A catalog-compiled huts overlay carrying the accommodation filter. */
 function hutsOverlayItem(): Record<string, unknown> {
@@ -206,13 +200,32 @@ describe('overlay config store (category-driven filters)', () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(hutTypesFilter()?.options?.length).toBe(2);
 
-    // A second swap replaces the config objects with fresh (empty) ones
-    // — the population must run again.
+    // A second swap replaces the config objects with freshly compiled
+    // (empty) ones. The swap itself now hands the populated options over
+    // (no blank window — a menu-only swap never re-runs the population,
+    // see below) …
     (
       overlayStore as unknown as { applyCatalogOverlays: (items: never[]) => void }
     ).applyCatalogOverlays([hutsOverlayItem() as never]);
-    expect(hutTypesFilter()?.options).toBeUndefined();
+    const carried = hutTypesFilter()?.options;
+    expect(carried?.length).toBe(2);
 
+    // … and the epoch-driven population still runs again on top, for the
+    // swapped-in config object (a fresh options array replaces the copy).
+    await vi.advanceTimersByTimeAsync(500);
+    expect(hutTypesFilter()?.options?.length).toBe(2);
+    expect(hutTypesFilter()?.options).not.toBe(carried);
+
+    // A MENU-ONLY swap (an unchanged warm-boot revalidation) lifts no
+    // epoch: nothing re-runs the population — the handed-over options are
+    // the only thing keeping the filter usable (owner report: filters and
+    // legends went blank on every warm boot).
+    (
+      overlayStore as unknown as {
+        applyCatalogOverlays: (items: never[], opts?: { bumpEpoch?: boolean }) => void;
+      }
+    ).applyCatalogOverlays([hutsOverlayItem() as never], { bumpEpoch: false });
+    expect(hutTypesFilter()?.options?.map(o => o.label)).toEqual(['Hut', 'Bivouac']);
     await vi.advanceTimersByTimeAsync(500);
     expect(hutTypesFilter()?.options?.length).toBe(2);
   });

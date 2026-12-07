@@ -19,6 +19,41 @@ import { useUserSettingsStore } from '@stores/user-settings-store';
 //import type { Emitter } from 'mitt';
 import { storageGet, storageSet, storageHas } from '@services/storage';
 
+/**
+ * Carry the runtime-populated, category-driven config parts across a
+ * catalog swap. The catalog compiles category-driven filters and legend
+ * sections with EMPTY options/items — overlay-config-store fills them from
+ * the category API after the epoch-driven swap signal. A menu-only swap
+ * (an unchanged revalidation — every warm boot's background refresh)
+ * replaces the items WITHOUT lifting that signal, so the freshly compiled,
+ * still-empty config silently wiped the populated options and legend
+ * items: filters and legends stayed blank for the rest of the session
+ * (owner report, lane 2026-12-07). Unchanged content ⇒ same categories ⇒
+ * the live values are the right ones; a changed catalog lifts the epoch
+ * and re-populates on its own. Incoming values that are already populated
+ * are left untouched.
+ */
+function carryOverPopulatedConfig(
+  previous: OverlaySwitchItem | undefined,
+  next: OverlaySwitchItem
+): void {
+  const from = previous?.config;
+  const to = next.config;
+  if (!from || !to) return;
+  for (const filter of to.filters ?? []) {
+    if (!filter.category || (filter.options?.length ?? 0) > 0) continue;
+    const populated = from.filters?.find(f => f.id === filter.id && (f.options?.length ?? 0) > 0);
+    if (populated?.options) filter.options = [...populated.options];
+  }
+  for (const section of to.legend?.sections ?? []) {
+    if (!section.category || section.items.length > 0) continue;
+    const populated = from.legend?.sections?.find(
+      s => s.title === section.title && s.items.length > 0
+    );
+    if (populated) section.items = populated.items.map(item => ({ ...item }));
+  }
+}
+
 export const useOverlayStore = defineStore('overlay', () => {
   function toggleOverlay(s: OverlaySwitchItem): boolean {
     s.active = s.active ? false : true;
@@ -88,15 +123,17 @@ export const useOverlayStore = defineStore('overlay', () => {
     // pattern as activeGroupLayers) — items are OverlaySwitchItem.
     const live = overlays as unknown as OverlaySwitchItem[];
     const state = new Map(live.map(o => [o.name, { active: o.active, show: o.show }]));
+    // The outgoing items still hold the runtime-populated config parts —
+    // hand them to the incoming ones right after the splice below.
+    const previous = new Map(live.map(o => [o.name, o]));
     // splice keeps the array identity (component references stay valid).
     live.splice(0, overlays.length, ...(catalogItems as OverlaySwitchItem[]));
+    for (const o of live) carryOverPopulatedConfig(previous.get(o.name), o);
     // First application: adopt the persisted state; later swaps keep the
     // live state (the user may have toggled since boot).
     const adoptPersisted = state.size === 0;
     const activeGroupView = adoptPersisted ? getActiveGroup(groupSettings) : null;
-    // SAFETY: same widened cast as above — reading/writing active/show,
-    // fields every catalog item sets.
-    for (const o of overlays as unknown as OverlaySwitchItem[]) {
+    for (const o of live) {
       const s = adoptPersisted ? savedOverlayState(o.name) : state.get(o.name);
       if (s) {
         o.active = s.active;
