@@ -11,25 +11,30 @@ const props = withDefaults(
     icon?: string | null;
     /** Pre-resolved asset URL (e.g. from a search result) — skips lookup. */
     url?: string | null;
+    /** Force the mono treatment for a pre-resolved `url`: the glyph is a
+     *  black silhouette, inverted on dark surfaces (the `--mono` class
+     *  the `@mono` suffix of an `icon` ref selects on its own). */
+    mono?: boolean;
     size?: number;
   }>(),
   {
     icon: null,
     url: null,
+    mono: false,
     size: 20,
   }
 );
 
 const resolvedUrl = ref<string | null>(props.url ?? null);
-const mono = ref(false);
+const isMono = ref(false);
 let requestSeq = 0;
 
 watch(
-  () => [props.icon, props.url] as const,
-  async ([icon, url]) => {
+  () => [props.icon, props.url, props.mono] as const,
+  async ([icon, url, mono]) => {
     const seq = ++requestSeq;
     const parsed = parseIconRef(icon);
-    mono.value = parsed?.style === 'mono';
+    isMono.value = mono || parsed?.style === 'mono';
     if (url) {
       resolvedUrl.value = url;
       return;
@@ -49,7 +54,7 @@ watch(
   <img
     v-if="resolvedUrl"
     class="wd-backend-icon"
-    :class="{ 'wd-backend-icon--mono': mono }"
+    :class="{ 'wd-backend-icon--mono': isMono }"
     :src="resolvedUrl"
     :width="size"
     :height="size"

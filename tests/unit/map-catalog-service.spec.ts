@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import * as allure from 'allure-js-commons';
-import { storageClear } from '@services/storage';
+import { storageClear, storageGet, storageSet } from '@services/storage';
 import {
   resolveTokens,
   collectTokens,
   gpuSpec,
   styleVariantUrl,
+  absolutizeCatalogUrl,
   absolutizeStyleUrl,
   fetchMapCatalog,
   clearMapCatalogCache,
@@ -14,6 +15,7 @@ import {
   serializeOpacityCurve,
   persistLayers,
   loadPersistedLayers,
+  isCurrentLayerShape,
 } from '@services/map-catalog';
 
 // The layers/slots fetches ride the generated clientWodore — mock
@@ -31,7 +33,8 @@ function layerSummary(overrides: Record<string, unknown> = {}): Record<string, u
     role: 'overlay',
     name: 'Mountain bike routes',
     description: '',
-    icon: 'mtb',
+    icon_url: null,
+    icon_color: null,
     icon_badge: '',
     slot: 'ways',
     order: 4,
@@ -146,7 +149,13 @@ describe('fetchMapCatalog (resolved layers API, backend #331)', () => {
       response: new Response(),
     });
     await fetchMapCatalog('en');
-    const query = layersGet.mock.calls[0]![1]!.params!.query as Record<string, unknown>;
+    // SAFETY: fetchMapCatalog passes exactly one init argument shaped
+    // `{ params: { query } }` (above); the mocked generic GET types its
+    // call arguments as `never` through the overload list, hence the cast.
+    const init = layersGet.mock.calls[0]![1] as unknown as {
+      params: { query: Record<string, unknown> };
+    };
+    const query = init.params.query;
     expect(query.v).toBeUndefined();
     expect(Object.keys(query)).toEqual(['lang']);
   });
@@ -246,6 +255,39 @@ describe('layers snapshot views (persistLayers/loadPersistedLayers)', () => {
     const raw = loadPersistedLayers(null)!;
     expect(raw.profile ?? null).toBeNull();
   });
+
+  it('discards a pre-#576 snapshot (rows without icon_url) — a cold boot instead of fallback glyphs everywhere', () => {
+    // A client that last ran before the category icons (backend #576)
+    // persisted rows carrying the retired icon-library `icon` and no
+    // `icon_url`. Compiling them showed the neutral fallback glyph for
+    // EVERY layer until the refresh settled (the "all icons are
+    // generic" symptom) — such a snapshot is stale, not warm-bootable.
+    const legacy = layerSummary();
+    delete legacy.icon_url;
+    delete legacy.icon_color;
+    legacy.icon = 'fluent-emoji/bank@mono';
+    storageSet('mapLayersCache', {
+      savedAt: new Date().toISOString(),
+      lang: 'en',
+      profile: null,
+      data: [legacy],
+    });
+    expect(loadPersistedLayers(null)).toBeNull();
+    // …and the stale snapshot is dropped: nothing stale survives to the
+    // next boot; the next persist writes the current shape.
+    expect(storageGet('mapLayersCache')).toBeNull();
+    persistLayers(layers(), 'en', null);
+    expect(loadPersistedLayers(null)?.data).toHaveLength(1);
+  });
+
+  it('keys the snapshot shape guard on the icon_url MEMBER, not its value', () => {
+    // `icon_url: null` (a layer without an icon) is a current row —
+    // only the member's absence marks a pre-#576 row.
+    expect(isCurrentLayerShape(layerSummary() as never)).toBe(true);
+    expect(isCurrentLayerShape({ slug: 'legacy', icon: 'fluent-emoji/bank@mono' } as never)).toBe(
+      false
+    );
+  });
 });
 
 describe('map catalog URLs', () => {
@@ -297,6 +339,27 @@ describe('map catalog URLs', () => {
       'https://api.maptiler.com/maps/x?key=k'
     );
     delete process.env.WODORE_API_HOST;
+  });
+
+  it('absolutizes layer icon URLs (backend #576) like style URLs — media on the API origin', () => {
+    process.env.WODORE_API_HOST = 'https://hub.example.com';
+    // `icon_url` is root-relative media (`/media/symbols/…`): an <img>
+    // src resolved against the PAGE origin would 404 on every deploy
+    // that does not host the API on the same origin (the #285 class).
+    expect(absolutizeCatalogUrl('/media/symbols/mono__finance_bb6b02dcb7.svg')).toBe(
+      'https://hub.example.com/media/symbols/mono__finance_bb6b02dcb7.svg'
+    );
+    // Same rule as style URLs — one implementation, two names.
+    expect(absolutizeCatalogUrl('/v1/map/styles/x.json?spec=high')).toBe(
+      absolutizeStyleUrl('/v1/map/styles/x.json?spec=high')
+    );
+    expect(absolutizeCatalogUrl('https://cdn.example.com/glyph.svg')).toBe(
+      'https://cdn.example.com/glyph.svg'
+    );
+    delete process.env.WODORE_API_HOST;
+    // Without an API host (SSR-less tests, unset env) the path stays as
+    // served — never resolved against the page origin.
+    expect(absolutizeCatalogUrl('/media/symbols/x.svg')).toBe('/media/symbols/x.svg');
   });
 
   it('regression #285: style_url from /v1/map/layers resolves against WODORE_API_HOST, never the page origin', () => {

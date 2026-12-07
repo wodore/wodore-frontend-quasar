@@ -80,7 +80,6 @@ describe('overlay group switching (store state)', () => {
           active: false,
           show: true,
           onLayer: 'ways',
-          icon: 'huts',
           style: { version: 8, sources: {}, layers: [] },
         }) as never
     );

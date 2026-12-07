@@ -45,7 +45,22 @@ export interface MapCatalogLayer {
   role: 'basemap' | 'overlay' | string;
   name: string;
   description: string;
-  icon: string;
+  /** Menu icon (backend #576): the mono SVG glyph of the layer's
+   *  category — its `primary`, else first `legend`, else first `filter`
+   *  category — or an icon-library override set on the layer. A
+   *  ROOT-RELATIVE media path for owned symbols (`/media/symbols/
+   *  mono__….svg`): absolutize against the API origin like `style_url`
+   *  (`absolutizeCatalogUrl` — the #285 bug class), absolute URLs pass
+   *  through. Null when the layer has neither a category nor an
+   *  override (the overlay control shows a neutral generic glyph). */
+  icon_url: string | null;
+  /** Hex color of the icon's category — a tint HINT only. Owner
+   *  decision 2026-12-07: icons render black by default (an `<img>`
+   *  cannot be tinted; a mask-image treatment would be needed). Null
+   *  for icon-library overrides. */
+  icon_color: string | null;
+  /** Country code on the country-scoped layers (e.g. `ch`), ''
+   *  otherwise. Carried in the DTO only — no UI renders it yet. */
   icon_badge: string;
   slot: string | null;
   order: number;
@@ -327,6 +342,14 @@ export function styleVariantUrl(styleUrl: string, opts: StyleVariantOptions = {}
 
 /** Absolutize a catalog variant's style URL (root-relative → API origin). */
 export function absolutizeStyleUrl(url: string): string {
+  return absolutizeCatalogUrl(url);
+}
+
+/** Absolutize a root-relative catalog asset URL — a style document OR a
+ *  media asset such as a layer's `icon_url`: both are served by the API
+ *  origin (CDN base when configured), never the page origin. Absolute
+ *  URLs (external styles) pass through untouched. */
+export function absolutizeCatalogUrl(url: string): string {
   if (/^https?:\/\//i.test(url)) return url;
   const base = apiBase();
   if (!base) return url;
@@ -401,7 +424,6 @@ export interface PersistedLayers {
   profile?: 'subset' | null;
   data: MapCatalogLayer[];
 }
-
 export function persistLayers(
   layers: MapCatalogLayer[],
   lang: string,
@@ -421,17 +443,37 @@ export function persistLayers(
  *  session must not warm-boot the default rows — the #362 gap class —
  *  nor a MapLibre session the subset ones); migrates away the legacy
  *  pre-#331 cache keys when present. Pre-profile snapshots (no
- *  `profile` field) read as the default view. */
+ *  `profile` field) read as the default view; pre-#576 snapshots (rows
+ *  without `icon_url`) are DISCARDED — see `isCurrentLayerShape`. */
 export function loadPersistedLayers(profile: 'subset' | null = null): PersistedLayers | null {
   for (const legacy of LEGACY_CACHE_KEYS) {
     if (storageGet(legacy) !== null) storageRemove(legacy);
   }
-  const cached = storageGet(
-    profile === 'subset' ? LAYERS_CACHE_SUBSET_KEY : LAYERS_CACHE_KEY
-  ) as PersistedLayers | null;
+  const key = profile === 'subset' ? LAYERS_CACHE_SUBSET_KEY : LAYERS_CACHE_KEY;
+  const cached = storageGet(key) as PersistedLayers | null;
   if (!cached || !Array.isArray(cached.data)) return null;
   if ((cached.profile ?? null) !== profile) return null; // other view's snapshot
+  if (!cached.data.every(isCurrentLayerShape)) {
+    // A snapshot from before the category icons (backend #576) would
+    // compile into the neutral fallback glyph for EVERY layer until the
+    // refresh settles — the "all icons are generic" symptom. Treat it
+    // as stale: drop it, so the stores cold-boot (explicit loading
+    // state, then the fresh catalog) — once per client, the next
+    // persist writes the current shape.
+    storageRemove(key);
+    return null;
+  }
   return cached;
+}
+
+/** Persisted-row shape guard: every catalog entry since backend #576
+ *  carries `icon_url` (null when the layer has no icon). A row without
+ *  the member is a pre-#576 row — it holds the retired icon-library
+ *  `icon`, which nothing renders any more. */
+export function isCurrentLayerShape(row: MapCatalogLayer): boolean {
+  // Persisted rows are untrusted JSON at runtime — hasOwn asks for the
+  // member itself, whatever the static type claims.
+  return Object.hasOwn(row, 'icon_url');
 }
 
 /** Persisted-basemap cache (pre-#434) — purged once; freshness now

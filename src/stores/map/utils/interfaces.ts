@@ -57,7 +57,15 @@ export interface OverlaySwitchItem {
   show?: boolean;
   active?: boolean;
   onLayer: LayerNames;
-  icon: string;
+  /** Menu icon: the catalog `icon_url` absolutized against the API
+   *  origin (backend #576 — the layer category's mono SVG). Undefined
+   *  when the layer has no icon: the overlay control renders a neutral
+   *  generic glyph. */
+  iconUrl?: string;
+  /** Catalog `icon_color` — the category's tint hint, carried for a
+   *  future treatment. NOT rendered (owner decision 2026-12-07: layer
+   *  icons render black). */
+  iconColor?: string;
   style: StyleSpecification; //| string;
   opacity?: OpacitySpecification;
 

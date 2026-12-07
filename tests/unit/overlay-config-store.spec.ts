@@ -115,7 +115,6 @@ function hutsOverlayItem(): Record<string, unknown> {
     active: false,
     show: true,
     onLayer: 'ways',
-    icon: 'huts',
     style: { version: 8, sources: {}, layers: [] },
     config: {
       filters: [
