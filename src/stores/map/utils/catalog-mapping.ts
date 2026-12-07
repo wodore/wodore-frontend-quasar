@@ -12,7 +12,11 @@
  */
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
-import { absolutizeCatalogUrl, type MapCatalogLayer, type MapLayerParameter } from '@services/map-catalog';
+import {
+  absolutizeCatalogUrl,
+  type MapCatalogLayer,
+  type MapLayerParameter,
+} from '@services/map-catalog';
 import type {
   BasemapSwitchItem,
   LayerNames,

@@ -356,6 +356,11 @@ describe('map catalog URLs', () => {
     expect(absolutizeCatalogUrl('https://cdn.example.com/glyph.svg')).toBe(
       'https://cdn.example.com/glyph.svg'
     );
+    // Any other absolute scheme passes through too — the interaction
+    // suite stamps a data-URL glyph onto catalog rows for its checks.
+    expect(absolutizeCatalogUrl('data:image/svg+xml;base64,AAAA')).toBe(
+      'data:image/svg+xml;base64,AAAA'
+    );
     delete process.env.WODORE_API_HOST;
     // Without an API host (SSR-less tests, unset env) the path stays as
     // served — never resolved against the page origin.
