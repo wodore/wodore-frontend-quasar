@@ -3,11 +3,11 @@
 // Catalog swaps must not wipe the runtime-populated, category-driven
 // config parts. The catalog compiles category-driven filters and legend
 // sections with EMPTY options/items; overlay-config-store fills them from
-// the category API after the epoch-driven swap signal. A menu-only swap
-// (an unchanged warm-boot revalidation) replaces the items WITHOUT lifting
-// that signal — the freshly compiled, still-empty config used to wipe the
-// populated options and legend items: filters and legends went blank for
-// the rest of the session (owner report, lane 2026-12-07).
+// the category API after the swap signal. A menu-only swap (an unchanged
+// warm-boot revalidation) replaces the items WITHOUT lifting the epoch —
+// the freshly compiled, still-empty config used to wipe the populated
+// options and legend items: filters and legends went blank for the rest
+// of the session (owner report, lane 2026-12-07).
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 
@@ -38,20 +38,32 @@ vi.mock('quasar', async importOriginal => {
 });
 
 import { useOverlayStore } from '@stores/map/overlay-store';
-import type { OverlaySwitchItem } from '@stores/map/utils/interfaces';
+import type { OverlayConfig } from '@stores/map/overlay-configs/types';
 
-const style = { version: 8, sources: {}, layers: [] } as unknown as OverlaySwitchItem['style'];
+/** Minimal view of an overlay item — the store's own type carries the
+ *  recursive maplibre style into every comparison (TS2589), and the swap
+ *  logic under test reads nothing but name/config. Items enter the store
+ *  through `as never` (the convention of the sibling store specs). */
+interface SwapItem {
+  name: string;
+  label: string;
+  show: boolean;
+  active: boolean;
+  onLayer: string;
+  style: unknown;
+  config: OverlayConfig;
+}
 
 /** A catalog-compiled item; `populated` adds what overlay-config-store
  *  fills in afterwards (category-driven filter options + legend items). */
-function hutsItem(populated: boolean, name = 'huts'): OverlaySwitchItem {
+function hutsItem(populated: boolean, name = 'huts'): SwapItem {
   return {
     name,
     label: 'Huts',
     show: true,
     active: true,
     onLayer: 'ways',
-    style,
+    style: {},
     config: {
       filters: [
         {
@@ -84,7 +96,9 @@ function hutsItem(populated: boolean, name = 'huts'): OverlaySwitchItem {
             title: 'Accommodation',
             type: 'symbol_dual',
             category: 'amenity.accommodation',
-            items: populated ? [{ label: 'Hut' }, { label: 'Bivouac' }] : [],
+            items: populated
+              ? [{ label: 'Hut', metadata: { iconColor: 'hut.svg' } }, { label: 'Bivouac' }]
+              : [],
           },
           // Static legend — compiled WITH its items
           { title: 'Lines', type: 'line', items: [{ label: 'Main', color: '#cc1f0c' }] },
@@ -94,8 +108,19 @@ function hutsItem(populated: boolean, name = 'huts'): OverlaySwitchItem {
   };
 }
 
-const categoryFilter = (item: OverlaySwitchItem) => item.config?.filters?.[0];
-const categoryLegend = (item: OverlaySwitchItem) => item.config?.legend?.sections?.[0];
+/** Narrow store view — the real store type carries the recursive maplibre
+ *  style through `overlays` into every use (TS2589); the swap logic under
+ *  test exposes nothing else. Same pattern as the sibling store specs. */
+interface OverlayStoreView {
+  overlays: SwapItem[];
+  overlaysEpoch: number;
+  overlaysRevision: number;
+  applyCatalogOverlays: (items: never[], opts?: { bumpEpoch?: boolean }) => void;
+}
+const useStore = () => useOverlayStore() as unknown as OverlayStoreView;
+const liveItems = () => useStore().overlays;
+const categoryFilter = (item: SwapItem | undefined) => item?.config?.filters?.[0];
+const categoryLegend = (item: SwapItem | undefined) => item?.config?.legend?.sections?.[0];
 
 describe('applyCatalogOverlays — runtime-populated config survives swaps', () => {
   beforeEach(() => {
@@ -103,49 +128,71 @@ describe('applyCatalogOverlays — runtime-populated config survives swaps', () 
   });
 
   it('menu-only swap keeps the populated filter options and legend items', () => {
-    const store = useOverlayStore();
-    store.applyCatalogOverlays([hutsItem(true)]);
+    const store = useStore();
+    store.applyCatalogOverlays([hutsItem(true) as never]);
     const epoch = store.overlaysEpoch;
-    store.applyCatalogOverlays([hutsItem(false)], { bumpEpoch: false });
-    // No epoch lift — overlay-config-store gets no re-population signal,
-    // so the swap itself has to preserve what was populated.
+    store.applyCatalogOverlays([hutsItem(false) as never], { bumpEpoch: false });
+    // No epoch lift — the map content did not change, so the swap itself
+    // has to preserve what was populated.
     expect(store.overlaysEpoch).toBe(epoch);
-    const item = store.overlays[0]!;
+    const item = liveItems()[0];
     expect(categoryFilter(item)?.options?.map(o => o.value)).toEqual(['hut', 'bivouac']);
     expect(categoryLegend(item)?.items.map(i => i.label)).toEqual(['Hut', 'Bivouac']);
   });
 
-  it('hands over copies, not the outgoing references', () => {
-    const store = useOverlayStore();
+  it('hands over BY VALUE — the outgoing objects never leak into the swapped-in item', () => {
+    const store = useStore();
     const populated = hutsItem(true);
-    store.applyCatalogOverlays([populated]);
-    store.applyCatalogOverlays([hutsItem(false)], { bumpEpoch: false });
-    const item = store.overlays[0]!;
-    expect(categoryFilter(item)?.options).not.toBe(categoryFilter(populated)?.options);
+    store.applyCatalogOverlays([populated as never]);
+    store.applyCatalogOverlays([hutsItem(false) as never], { bumpEpoch: false });
+    const item = liveItems()[0];
     expect(categoryFilter(item)?.options).toEqual(categoryFilter(populated)?.options);
-    expect(categoryLegend(item)?.items[0]).not.toBe(categoryLegend(populated)?.items[0]);
     expect(categoryLegend(item)?.items).toEqual(categoryLegend(populated)?.items);
+    // Mutate what the outgoing item still references: the swapped-in copy
+    // must not see it (option objects, legend items AND their metadata
+    // are copied, never shared).
+    const outgoingOption = categoryFilter(populated)?.options?.[0];
+    const outgoingLegend = categoryLegend(populated)?.items[0];
+    const outgoingMeta = outgoingLegend?.metadata;
+    if (outgoingOption) outgoingOption.label = 'MUTATED';
+    if (outgoingLegend) outgoingLegend.label = 'MUTATED';
+    if (outgoingMeta) outgoingMeta.iconColor = 'mutated.svg';
+    expect(categoryFilter(item)?.options?.map(o => o.label)).toEqual(['Hut', 'Bivouac']);
+    expect(categoryLegend(item)?.items.map(i => i.label)).toEqual(['Hut', 'Bivouac']);
+    expect(categoryLegend(item)?.items[0]?.metadata?.iconColor).toBe('hut.svg');
+  });
+
+  it('lifts the revision on every swap — the epoch only when asked', () => {
+    const store = useStore();
+    store.applyCatalogOverlays([hutsItem(true) as never]);
+    const epoch = store.overlaysEpoch;
+    const revision = store.overlaysRevision;
+    store.applyCatalogOverlays([hutsItem(false) as never], { bumpEpoch: false });
+    expect(store.overlaysEpoch).toBe(epoch); // no map-content change …
+    expect(store.overlaysRevision).toBe(revision + 1); // … but the items were swapped
+    store.applyCatalogOverlays([hutsItem(false) as never]);
+    expect(store.overlaysEpoch).toBe(epoch + 1);
+    expect(store.overlaysRevision).toBe(revision + 2);
   });
 
   it('never overwrites values the incoming item already carries', () => {
-    const store = useOverlayStore();
-    store.applyCatalogOverlays([hutsItem(true)]);
+    const store = useStore();
+    store.applyCatalogOverlays([hutsItem(true) as never]);
     const changed = hutsItem(true);
     const filter = categoryFilter(changed);
     if (filter) filter.options = [{ value: 'rescue_point', label: 'Rescue point' }];
-    store.applyCatalogOverlays([changed], { bumpEpoch: false });
-    expect(categoryFilter(store.overlays[0]!)?.options?.map(o => o.value)).toEqual([
-      'rescue_point',
-    ]);
+    store.applyCatalogOverlays([changed as never], { bumpEpoch: false });
+    expect(categoryFilter(liveItems()[0])?.options?.map(o => o.value)).toEqual(['rescue_point']);
   });
 
   it('leaves static config and overlays without a predecessor alone', () => {
-    const store = useOverlayStore();
-    store.applyCatalogOverlays([hutsItem(true)]);
-    store.applyCatalogOverlays([hutsItem(false), hutsItem(false, 'accommodations')], {
-      bumpEpoch: false,
-    });
-    const [huts, added] = store.overlays;
+    const store = useStore();
+    store.applyCatalogOverlays([hutsItem(true) as never]);
+    store.applyCatalogOverlays(
+      [hutsItem(false) as never, hutsItem(false, 'accommodations') as never],
+      { bumpEpoch: false }
+    );
+    const [huts, added] = liveItems();
     // A newly listed overlay has no populated predecessor: its
     // category-driven parts stay empty for the config store's own init.
     expect(added && categoryFilter(added)?.options).toBeUndefined();

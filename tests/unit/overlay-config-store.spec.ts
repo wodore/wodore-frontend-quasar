@@ -10,6 +10,7 @@
 // nothing.
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
+import { clientWodore } from '@clients/index';
 
 const setFilterCalls: Array<[string, unknown]> = [];
 
@@ -217,17 +218,61 @@ describe('overlay config store (category-driven filters)', () => {
     expect(hutTypesFilter()?.options).not.toBe(carried);
 
     // A MENU-ONLY swap (an unchanged warm-boot revalidation) lifts no
-    // epoch: nothing re-runs the population — the handed-over options are
-    // the only thing keeping the filter usable (owner report: filters and
-    // legends went blank on every warm boot).
+    // epoch, but the REVISION. The swap hands the populated options over
+    // right away — no blank window (owner report: filters and legends went
+    // blank on every warm boot) …
+    const epochBeforeMenuOnlySwap = overlayStore.overlaysEpoch;
     (
       overlayStore as unknown as {
         applyCatalogOverlays: (items: never[], opts?: { bumpEpoch?: boolean }) => void;
       }
     ).applyCatalogOverlays([hutsOverlayItem() as never], { bumpEpoch: false });
-    expect(hutTypesFilter()?.options?.map(o => o.label)).toEqual(['Hut', 'Bivouac']);
+    expect(overlayStore.overlaysEpoch).toBe(epochBeforeMenuOnlySwap);
+    const handedOver = hutTypesFilter()?.options;
+    expect(handedOver?.map(o => o.label)).toEqual(['Hut', 'Bivouac']);
+
+    // … and the population runs again from the category cache for the
+    // swapped-in config object (freshly mapped options replace the copy).
     await vi.advanceTimersByTimeAsync(500);
-    expect(hutTypesFilter()?.options?.length).toBe(2);
+    expect(hutTypesFilter()?.options?.map(o => o.label)).toEqual(['Hut', 'Bivouac']);
+    expect(hutTypesFilter()?.options).not.toBe(handedOver);
+  });
+
+  it('shares one in-flight category request between overlapping population runs', async () => {
+    // Every catalog application triggers a debounced repopulation — at boot
+    // the runs overlap while earlier fetches are still pending. Both must
+    // join the SAME request (the result cache only holds completed fetches).
+    const get = vi.mocked(clientWodore.GET);
+    get.mockClear();
+    configStore.categoryCache.clear();
+    let release: (value: unknown) => void = () => {};
+    get.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          release = resolve;
+        }) as never
+    );
+
+    const first = configStore.resolveCategories('accommodation');
+    const second = configStore.resolveCategories('accommodation');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(get).toHaveBeenCalledTimes(1);
+
+    release({
+      data: [{ slug: 'hut', name: 'Hut', identifier: 'accommodation.hut' }],
+      error: undefined,
+    });
+    const [a, b] = await Promise.all([first, second]);
+    expect(a).toEqual(b);
+    expect(a.map(c => c.identifier)).toEqual(['accommodation.hut']);
+
+    // Completed → cached: a later run issues no request at all.
+    await configStore.resolveCategories('accommodation');
+    expect(get).toHaveBeenCalledTimes(1);
+
+    // Leave the shared cache as found — the sibling specs expect the
+    // default two-type mock response on their own fetches.
+    configStore.categoryCache.clear();
   });
 
   it('applies a multi-select filter to the configured map layers', async () => {

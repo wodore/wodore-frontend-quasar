@@ -43,14 +43,21 @@ function carryOverPopulatedConfig(
   for (const filter of to.filters ?? []) {
     if (!filter.category || (filter.options?.length ?? 0) > 0) continue;
     const populated = from.filters?.find(f => f.id === filter.id && (f.options?.length ?? 0) > 0);
-    if (populated?.options) filter.options = [...populated.options];
+    // By value: the outgoing item (and anything still holding it) must
+    // never share option/legend objects with the swapped-in item.
+    if (populated?.options) filter.options = populated.options.map(option => ({ ...option }));
   }
   for (const section of to.legend?.sections ?? []) {
     if (!section.category || section.items.length > 0) continue;
     const populated = from.legend?.sections?.find(
       s => s.title === section.title && s.items.length > 0
     );
-    if (populated) section.items = populated.items.map(item => ({ ...item }));
+    if (!populated) continue;
+    section.items = populated.items.map(item => {
+      const copy = { ...item };
+      if (item.metadata) copy.metadata = { ...item.metadata };
+      return copy;
+    });
   }
 }
 
@@ -93,6 +100,14 @@ export const useOverlayStore = defineStore('overlay', () => {
   // active overlay's map layers once per catalog row).
   const overlaysEpoch = ref(0);
   const parametersEpoch = ref(0);
+
+  /** Lifted on EVERY catalog application — including the menu-only swaps
+   *  that leave the epoch alone (unchanged revalidations: every warm
+   *  boot's background refresh, tab-focus revalidations). The swapped-in
+   *  items are freshly compiled with empty category-driven options;
+   *  overlay-config-store keys its debounced category re-population on
+   *  this signal (its cache makes the re-run a cheap remap). */
+  const overlaysRevision = ref(0);
 
   /** Bump the catalog-swap epoch WITHOUT replacing items — the
    *  idle-gated apply after a tab-focus style revalidation (the items
@@ -150,6 +165,7 @@ export const useOverlayStore = defineStore('overlay', () => {
       }
     }
     mergeLayerGroups();
+    overlaysRevision.value += 1;
     if (opts?.bumpEpoch !== false) overlaysEpoch.value += 1;
   }
 
@@ -350,6 +366,7 @@ export const useOverlayStore = defineStore('overlay', () => {
     // (fallback/huts-visibility) off it.
     savedOverlayState,
     overlaysEpoch,
+    overlaysRevision,
     parametersEpoch,
     // Layer groups
     groupSettings,
