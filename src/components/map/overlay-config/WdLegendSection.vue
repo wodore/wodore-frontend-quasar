@@ -6,6 +6,7 @@
  * Supports multiple rendering modes for symbols and geometric shapes.
  */
 
+import WdCategoryIcon from '@components/categories/WdCategoryIcon.vue';
 import type { LegendItem, LegendSection } from '@stores/map/overlay-configs/types';
 
 interface Props {
@@ -37,7 +38,19 @@ function dashStyle(item: LegendItem): Record<string, string> {
         <q-item-section side>
           <!-- Symbol: Detailed Icon Only -->
           <template v-if="section.type === 'symbol_color'">
-            <q-avatar v-if="item.metadata?.iconColor || item.icon" size="38px" square>
+            <!-- Category glyph: the MONO symbol tinted with the kind color,
+                 on a white tile (owner decision 2026-12-07) — not the color
+                 art. Legends without a mono symbol keep the plain image. -->
+            <WdCategoryIcon
+              v-if="item.metadata?.iconMono"
+              :href="item.metadata.iconMono"
+              :identifier="item.metadata.identifier"
+              variant="mono"
+              shield
+              :size="38"
+              :color="item.color"
+            />
+            <q-avatar v-else-if="item.metadata?.iconColor || item.icon" size="38px" square>
               <img :src="item.metadata?.iconColor || item.icon" :alt="item.label" />
             </q-avatar>
           </template>
@@ -49,17 +62,37 @@ function dashStyle(item: LegendItem): Record<string, string> {
             </q-avatar>
           </template>
 
-          <!-- Symbol: Monochrome Icon Only -->
+          <!-- Symbol: Monochrome Icon Only (tinted with the kind color) -->
           <template v-else-if="section.type === 'symbol_mono'">
-            <q-avatar v-if="item.metadata?.iconMono || item.icon" size="32px" square>
-              <img :src="item.metadata?.iconMono || item.icon" :alt="item.label" />
+            <WdCategoryIcon
+              v-if="item.metadata?.iconMono"
+              :href="item.metadata.iconMono"
+              :identifier="item.metadata.identifier"
+              variant="mono"
+              shield
+              :size="32"
+              :color="item.color"
+            />
+            <q-avatar v-else-if="item.icon" size="32px" square>
+              <img :src="item.icon" :alt="item.label" />
             </q-avatar>
           </template>
 
           <!-- Symbol: Dual Icons (detailed + simple side-by-side) -->
           <template v-else-if="section.type === 'symbol_dual'">
             <div class="row items-center q-gutter-sm">
-              <q-avatar v-if="item.metadata?.iconColor" size="38px" square>
+              <!-- Tinted mono glyph on its tile (see symbol_color) + the
+                   primitive shape -->
+              <WdCategoryIcon
+                v-if="item.metadata?.iconMono"
+                :href="item.metadata.iconMono"
+                :identifier="item.metadata.identifier"
+                variant="mono"
+                shield
+                :size="38"
+                :color="item.color"
+              />
+              <q-avatar v-else-if="item.metadata?.iconColor" size="38px" square>
                 <img :src="item.metadata.iconColor" :alt="`${item.label} (color)`" />
               </q-avatar>
 

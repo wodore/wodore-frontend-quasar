@@ -41,6 +41,13 @@ export const useOverlayConfigStore = defineStore('overlayConfig', () => {
 
   // Generic category cache: Map<categorySlug, CategoryItem[]>
   const categoryCache = ref<Map<string, CategoryItem[]>>(new Map());
+  /** In-flight category requests per slug. Every catalog application
+   *  triggers a (debounced) repopulation, so runs can overlap at boot —
+   *  they share the pending request instead of issuing it twice (the
+   *  result cache above only knows COMPLETED fetches). Cleared with the
+   *  cache on a locale change: a request started in the old locale must
+   *  not be joined by the new one. */
+  const pendingCategories = new Map<string, Promise<CategoryItem[]>>();
   const categoriesLoading = ref(false);
   const categoriesError = ref<string | null>(null);
 
@@ -109,7 +116,21 @@ export const useOverlayConfigStore = defineStore('overlayConfig', () => {
       console.debug(`[OverlayConfigStore] Using cached categories for '${cacheKey}'`);
       return categoryCache.value.get(cacheKey)!;
     }
+    const pending = pendingCategories.get(cacheKey);
+    if (pending) return pending;
+    const request = requestCategories(config);
+    pendingCategories.set(cacheKey, request);
+    try {
+      return await request;
+    } finally {
+      pendingCategories.delete(cacheKey);
+    }
+  }
 
+  /** One uncached category request — callers go through
+   *  fetchCategoriesFromBackend (result cache + in-flight sharing). */
+  async function requestCategories(config: CategoryConfigObject): Promise<CategoryItem[]> {
+    const cacheKey = config.slug;
     categoriesLoading.value = true;
     categoriesError.value = null;
 
@@ -214,6 +235,7 @@ export const useOverlayConfigStore = defineStore('overlayConfig', () => {
         description: category.description || undefined,
         iconColor: category.symbol_color || undefined,
         iconPrimitive: category.symbol_primitive || undefined,
+        iconMono: category.symbol_mono || undefined,
         color: category.color || undefined,
       })
     );
@@ -274,6 +296,7 @@ export const useOverlayConfigStore = defineStore('overlayConfig', () => {
       color: category.color || undefined,
       dash: category.dash || undefined,
       metadata: {
+        identifier: category.identifier,
         iconColor: category.symbol_color,
         iconPrimitive: category.symbol_primitive,
         iconMono: category.symbol_mono,
@@ -577,8 +600,14 @@ export const useOverlayConfigStore = defineStore('overlayConfig', () => {
   // populated nothing. The swapped-in configs start with empty filter
   // options — without repopulating on every swap, category-driven
   // filters (e.g. the accommodation types) and legends stay empty.
-  // Progressive emits bump the epoch once per settled style — debounce
-  // to repopulate once per burst instead of per emit.
+  // Keyed on the REVISION (every application), not the epoch: an
+  // unchanged revalidation — every warm boot's background refresh — swaps
+  // the items in menu-only WITHOUT lifting the epoch, and the swapped-in
+  // configs used to stay empty for the rest of the session (the swap now
+  // also hands populated parts over, see applyCatalogOverlays — this
+  // re-run replaces them with freshly mapped objects from the cache).
+  // Progressive emits apply several times — debounce to repopulate once
+  // per burst instead of per apply.
   const debouncedInitializeAllOverlays = useDebounceFn(async () => {
     await initializeAllOverlays();
     // Options (re)populated — re-evaluate saved filters now that the
@@ -590,7 +619,7 @@ export const useOverlayConfigStore = defineStore('overlayConfig', () => {
   }, 250);
 
   watch(
-    () => overlayStore.overlaysEpoch,
+    () => overlayStore.overlaysRevision,
     () => {
       console.debug('[OverlayConfigStore] Overlay catalog swapped — repopulating categories');
       debouncedInitializeAllOverlays();
@@ -604,6 +633,7 @@ export const useOverlayConfigStore = defineStore('overlayConfig', () => {
   watch(currentLocale, () => {
     console.debug('[OverlayConfigStore] Locale changed — clearing category cache');
     categoryCache.value.clear();
+    pendingCategories.clear();
     void initializeAllOverlays();
   });
 

@@ -75,7 +75,8 @@ describe('layer-groups', () => {
         'utilities',
         'automotive',
       ]);
-      expect(pois?.icon).toBe('fluent-emoji/pushpin@mono');
+      // Color look like every other group (owner decision 2026-12-07)
+      expect(pois?.icon).toBe('fluent-emoji/pushpin');
       expect(pois?.locked).toBe(true);
     });
 
@@ -221,6 +222,32 @@ describe('layer-groups', () => {
         mockOverlays.map(o => o.name)
       );
       expect(merged.groups.length).toBeGreaterThanOrEqual(3);
+    });
+
+    it('moves a stored POI group off its retired mono default — never a picked icon', () => {
+      // The POI group's icon went from mono to color (owner decision
+      // 2026-12-07). A stored group still carrying the OLD default never
+      // had its icon picked — it follows the new default; a picked icon is
+      // a different ref and stays.
+      const legacy = defaultOverlayGroupSettings();
+      const stored = legacy.groups.find(g => g.slug === 'pois');
+      if (!stored) throw new Error('pois group missing');
+      stored.icon = 'fluent-emoji/pushpin@mono'; // persisted by an older app version
+      const merged = mergeGroups(
+        legacy,
+        mockOverlays.map(o => o.name)
+      );
+      expect(merged.groups.find(g => g.slug === 'pois')?.icon).toBe('fluent-emoji/pushpin');
+
+      const picked = defaultOverlayGroupSettings();
+      const custom = picked.groups.find(g => g.slug === 'pois');
+      if (!custom) throw new Error('pois group missing');
+      custom.icon = 'fluent-emoji/bank@mono'; // the user chose a mono look
+      const kept = mergeGroups(
+        picked,
+        mockOverlays.map(o => o.name)
+      );
+      expect(kept.groups.find(g => g.slug === 'pois')?.icon).toBe('fluent-emoji/bank@mono');
     });
 
     it('does not re-add removed groups', () => {

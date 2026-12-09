@@ -139,9 +139,9 @@ export function createDefaultGroups(): LayerGroup[] {
     {
       slug: 'pois',
       name: 'overlays.groups.pois.name',
-      // Mono look (stored-ref @mono suffix) — the POI group reads as a
-      // utility group, distinct from the activity groups' color icons
-      icon: 'fluent-emoji/pushpin@mono',
+      // Color look like every other group (owner decision 2026-12-07 —
+      // the retired mono default is migrated below)
+      icon: 'fluent-emoji/pushpin',
       layerSlugs: [
         SLUGS.accommodations,
         SLUGS.restaurant,
@@ -183,6 +183,14 @@ export function resetGroupToDefault(group: LayerGroup): boolean {
   group.hidden = false;
   return true;
 }
+
+/** Retired DEFAULT icons of predefined groups. A stored group still
+ *  carrying the old default of its definition never had its icon picked —
+ *  it follows the new default (the POI group went from mono to color, owner
+ *  decision 2026-12-07). A picked icon is a different ref and stays. */
+const RETIRED_DEFAULT_GROUP_ICONS: Record<string, readonly string[]> = {
+  pois: ['fluent-emoji/pushpin@mono'],
+};
 
 export function defaultOverlayGroupSettings(): OverlayGroupSettings {
   const groups = createDefaultGroups();
@@ -227,12 +235,22 @@ export function mergeGroups(
     g.activeLayerSlugs = g.activeLayerSlugs.filter(s => !(mig.remove ?? []).includes(s));
   });
 
+  // Retired default icons follow the current default of their predefined
+  // group (see RETIRED_DEFAULT_GROUP_ICONS) — the stored ref IS the old
+  // default, so nothing was picked.
+  const defaults = createDefaultGroups();
+  settings.groups.forEach(g => {
+    const retired = RETIRED_DEFAULT_GROUP_ICONS[g.slug];
+    if (!retired || g.removed || !retired.includes(g.icon)) return;
+    const def = defaults.find(d => d.slug === g.slug);
+    if (def) g.icon = def.icon;
+  });
+
   const groups = settings.groups.map(g => ({ ...g, layerSlugs: [...g.layerSlugs] }));
 
   // Add new predefined groups (from app updates) that the user doesn't have
   // and hasn't dismissed or removed
   const existingSlugs = new Set(groups.map(g => g.slug));
-  const defaults = createDefaultGroups();
   for (const def of defaults) {
     if (!existingSlugs.has(def.slug) && !settings.dismissedGroupSlugs.includes(def.slug)) {
       // Check if a removed group with this slug exists — don't re-add

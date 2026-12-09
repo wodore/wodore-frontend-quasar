@@ -21,13 +21,15 @@ import {
   isUsableStyle,
 } from '@stores/map/utils/catalog-mapping';
 import type { MapCatalogLayer, MapLayerParameter } from '@services/map-catalog';
+import type { OverlaySwitchItem } from '@stores/map/utils/interfaces';
 
 function layer(partial: Partial<MapCatalogLayer> & { slug: string }): MapCatalogLayer {
   return {
     role: 'overlay',
     name: 'Test layer',
     description: '',
-    icon: 'huts',
+    icon_url: null,
+    icon_color: null,
     icon_badge: '',
     slot: 'ways',
     order: 0,
@@ -69,16 +71,86 @@ describe('mapCatalogOverlay', () => {
 
   it('maps catalog fields onto the switch item', () => {
     const item = mapCatalogOverlay(
-      layer({ slug: 'mtb', name: 'Mountain bike routes', icon: 'mtb' }),
+      layer({ slug: 'mtb', name: 'Mountain bike routes' }),
       new Set(['background', 'ways']),
       { style: style() }
     );
     expect(item.name).toBe('mtb');
     expect(item.onLayer).toBe('ways');
-    expect(item.icon).toBe('mtb');
     expect(item.show).toBe(true);
     expect(item.style.layers[0]!.id).toBe('wd-x');
     expect(item.parameters).toBeUndefined();
+  });
+
+  // ── Menu icon (backend #576: icons come from categories) ──────────────
+
+  it('resolves the root-relative category icon against the API host (never the page origin)', () => {
+    process.env.WODORE_API_HOST = 'https://hub.example.com';
+    try {
+      const item = mapCatalogOverlay(
+        layer({
+          slug: 'finance',
+          icon_url: '/media/symbols/mono__finance_bb6b02dcb7.svg',
+          icon_color: '#065f46',
+        }),
+        new Set(['ways']),
+        { style: style() }
+      );
+      expect(item.iconUrl).toBe(
+        'https://hub.example.com/media/symbols/mono__finance_bb6b02dcb7.svg'
+      );
+      // The category tint travels along as a hint only — the owner
+      // decided icons render black; nothing consumes it yet.
+      expect(item.iconColor).toBe('#065f46');
+    } finally {
+      delete process.env.WODORE_API_HOST;
+    }
+  });
+
+  it('passes absolute icon URLs through untouched', () => {
+    process.env.WODORE_API_HOST = 'https://hub.example.com';
+    try {
+      const item = mapCatalogOverlay(
+        layer({ slug: 'x', icon_url: 'https://cdn.example.com/glyph.svg', icon_color: null }),
+        new Set(['ways']),
+        { style: style() }
+      );
+      expect(item.iconUrl).toBe('https://cdn.example.com/glyph.svg');
+      expect(item.iconColor).toBeUndefined();
+    } finally {
+      delete process.env.WODORE_API_HOST;
+    }
+  });
+
+  it('leaves iconUrl undefined when the layer has neither a category nor an override', () => {
+    const item = mapCatalogOverlay(
+      layer({ slug: 'x', icon_url: null, icon_color: null }),
+      new Set(['ways']),
+      { style: style() }
+    );
+    // The control renders its neutral generic glyph for this — no
+    // bundled per-layer asset, no guessed icon-library ref.
+    expect(item.iconUrl).toBeUndefined();
+    expect(item.iconColor).toBeUndefined();
+  });
+
+  it('ignores the retired icon-library ref of a pre-#576 snapshot (warm boot)', () => {
+    // Persisted catalog rows from before the backend change carry the
+    // removed `icon` member and no `icon_url`: they compile without an
+    // icon (neutral glyph) until the background refresh revalidates.
+    const legacy = layer({ slug: 'huts' }) as Omit<MapCatalogLayer, 'icon_url'> & {
+      icon?: string;
+      icon_url?: string | null;
+    };
+    legacy.icon = 'fluent-emoji/bank@mono';
+    delete legacy.icon_url;
+    // SAFETY: the missing member is exactly the pre-#576 shape the
+    // mapping must tolerate — the compile reads `icon_url` as falsy.
+    const item = mapCatalogOverlay(legacy as MapCatalogLayer, new Set(['places']), {
+      style: style(),
+    });
+    expect(item.iconUrl).toBeUndefined();
+    expect(item).not.toHaveProperty('icon');
   });
 
   it('uses the catalog slug as the item identity (no aliases)', () => {
@@ -257,21 +329,27 @@ describe('isUsableStyle', () => {
 
 describe('mergeSpritePacks', () => {
   it('unions same-base sprite packs across overlays under one URL', () => {
-    const a = {
+    const a: OverlaySwitchItem = {
       name: 'huts',
+      label: 'Huts',
+      onLayer: 'ways',
       style: {
         version: 8,
+        sources: {},
         sprite: [{ id: 'wd', url: 'https://tiles/sprite/accommodation' }],
         layers: [],
-      } as StyleSpecification,
+      },
     };
-    const b = {
+    const b: OverlaySwitchItem = {
       name: 'huts-availability',
+      label: 'Huts availability',
+      onLayer: 'ways',
       style: {
         version: 8,
+        sources: {},
         sprite: [{ id: 'wd', url: 'https://tiles/sprite/availability' }],
         layers: [],
-      } as StyleSpecification,
+      },
     };
     mergeSpritePacks([a, b]);
     expect(a.style.sprite).toEqual([
@@ -283,13 +361,16 @@ describe('mergeSpritePacks', () => {
   });
 
   it('leaves foreign sprite URLs alone', () => {
-    const a = {
+    const a: OverlaySwitchItem = {
       name: 'x',
+      label: 'X',
+      onLayer: 'ways',
       style: {
         version: 8,
+        sources: {},
         sprite: [{ id: 'other', url: 'https://other/sprite.json' }],
         layers: [],
-      } as StyleSpecification,
+      },
     };
     mergeSpritePacks([a]);
     expect(a.style.sprite).toEqual([{ id: 'other', url: 'https://other/sprite.json' }]);

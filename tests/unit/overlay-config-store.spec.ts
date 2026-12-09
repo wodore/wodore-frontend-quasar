@@ -10,6 +10,7 @@
 // nothing.
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
+import { clientWodore } from '@clients/index';
 
 const setFilterCalls: Array<[string, unknown]> = [];
 
@@ -83,6 +84,8 @@ vi.mock('@clients/index', () => ({
           identifier: 'accommodation.hut',
           symbol_color: null,
           symbol_primitive: null,
+          symbol_mono: 'https://api.test/media/symbols/mono__hut.svg',
+          color: '#718096',
         },
         {
           slug: 'bivouac',
@@ -90,6 +93,8 @@ vi.mock('@clients/index', () => ({
           identifier: 'accommodation.bivouac',
           symbol_color: null,
           symbol_primitive: null,
+          symbol_mono: 'https://api.test/media/symbols/mono__bivouac.svg',
+          color: '#6B8F3D',
         },
       ],
       error: undefined,
@@ -97,15 +102,9 @@ vi.mock('@clients/index', () => ({
   },
 }));
 
-interface FilterDef {
-  id: string;
-  type: string;
-  options?: Array<{ value: string; label: string }>;
-  category?: string;
-  defaultValue?: unknown;
-  mapLayers?: string[];
-  mapProperty?: string;
-}
+/** View of the loosely typed config objects under test — the store's own
+ *  filter shape, so the reads below line up with isFilterActive. */
+type FilterDef = import('@stores/map/overlay-configs/types').FilterDefinition;
 
 /** A catalog-compiled huts overlay carrying the accommodation filter. */
 function hutsOverlayItem(): Record<string, unknown> {
@@ -115,7 +114,6 @@ function hutsOverlayItem(): Record<string, unknown> {
     active: false,
     show: true,
     onLayer: 'ways',
-    icon: 'huts',
     style: { version: 8, sources: {}, layers: [] },
     config: {
       filters: [
@@ -138,6 +136,17 @@ function hutsOverlayItem(): Record<string, unknown> {
           mapProperty: 'mode',
         },
       ],
+      legend: {
+        sections: [
+          // Category-driven section — compiled with EMPTY items
+          {
+            title: 'Accommodation',
+            type: 'symbol_dual',
+            category: 'amenity.accommodation',
+            items: [],
+          },
+        ],
+      },
     },
   };
 }
@@ -156,6 +165,20 @@ describe('overlay config store (category-driven filters)', () => {
       }>
     ).find(o => o.name === 'huts');
     return huts?.config?.filters?.find(f => f.id === 'hutTypes');
+  }
+
+  function hutsLegendSection():
+    | import('@stores/map/overlay-configs/types').LegendSection
+    | undefined {
+    const huts = (
+      overlayStore.overlays as unknown as Array<{
+        name: string;
+        config?: { legend?: { sections?: unknown[] } };
+      }>
+    ).find(o => o.name === 'huts');
+    return huts?.config?.legend?.sections?.[0] as
+      | import('@stores/map/overlay-configs/types').LegendSection
+      | undefined;
   }
 
   beforeAll(async () => {
@@ -198,6 +221,20 @@ describe('overlay config store (category-driven filters)', () => {
       'accommodation.bivouac',
     ]);
     expect(filter!.options?.map(o => o.label)).toEqual(['Hut', 'Bivouac']);
+    // The tinted-glyph chips (filter options + legend) need the MONO
+    // symbol and the kind color next to the color art.
+    expect(filter!.options?.map(o => [o.iconMono, o.color])).toEqual([
+      ['https://api.test/media/symbols/mono__hut.svg', '#718096'],
+      ['https://api.test/media/symbols/mono__bivouac.svg', '#6B8F3D'],
+    ]);
+
+    const section = hutsLegendSection();
+    expect(
+      section?.items.map(i => [i.metadata?.identifier, i.metadata?.iconMono, i.color])
+    ).toEqual([
+      ['accommodation.hut', 'https://api.test/media/symbols/mono__hut.svg', '#718096'],
+      ['accommodation.bivouac', 'https://api.test/media/symbols/mono__bivouac.svg', '#6B8F3D'],
+    ]);
   });
 
   it('repopulates options after a later catalog swap (progressive emit)', async () => {
@@ -207,15 +244,78 @@ describe('overlay config store (category-driven filters)', () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(hutTypesFilter()?.options?.length).toBe(2);
 
-    // A second swap replaces the config objects with fresh (empty) ones
-    // — the population must run again.
+    // A second swap replaces the config objects with freshly compiled
+    // (empty) ones. The swap itself now hands the populated options over
+    // (no blank window — a menu-only swap never re-runs the population,
+    // see below) …
     (
       overlayStore as unknown as { applyCatalogOverlays: (items: never[]) => void }
     ).applyCatalogOverlays([hutsOverlayItem() as never]);
-    expect(hutTypesFilter()?.options).toBeUndefined();
+    const carried = hutTypesFilter()?.options;
+    expect(carried?.length).toBe(2);
 
+    // … and the epoch-driven population still runs again on top, for the
+    // swapped-in config object (a fresh options array replaces the copy).
     await vi.advanceTimersByTimeAsync(500);
     expect(hutTypesFilter()?.options?.length).toBe(2);
+    expect(hutTypesFilter()?.options).not.toBe(carried);
+
+    // A MENU-ONLY swap (an unchanged warm-boot revalidation) lifts no
+    // epoch, but the REVISION. The swap hands the populated options over
+    // right away — no blank window (owner report: filters and legends went
+    // blank on every warm boot) …
+    const epochBeforeMenuOnlySwap = overlayStore.overlaysEpoch;
+    (
+      overlayStore as unknown as {
+        applyCatalogOverlays: (items: never[], opts?: { bumpEpoch?: boolean }) => void;
+      }
+    ).applyCatalogOverlays([hutsOverlayItem() as never], { bumpEpoch: false });
+    expect(overlayStore.overlaysEpoch).toBe(epochBeforeMenuOnlySwap);
+    const handedOver = hutTypesFilter()?.options;
+    expect(handedOver?.map(o => o.label)).toEqual(['Hut', 'Bivouac']);
+
+    // … and the population runs again from the category cache for the
+    // swapped-in config object (freshly mapped options replace the copy).
+    await vi.advanceTimersByTimeAsync(500);
+    expect(hutTypesFilter()?.options?.map(o => o.label)).toEqual(['Hut', 'Bivouac']);
+    expect(hutTypesFilter()?.options).not.toBe(handedOver);
+  });
+
+  it('shares one in-flight category request between overlapping population runs', async () => {
+    // Every catalog application triggers a debounced repopulation — at boot
+    // the runs overlap while earlier fetches are still pending. Both must
+    // join the SAME request (the result cache only holds completed fetches).
+    const get = vi.mocked(clientWodore.GET);
+    get.mockClear();
+    configStore.categoryCache.clear();
+    let release: (value: unknown) => void = () => {};
+    get.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          release = resolve;
+        }) as never
+    );
+
+    const first = configStore.resolveCategories('accommodation');
+    const second = configStore.resolveCategories('accommodation');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(get).toHaveBeenCalledTimes(1);
+
+    release({
+      data: [{ slug: 'hut', name: 'Hut', identifier: 'accommodation.hut' }],
+      error: undefined,
+    });
+    const [a, b] = await Promise.all([first, second]);
+    expect(a).toEqual(b);
+    expect(a.map(c => c.identifier)).toEqual(['accommodation.hut']);
+
+    // Completed → cached: a later run issues no request at all.
+    await configStore.resolveCategories('accommodation');
+    expect(get).toHaveBeenCalledTimes(1);
+
+    // Leave the shared cache as found — the sibling specs expect the
+    // default two-type mock response on their own fetches.
+    configStore.categoryCache.clear();
   });
 
   it('applies a multi-select filter to the configured map layers', async () => {

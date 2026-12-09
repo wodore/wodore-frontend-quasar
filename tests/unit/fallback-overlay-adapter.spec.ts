@@ -213,7 +213,6 @@ function seedTransportOverlay(): void {
     show: true,
     active: false,
     onLayer: 'ways',
-    icon: 'transport',
     style: SERVED_SUBSET_STYLE,
   } as never);
 }

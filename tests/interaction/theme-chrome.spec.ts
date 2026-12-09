@@ -12,6 +12,14 @@ const CONFIGS = [
   { theme: 'dark', mode: 'desktop' },
 ] as const;
 
+/** A single-colour black silhouette as a data URL — the same shape as the
+ *  backend's `/media/symbols/mono__….svg` category glyphs (`fill=
+ *  "currentColor"` renders black inside an <img>). Source:
+ *  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path
+ *   fill="currentColor" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/></svg>` */
+const MONO_GLYPH_DATA_URL =
+  'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iY3VycmVudENvbG9yIiBkPSJNMTIgMmExMCAxMCAwIDEgMCAwIDIwIDEwIDEwIDAgMCAwIDAtMjB6Ii8+PC9zdmc+';
+
 test.describe('map chrome theming', () => {
   for (const { theme, mode } of CONFIGS) {
     test(`${theme}-${mode}: chip backgrounds and ink`, async ({ page }, testInfo) => {
@@ -64,6 +72,21 @@ test.describe('map chrome theming', () => {
 
       const vp = mode === 'mobile' ? { width: 390, height: 844 } : { width: 1440, height: 900 };
       await page.setViewportSize(vp);
+
+      // Layer icons are the catalog's category glyphs (backend #576): a
+      // backend without that change serves no `icon_url`, and every row
+      // shows the neutral fallback glyph — which is never inverted. Stamp
+      // a self-contained mono glyph onto the overlay rows so this check is
+      // about the FRONTEND's invert treatment, whatever the backend's
+      // rollout state (the suite replays staging responses).
+      await page.route('**/v1/map/layers**', async route => {
+        const resp = await route.fetch();
+        const body = await resp.json();
+        const rows = (body?.data ?? []).map((l: { role?: string }) =>
+          l?.role === 'overlay' ? { ...l, icon_url: MONO_GLYPH_DATA_URL } : l
+        );
+        return route.fulfill({ response: resp, json: { ...body, data: rows } });
+      });
 
       await loadMap(page);
       await pinTheme(page, theme);

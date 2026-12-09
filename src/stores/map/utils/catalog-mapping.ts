@@ -12,7 +12,11 @@
  */
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
-import type { MapCatalogLayer, MapLayerParameter } from '@services/map-catalog';
+import {
+  absolutizeCatalogUrl,
+  type MapCatalogLayer,
+  type MapLayerParameter,
+} from '@services/map-catalog';
 import type {
   BasemapSwitchItem,
   LayerNames,
@@ -363,7 +367,13 @@ export function mapCatalogOverlay(
     show: layer.show,
     active: false,
     onLayer,
-    icon: layer.icon || 'fa-solid fa-notdef',
+    // Root-relative icon URLs resolve against the API origin here, once
+    // per compile (same rule as the basemap style URL) — the control
+    // renders the result verbatim. No icon (neither category nor
+    // override) → undefined: the control's neutral glyph, never a
+    // bundled per-layer asset or a guessed icon-library ref.
+    iconUrl: layer.icon_url ? absolutizeCatalogUrl(layer.icon_url) : undefined,
+    iconColor: layer.icon_color ?? undefined,
     style: styles.style,
     opacity: opacityFromParameters(layer.parameters ?? []),
     config: mapOverlayConfig(layer, values),

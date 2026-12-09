@@ -81,6 +81,7 @@ export interface FilterOption {
   color?: string;
   iconColor?: string;
   iconPrimitive?: string;
+  iconMono?: string;
 }
 
 export interface FilterDefinition {
@@ -162,6 +163,8 @@ export interface LegendItem {
   label: string;
   description?: string;
   metadata?: {
+    /** Category identifier (`{parent}.{slug}`) the item was built from. */
+    identifier?: string;
     iconColor?: string | null;
     iconPrimitive?: string | null;
     iconMono?: string | null;

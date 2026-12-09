@@ -55,6 +55,7 @@ declare module 'vue' {
     WdHutWeatherForecast: typeof import('./src/components/huts/WdHutWeatherForecast.vue')['default']
     WdIcon: typeof import('./src/components/utils/WdIcon.vue')['default']
     WdLanguageSwitcher: typeof import('./src/components/toolbar/WdLanguageSwitcher.vue')['default']
+    WdLayerIcon: typeof import('./src/components/map/WdLayerIcon.vue')['default']
     WdLegendSection: typeof import('./src/components/map/overlay-config/WdLegendSection.vue')['default']
     WdMapLoader: typeof import('./src/components/map/WdMapLoader.vue')['default']
     WdMapMenu: typeof import('./src/components/map/WdMapMenu.vue')['default']

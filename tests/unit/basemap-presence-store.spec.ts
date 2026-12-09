@@ -250,7 +250,8 @@ function layer(partial: Partial<MapCatalogLayer> & { slug: string }): MapCatalog
     role: 'basemap',
     name: `Layer ${partial.slug}`,
     description: '',
-    icon: 'outdoor',
+    icon_url: null,
+    icon_color: null,
     icon_badge: '',
     slot: null,
     order: 0,
@@ -337,7 +338,6 @@ function overlayItem(
     show: true,
     active: active ?? false,
     onLayer: spec.onLayer,
-    icon: 'x',
     style: overlayStyle,
     catalogSlug: name,
   };

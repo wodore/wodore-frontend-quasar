@@ -15,12 +15,12 @@ import { ref, watch, onMounted, onBeforeUnmount, computed, nextTick } from 'vue'
 import { useQuasar } from 'quasar';
 import { useDebounceFn } from '@vueuse/core';
 import WdBackendIcon from '@components/media/WdBackendIcon.vue';
+import WdLayerIcon from '@components/map/WdLayerIcon.vue';
 import {
   DEFAULT_ICON_PACK,
   DEFAULT_ICON_LOOK,
   availableStyle,
   formatIconRef,
-  parseIconRef,
   searchIcons,
   type BackendIcon,
   type IconLook,
@@ -743,19 +743,11 @@ const iconClose = new URL(
   import.meta.url
 ).href;
 
-function layerIcon(name: string): string {
-  return (
-    'img:' + new URL(`/src/assets/wodore-design/overlays/exports/${name}.svg`, import.meta.url).href
-  );
-}
-
-/** Layer toggle icons: backend icon-library refs ("pack/slug[@style]" —
- *  every catalog overlay since the backend icon migration) render via
- *  WdBackendIcon (GET /v1/icons, HTTP-cached); legacy bare names keep
- *  the bundled static-asset fallback. */
-function isBackendLayerIcon(icon: string): boolean {
-  return parseIconRef(icon) !== null;
-}
+// Layer row icons render through WdLayerIcon: the catalog's `icon_url`
+// (the layer category's mono glyph, backend #576), absolutized by the
+// catalog mapping (`item.iconUrl`); a neutral generic glyph when a layer
+// has no icon. GROUP icons are a different concept (the grouping emoji,
+// picked in edit mode) and keep rendering through WdBackendIcon.
 
 /** Layers to show in the mini strip (active group only) */
 /** Box height cap (ALL modes): stay 1 button-height below the top-right
@@ -2325,12 +2317,7 @@ onBeforeUnmount(() => {
                   @touchstart.passive="onSwipeStart"
                   @touchend.passive="onSwipeEnd"
                 >
-                  <WdBackendIcon
-                    v-if="isBackendLayerIcon(item.icon)"
-                    :icon="item.icon"
-                    :size="20"
-                  />
-                  <q-icon v-else :name="layerIcon(item.icon)" size="20px" />
+                  <WdLayerIcon :url="item.iconUrl" :size="20" />
                   <span
                     v-if="hasActiveFilters(item.name)"
                     class="wd-ovl__chip-filter"
@@ -2455,12 +2442,7 @@ onBeforeUnmount(() => {
                   @touchstart.passive="onSwipeStart"
                   @touchend.passive="onSwipeEnd"
                 >
-                  <WdBackendIcon
-                    v-if="isBackendLayerIcon(item.icon)"
-                    :icon="item.icon"
-                    :size="20"
-                  />
-                  <q-icon v-else :name="layerIcon(item.icon)" size="20px" />
+                  <WdLayerIcon :url="item.iconUrl" :size="20" />
                   <span
                     v-if="hasActiveFilters(item.name)"
                     class="wd-ovl__chip-filter"
@@ -2659,12 +2641,7 @@ onBeforeUnmount(() => {
         aria-hidden="true"
       >
         <span class="wd-ovl__dragghost-chip">
-          <WdBackendIcon
-            v-if="isBackendLayerIcon(draggedItem.icon)"
-            :icon="draggedItem.icon"
-            :size="18"
-          />
-          <q-icon v-else :name="layerIcon(draggedItem.icon)" size="18px" />
+          <WdLayerIcon :url="draggedItem.iconUrl" :size="18" />
         </span>
         <span class="wd-ovl__dragghost-label">{{ draggedItem.label }}</span>
       </div>
