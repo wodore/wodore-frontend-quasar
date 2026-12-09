@@ -17,7 +17,7 @@
 // shared live by the overlay control (see sprite-sheets.spec.ts).
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, afterAll } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
-import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
+import type { LayerSpecification, SourceSpecification, StyleSpecification } from 'maplibre-gl';
 import type { MapCatalogLayer } from '@services/map-catalog';
 import type { BasemapSwitchItem, OverlaySwitchItem } from '@stores/map/utils/interfaces';
 
@@ -230,6 +230,38 @@ const COUNTRY_DOC = {
   layers: [{ id: 'ch-raster', type: 'raster', source: 'ch-raster' }],
 };
 
+/** The `poi-presence` blocks the backend composes for the tier-A POI
+ *  families (map-style-templates D5): per family a selection plate, mono
+ *  icons (floor z12) and names (z15) under `wd-basemap-<family>-`, placed
+ *  with the other presence blocks below the keeper band. */
+function withPoiPresence(doc: StyleSpecification, ...families: string[]): StyleSpecification {
+  const block: LayerSpecification[] = families.flatMap(family =>
+    (['selected', 'icons', 'labels'] as const).map(suffix => ({
+      id: `wd-basemap-${family}-${suffix}`,
+      type: 'symbol' as const,
+      source: `wd-basemap-${family}`,
+      minzoom: suffix === 'labels' ? 15 : 12,
+      layout: { 'icon-image': `wd-sdf-${family}:mono/x` },
+    }))
+  );
+  const sources: Record<string, SourceSpecification> = {};
+  for (const family of families) {
+    sources[`wd-basemap-${family}`] = {
+      type: 'vector',
+      tiles: ['https://tiles.example.com/geoplaces/{z}/{x}/{y}.mlt'],
+    };
+  }
+  const at = doc.layers.findIndex(l => l.id === 'place_point_label_rank_5');
+  return {
+    ...doc,
+    sources: { ...doc.sources, ...sources },
+    layers: [...doc.layers.slice(0, at), ...block, ...doc.layers.slice(at)],
+  };
+}
+
+/** The three layers of one composed POI presence block, in serve order. */
+const POI_BLOCK = ['selected', 'icons', 'labels'] as const;
+
 vi.stubGlobal(
   'fetch',
   vi.fn(async (url: string) => {
@@ -307,6 +339,8 @@ const OVERLAY_SPECS = {
   'transport-stops': { onLayer: 'ways', layerIds: ['transport-stops-primitives'] },
   huts: { onLayer: 'places', layerIds: ['wd-huts-occupation', 'wd-huts'] },
   'ch.swisstopo.swisstlm3d-wanderwege': { onLayer: 'routes', layerIds: ['wd-hiking'] },
+  // an amenity overlay of a tier-A family (catalog slot `ways`)
+  restaurant: { onLayer: 'ways', layerIds: ['wd-restaurant-clusters', 'wd-restaurant'] },
 } as const;
 
 const TRANSPORT_URL = 'https://tiles.example.com/sdf_sprite/transport';
@@ -503,6 +537,32 @@ describe('basemap store — presence ↔ overlay contract (transformStyle)', () 
     expect(visibilityOf(outLayers, 'wd-basemap-accommodations-icons')).toBe('none');
   });
 
+  it('replaces a POI family presence — plate, icons and labels — once its overlay is active (map-style-templates D5)', () => {
+    seedOverlays(overlays, [overlayItem('restaurant', true)]);
+    const nextStyle = withPoiPresence(basemapDoc(), 'restaurant', 'health_and_emergency');
+    const out = transform(nextStyle);
+    const outLayers = out.layers as unknown as Array<Record<string, unknown>>;
+    for (const suffix of POI_BLOCK) {
+      expect(visibilityOf(outLayers, `wd-basemap-restaurant-${suffix}`)).toBe('none');
+    }
+    // a family without any overlay item is no family here: served objects, untouched
+    for (const suffix of POI_BLOCK) {
+      const served = nextStyle.layers.find(
+        l => l.id === `wd-basemap-health_and_emergency-${suffix}`
+      )!;
+      expect(outLayers.find(l => l.id === served.id)).toBe(served);
+      expect(visibilityOf(outLayers, served.id)).toBeUndefined();
+    }
+    // the interactive overlay replaces the presence IN PLACE: visible,
+    // above the block and below the keeper band
+    const ids = outLayers.map(l => l.id);
+    expect(visibilityOf(outLayers, 'wd-restaurant')).toBe('visible');
+    expect(ids.indexOf('wd-restaurant')).toBeGreaterThan(
+      ids.indexOf('wd-basemap-restaurant-labels')
+    );
+    expect(ids.indexOf('wd-restaurant')).toBeLessThan(ids.indexOf(BAND));
+  });
+
   it('leaves the served document untouched when no family is active', () => {
     for (const o of overlays.overlays as unknown as OverlaySwitchItem[]) o.active = false;
     const nextStyle = basemapDoc();
@@ -604,6 +664,45 @@ describe('basemap store — presence sync on the live map', () => {
     expect(visibilityOf(h.live.layers, 'wd-basemap-accommodations-icons')).toBe('visible');
     expect(visibilityOf(h.live.layers, 'wd-basemap-accommodations-labels')).toBe('visible');
     expect(h.layoutCalls).toHaveLength(2);
+  });
+
+  it('hides an active POI family block — plate, icons and labels — and restores it on toggle', () => {
+    const store = stores.useBasemapStore();
+    seedOverlays(overlays, [overlayItem('restaurant', true)]);
+    // the served mtk-hill plus two composed poi-presence blocks
+    h.live.layers = clone(
+      withPoiPresence(basemapDoc(), 'restaurant', 'health_and_emergency').layers
+    ) as unknown as Array<Record<string, unknown>>;
+    store.syncPresenceVisibility();
+    // document order (the POI block sits after the legacy presences);
+    // health_and_emergency has no overlay item → no write
+    expect(h.layoutCalls).toEqual([
+      ['wd-basemap-accommodations-icons', 'visibility', 'none'],
+      ['wd-basemap-accommodations-labels', 'visibility', 'none'],
+      ['wd-basemap-restaurant-selected', 'visibility', 'none'],
+      ['wd-basemap-restaurant-icons', 'visibility', 'none'],
+      ['wd-basemap-restaurant-labels', 'visibility', 'none'],
+    ]);
+    for (const suffix of POI_BLOCK) {
+      expect(
+        visibilityOf(h.live.layers, `wd-basemap-health_and_emergency-${suffix}`)
+      ).toBeUndefined();
+    }
+
+    // idempotent, then the toggle brings the whole block back
+    h.layoutCalls.length = 0;
+    store.syncPresenceVisibility();
+    expect(h.layoutCalls).toEqual([]);
+    const restaurant = (overlays.overlays as unknown as OverlaySwitchItem[]).find(
+      o => o.name === 'restaurant'
+    )!;
+    restaurant.active = false;
+    store.syncPresenceVisibility();
+    expect(h.layoutCalls).toEqual([
+      ['wd-basemap-restaurant-selected', 'visibility', 'visible'],
+      ['wd-basemap-restaurant-icons', 'visibility', 'visible'],
+      ['wd-basemap-restaurant-labels', 'visibility', 'visible'],
+    ]);
   });
 
   it('keeps an active family replaced across the country-fallback visibility sweep', async () => {

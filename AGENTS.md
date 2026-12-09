@@ -637,6 +637,15 @@ https://stats.wodore.com` (repeat it in any HTML location that adds
   entry (`usePlaceDetail` provides the framework: token supersession,
   never-abort-shared dedup keyed `entry:id:lang`, seed cache LRU +
   epoch clear).
+- **Basemap presence ↔ overlays** (backend #506, `map-style-templates`
+  D5): a POI family with a passive basemap presence
+  (`wd-basemap-<family>-*`) must join TWO hard-coded lists —
+  `PRESENCE_FAMILIES` (`stores/map/utils/basemap-presence.ts`: its
+  overlay must not fade against the solid twin) and the click claims
+  (`selection/map-layer-ids.ts`: a passive icon opens the same popup as
+  the overlay, gated at floor − 1 for the strict `zoom >` gate). Hiding
+  itself is slug-derived (`presenceLayerPrefix`) and needs no entry;
+  `tests/unit/basemap-presence.spec.ts` checks the two lists agree.
 - Reactivity discipline is normative: targets are `markRaw` +
   `shallowRef` wire data — never cloned, never deep-proxied
   (`featureRef` holds LIVE engine objects).

@@ -8,6 +8,9 @@
  *   accommodations   → wd-basemap-accommodations-icons / -labels
  *   transport-stops  → wd-basemap-transit-stations / -stations-label
  *                      (legacy namespace, see PRESENCE_PREFIX_ALIASES)
+ *   restaurant, health_and_emergency, outdoor_services (the tier-A POI
+ *   families, backend map-style-templates D5) → wd-basemap-<family>-icons
+ *   / -labels — no alias: the prefix derives from the overlay slug
  *
  * Contract: overlay OFF → the presence IS the family's POI layer;
  * overlay ON → the interactive overlay REPLACES it (never doubled
@@ -168,8 +171,17 @@ export function resolveOverlayAnchor(
 
 /** Overlay catalog slugs that ship a basemap presence row (the backend
  *  seeds `<slug>-presence`). ONE list, aligned with the backend's
- *  presence rows — add a family here when it gains a presence. */
-export const PRESENCE_FAMILIES: readonly string[] = ['accommodations', 'transport-stops'];
+ *  presence rows — add a family here when it gains a presence. The
+ *  click side is the SECOND hard-coded list a new family must join
+ *  (selection/map-layer-ids.ts); the unit suite checks the two agree. */
+export const PRESENCE_FAMILIES: readonly string[] = [
+  'accommodations',
+  'transport-stops',
+  // POI families (backend map-style-templates D5, tier A)
+  'restaurant',
+  'health_and_emergency',
+  'outdoor_services',
+];
 
 /** Whether an overlay's family has a basemap presence — i.e. it toggles
  *  against a passive twin and must not fade. */

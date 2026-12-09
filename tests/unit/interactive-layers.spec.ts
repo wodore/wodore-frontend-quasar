@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { StyleLayer } from 'maplibre-gl';
 import {
   derivedClaimedLayers,
@@ -9,6 +9,7 @@ import {
 import { MIN_HUT_CLICK_ZOOM } from '@stores/map/utils/map-constants';
 import { createRegistry, setDefaultRegistry } from '@selection/registry';
 import { definePresentation, type Presentation } from '@selection/types';
+import { targetsFromFeatures, type RenderedFeatureLike } from '@selection/props-from-feature';
 import { accommodationEntry } from '@selection/entries/accommodation';
 import { amenityEntry } from '@selection/entries/amenity';
 import { amenityClusterEntry } from '@selection/entries/amenity-cluster';
@@ -17,6 +18,11 @@ import { transportEntry } from '@selection/entries/transport';
 import {
   ACCOMMODATIONS_PRESENCE_LAYERS,
   ACCOMMODATIONS_PRESENCE_MIN_ZOOM,
+  AMENITY_LAYERS,
+  AMENITY_PRESENCE,
+  AMENITY_PRESENCE_FAMILIES,
+  AMENITY_PRESENCE_LAYERS,
+  AMENITY_PRESENCE_MIN_ZOOM,
   AMENITY_SUBTREES,
   TRANSPORT_PRESENCE_LAYERS,
   TRANSPORT_PRESENCE_MIN_ZOOM,
@@ -174,11 +180,12 @@ describe('derived interactive layers', () => {
     ).toBe(false);
   });
 
-  it('claims all ten amenity symbol layers at their tier floors', () => {
+  it('claims all ten amenity symbol layers at their tier floors, then the presence claims', () => {
     setDefaultRegistry(createRegistry([amenityEntry]));
     try {
       const layers = derivedInteractiveLayers();
-      expect(layers).toEqual(
+      // the overlays' own symbol layers first, each at its tier floor …
+      expect(layers.slice(0, AMENITY_LAYERS.length)).toEqual(
         AMENITY_SUBTREES.map(({ subtree, minZoom }) => ({ id: `wd-${subtree}`, minZoom }))
       );
       // spot-check the three tiers (backend importance bands)
@@ -194,6 +201,10 @@ describe('derived interactive layers', () => {
         id: 'wd-automotive',
         minZoom: 13,
       });
+      // … then the passive presence of the families that ship one (D5)
+      expect(layers.slice(AMENITY_LAYERS.length)).toEqual(
+        AMENITY_PRESENCE_LAYERS.map(({ layer, minZoom }) => ({ id: layer, minZoom }))
+      );
       // claims resolve to the amenity entry (popup surface)
       for (const claim of derivedClaimedLayers()) {
         expect(claim.entry.id).toBe('amenity');
@@ -223,6 +234,146 @@ describe('derived interactive layers', () => {
     } finally {
       setDefaultRegistry(createRegistry([]));
     }
+  });
+});
+
+// ── Amenity POI presence (backend map-style-templates D5) ───────────────
+// The tier-A amenity overlays (restaurant, health_and_emergency,
+// outdoor_services) ship a passive basemap presence: `wd-basemap-<family>
+// -{selected,icons,labels}`, icons from z12 (`POI_PRESENCE_ICON_FLOOR`),
+// names from z15, the source promoting the same `slug` as the overlay.
+// With the overlay OFF the presence IS the family's POI layer — a click
+// on a passive icon must open the same place the overlay's popup opens
+// (owner 2026-11-26).
+describe('amenity POI presence claims (backend map-style-templates D5)', () => {
+  beforeEach(() => setDefaultRegistry(createRegistry([amenityEntry])));
+  afterEach(() => setDefaultRegistry(createRegistry([])));
+
+  /** The entry's claims in the click handler's shape (WdMapView onMapClick). */
+  const clickClaims = () =>
+    derivedClaimedLayers().map(c => ({
+      layer: c.id,
+      source: c.entry.match.source,
+      idProp: c.idProp,
+      minZoom: c.minZoom,
+      entry: c.entry,
+    }));
+  const presenceIds = AMENITY_PRESENCE_LAYERS.map(({ layer }) => layer);
+
+  it("names every family's block from the ONE naming source — icons + labels under one floor", () => {
+    expect([...AMENITY_PRESENCE.keys()]).toEqual([
+      'restaurant',
+      'health_and_emergency',
+      'outdoor_services',
+    ]);
+    // the backend composes `wd-basemap-{{layer.family}}-{icons,labels}` — no alias
+    expect(AMENITY_PRESENCE.get('health_and_emergency')).toEqual({
+      layers: ['wd-basemap-health_and_emergency-icons', 'wd-basemap-health_and_emergency-labels'],
+      iconFloor: 12,
+    });
+    expect(AMENITY_PRESENCE_LAYERS.map(({ layer }) => layer)).toEqual([
+      'wd-basemap-restaurant-icons',
+      'wd-basemap-restaurant-labels',
+      'wd-basemap-health_and_emergency-icons',
+      'wd-basemap-health_and_emergency-labels',
+      'wd-basemap-outdoor_services-icons',
+      'wd-basemap-outdoor_services-labels',
+    ]);
+    // the backend icon floor (`POI_PRESENCE_ICON_FLOOR`); the claim sits one below it
+    expect(AMENITY_PRESENCE_MIN_ZOOM).toBe(12);
+    expect(AMENITY_PRESENCE_LAYERS.every(({ minZoom }) => minZoom === 11)).toBe(true);
+  });
+
+  it("claims each family's presence for the amenity entry, gated at floor − 1 with the overlay's id property", () => {
+    const layers = derivedInteractiveLayers();
+    const claims = derivedClaimedLayers();
+    for (const family of AMENITY_PRESENCE_FAMILIES) {
+      for (const layer of AMENITY_PRESENCE.get(family)?.layers ?? []) {
+        // the click gate is strict (zoom > minZoom): floor − 1 opens
+        // exactly from the presence's own icon floor
+        expect(layers).toContainEqual({ id: layer, minZoom: AMENITY_PRESENCE_MIN_ZOOM - 1 });
+        const claim = claims.find(c => c.id === layer);
+        expect(claim?.entry.id).toBe('amenity');
+        expect(claim?.idProp).toBe('slug');
+      }
+    }
+  });
+
+  it('does not claim the `-selected` plate — the ring around a CLICKED icon is nothing to click', () => {
+    const claimed = derivedInteractiveLayers().map(l => l.id);
+    for (const family of AMENITY_PRESENCE_FAMILIES) {
+      expect(claimed).not.toContain(`wd-basemap-${family}-selected`);
+    }
+    // every claim is distinct; the overlay claims are untouched
+    expect(new Set(claimed).size).toBe(claimed.length);
+    for (const { layer } of AMENITY_LAYERS) expect(claimed).toContain(layer);
+  });
+
+  it("a click on a passive icon resolves to the SAME target as the overlay's icon (owner 2026-11-26)", () => {
+    const claims = clickClaims();
+    const presenceHit: RenderedFeatureLike = {
+      layer: { id: 'wd-basemap-restaurant-icons' },
+      source: 'wd-basemap-restaurant',
+      properties: { slug: 'ristorante-alfio', count: 1 },
+      geometry: { type: 'Point', coordinates: [8.15, 46.55] },
+    };
+    const overlayHit: RenderedFeatureLike = {
+      ...presenceHit,
+      layer: { id: 'wd-restaurant' },
+      source: 'wd-restaurant',
+    };
+    const fromPresence = targetsFromFeatures([presenceHit], claims, 12);
+    expect(fromPresence).toHaveLength(1);
+    expect(fromPresence[0].entry?.id).toBe('amenity');
+    expect(targetsFromFeatures([overlayHit], claims, 12).map(i => i.target.key)).toEqual([
+      fromPresence[0].target.key,
+    ]);
+    // …from the icon floor on (z12 > gate 11); one zoom lower nothing renders
+    expect(targetsFromFeatures([presenceHit], claims, 11)).toEqual([]);
+    // the name is the same place too
+    const labelHit: RenderedFeatureLike = {
+      ...presenceHit,
+      layer: { id: 'wd-basemap-restaurant-labels' },
+    };
+    expect(targetsFromFeatures([labelHit], claims, 15).map(i => i.target.key)).toEqual([
+      fromPresence[0].target.key,
+    ]);
+    // stacked overlay icon + its passive twin: ONE target — never a 1/1 switcher
+    expect(targetsFromFeatures([overlayHit, presenceHit], claims, 12)).toHaveLength(1);
+  });
+
+  it('with the overlay OFF the tap guard predicts a hit on the passive icons from the floor', () => {
+    const map = stubMap({ zoom: AMENITY_PRESENCE_MIN_ZOOM, layers: presenceIds, hits: 1 });
+    expect(tapTargetsInteractiveLayer(map, 10, 10)).toBe(true);
+    expect(map.queryRenderedFeatures).toHaveBeenCalledWith([10, 10], { layers: presenceIds });
+    // below the floor nothing renders → nothing is claimed, nothing is queried
+    const below = stubMap({ zoom: AMENITY_PRESENCE_MIN_ZOOM - 1, layers: presenceIds, hits: 1 });
+    expect(tapTargetsInteractiveLayer(below, 10, 10)).toBe(false);
+    expect(below.queryRenderedFeatures).not.toHaveBeenCalled();
+  });
+
+  it('with the overlay ON its hidden presence is skipped — only the overlay layers are queried', () => {
+    // syncPresenceVisibility set the family's presence to visibility:none
+    const overlay = AMENITY_PRESENCE_FAMILIES.map(family => `wd-${family}`);
+    const map = stubMap({
+      zoom: 13,
+      layers: [...overlay, ...presenceIds],
+      hits: 1,
+      hidden: presenceIds,
+    });
+    expect(tapTargetsInteractiveLayer(map, 10, 10)).toBe(true);
+    expect(map.queryRenderedFeatures).toHaveBeenCalledWith([10, 10], { layers: overlay });
+  });
+
+  it('is a no-op on a style without the presence rows (frontend deployed before the backend)', () => {
+    // The claims ship before or with the backend's rows: on a backend
+    // without them the basemap style simply lacks those layers.
+    const overlay = AMENITY_LAYERS.map(({ layer }) => layer);
+    const map = stubMap({ zoom: 14, layers: overlay, hits: 0 });
+    expect(tapTargetsInteractiveLayer(map, 10, 10)).toBe(false);
+    // the overlay's own claims are unaffected; the absent ones are never queried
+    expect(map.queryRenderedFeatures).toHaveBeenCalledTimes(1);
+    expect(map.queryRenderedFeatures).toHaveBeenCalledWith([10, 10], { layers: overlay });
   });
 });
 
