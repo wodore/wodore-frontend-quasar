@@ -56,7 +56,6 @@ export const TRANSPORT_STOP_LAYERS = [
 // icons — so transport keeps 13 until the raised floor is deployed
 // everywhere (and it costs nothing after that).
 const PRESENCE_TRANSPORT = presenceLayerPrefix({ name: 'transport-stops' });
-const PRESENCE_ACCOMMODATIONS = presenceLayerPrefix({ name: 'accommodations' });
 /** Transport presence: station icons + their names. */
 export const TRANSPORT_PRESENCE_LAYERS = [
   `${PRESENCE_TRANSPORT}stations`,
@@ -66,12 +65,41 @@ export const TRANSPORT_PRESENCE_LAYERS = [
  *  strict `zoom > minZoom`, so a claim passes floor − 1 to open from
  *  the floor). */
 export const TRANSPORT_PRESENCE_MIN_ZOOM = 13;
+
+/** One family's passive presence in the shared `accommodations-presence`
+ *  / `poi-presence` grammar: the clickable layers and the icon floor the
+ *  click gate trusts. */
+export interface PresenceBlock {
+  /** The layers a click opens the place from — icons, then their names. */
+  readonly layers: readonly string[];
+  /** The LOWEST icon floor the backend has served for the family. */
+  readonly iconFloor: number;
+}
+
+/** `<prefix>icons` + `<prefix>labels` of one family — ids derived from
+ *  the ONE naming source (presenceLayerPrefix), so a rename there
+ *  follows here. The `-selected` plate is NOT part of a block: its
+ *  opacity is gated on feature-state `selected` (the ring around a
+ *  CLICKED icon — `setSelectedPoi` writes it), it is nothing to click. */
+function presenceBlock(family: string, iconFloor: number): PresenceBlock {
+  const prefix = presenceLayerPrefix({ name: family });
+  return { layers: [`${prefix}icons`, `${prefix}labels`], iconFloor };
+}
+
+/** Click claims of a presence block: every layer gated at floor − 1 (the
+ *  click gate is strict `zoom > minZoom`: a claim passes floor − 1 to
+ *  open from the floor). */
+function presenceClaims({
+  layers,
+  iconFloor,
+}: PresenceBlock): Array<{ layer: string; minZoom: number }> {
+  return layers.map(layer => ({ layer, minZoom: iconFloor - 1 }));
+}
+
+const ACCOMMODATIONS_PRESENCE = presenceBlock('accommodations', 10);
 /** Accommodations presence: icons + their names. */
-export const ACCOMMODATIONS_PRESENCE_LAYERS = [
-  `${PRESENCE_ACCOMMODATIONS}icons`,
-  `${PRESENCE_ACCOMMODATIONS}labels`,
-] as const;
-export const ACCOMMODATIONS_PRESENCE_MIN_ZOOM = 10;
+export const ACCOMMODATIONS_PRESENCE_LAYERS: readonly string[] = ACCOMMODATIONS_PRESENCE.layers;
+export const ACCOMMODATIONS_PRESENCE_MIN_ZOOM = ACCOMMODATIONS_PRESENCE.iconFloor;
 
 // ── Amenity overlay family (backend amenity-overlays, 2026-11) ──────────
 // Catalog-driven geoplace overlays: one subtree per overlay, each style
@@ -120,6 +148,43 @@ export const AMENITY_CLUSTER_LAYERS: ReadonlyArray<{ layer: string; minZoom: num
     layer: `wd-${subtree}${CLUSTER_LAYER_SUFFIX}`,
     minZoom,
   }));
+
+// ── Amenity POI presence (backend map-style-templates D5) ───────────────
+// The tier-A amenity overlays ship a passive basemap presence too (the
+// shared `poi-presence` template, one `<family>-presence` row each — the
+// accommodations grammar, same `slug` identity as the overlay): with
+// the overlay OFF the presence IS the family's POI layer, so a click on
+// a passive icon opens the same place the overlay's popup opens (owner
+// 2026-11-26). ONE table drives the claims — a family that gains a
+// presence is one line in AMENITY_PRESENCE_FAMILIES here plus one in
+// basemap-presence.ts PRESENCE_FAMILIES (the unit suite checks the two
+// lists agree).
+
+/** The amenity overlays whose passive basemap presence the backend
+ *  composes into the wodore vector basemaps (owner decision 2026-12-08:
+ *  tier A — the groups with the early floors). */
+export const AMENITY_PRESENCE_FAMILIES: readonly string[] = [
+  'restaurant',
+  'health_and_emergency',
+  'outdoor_services',
+];
+
+/** The icon floor of every amenity presence row (backend
+ *  `POI_PRESENCE_ICON_FLOOR`; the names follow at z15). */
+export const AMENITY_PRESENCE_MIN_ZOOM = 12;
+
+/** family (overlay slug) → its passive presence block. */
+export const AMENITY_PRESENCE: ReadonlyMap<string, PresenceBlock> = new Map(
+  AMENITY_PRESENCE_FAMILIES.map(
+    family => [family, presenceBlock(family, AMENITY_PRESENCE_MIN_ZOOM)] as const
+  )
+);
+
+/** Amenity presence layer claims — every family's icons + labels, each
+ *  gated at the floor − 1. */
+export const AMENITY_PRESENCE_LAYERS: ReadonlyArray<{ layer: string; minZoom: number }> = [
+  ...AMENITY_PRESENCE.values(),
+].flatMap(presenceClaims);
 
 // Re-exported for entry claims: entries are store-free (eslint boundary
 // on **/stores/*), so the zoom gate travels through this module — the

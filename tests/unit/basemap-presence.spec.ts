@@ -2,8 +2,9 @@
  * Basemap presence ↔ interactive overlay contract (backend #506) — the
  * pure helpers. Fixtures mirror what the backend serves: the presence
  * layer ids come from `seed_lib.py` (accommodations + the legacy
- * `wd-basemap-transit-*` namespace of transport-stops), the label order
- * from `GET /v1/map/styles/wd-outdoor-base-mtk-hill.json`.
+ * `wd-basemap-transit-*` namespace of transport-stops, plus the tier-A
+ * POI families' `poi-presence` block of map-style-templates D5), the
+ * label order from `GET /v1/map/styles/wd-outdoor-base-mtk-hill.json`.
  */
 import { describe, it, expect } from 'vitest';
 import {
@@ -15,6 +16,12 @@ import {
   presenceVisibility,
   resolveOverlayAnchor,
 } from '@stores/map/utils/basemap-presence';
+import {
+  ACCOMMODATIONS_PRESENCE_LAYERS,
+  AMENITY_PRESENCE_FAMILIES,
+  AMENITY_PRESENCE_LAYERS,
+  TRANSPORT_PRESENCE_LAYERS,
+} from '@selection/map-layer-ids';
 
 // The served mtk-hill order, trimmed to the layers the contract reads
 // (real indices in comments).
@@ -214,9 +221,33 @@ describe('resolveOverlayAnchor', () => {
 import { PRESENCE_FAMILIES, hasBasemapPresence } from '@stores/map/utils/basemap-presence';
 
 describe('hasBasemapPresence — the no-fade predicate', () => {
-  it('is true for the two POI families that ship a basemap presence', () => {
+  it('is true for the accommodation and transport families that ship a basemap presence', () => {
     expect(hasBasemapPresence({ name: 'transport-stops' })).toBe(true);
     expect(hasBasemapPresence({ name: 'accommodations' })).toBe(true);
+  });
+
+  it('is true for the tier-A POI families — their overlays must not fade against the solid presence (owner 2026-11-26)', () => {
+    for (const name of AMENITY_PRESENCE_FAMILIES) {
+      expect(hasBasemapPresence({ name })).toBe(true);
+    }
+    // …also through the display name / catalog slug pair the control passes
+    expect(
+      hasBasemapPresence({ name: 'Health & emergency', catalogSlug: 'health_and_emergency' })
+    ).toBe(true);
+  });
+
+  it('stays false for the amenity overlays without a presence row — the generic zoom fade still applies', () => {
+    for (const name of [
+      'groceries',
+      'shopping',
+      'tourism',
+      'services',
+      'finance',
+      'utilities',
+      'automotive',
+    ]) {
+      expect(hasBasemapPresence({ name })).toBe(false);
+    }
   });
 
   it('prefers the catalog slug over the display name', () => {
@@ -233,6 +264,121 @@ describe('hasBasemapPresence — the no-fade predicate', () => {
   });
 
   it('the family list matches the presence rows the backend seeds', () => {
-    expect([...PRESENCE_FAMILIES].sort()).toEqual(['accommodations', 'transport-stops']);
+    expect([...PRESENCE_FAMILIES].sort()).toEqual([
+      'accommodations',
+      'health_and_emergency',
+      'outdoor_services',
+      'restaurant',
+      'transport-stops',
+    ]);
+  });
+});
+
+// ── The two hard-coded lists agree ────────────────────────────────────────
+// A family that gains a presence must join TWO lists (backend
+// map-style-templates D5): PRESENCE_FAMILIES here (no fade) and the
+// clickable presence claims in selection/map-layer-ids.ts. A family in
+// one but not the other is exactly the owner-reported bug class — an
+// overlay fading next to its solid twin (2026-11-26) or passive icons
+// that render but are dead on tap.
+
+describe('presence families ↔ clickable presence claims', () => {
+  const claimedPresenceLayers = [
+    ...TRANSPORT_PRESENCE_LAYERS,
+    ...ACCOMMODATIONS_PRESENCE_LAYERS,
+    ...AMENITY_PRESENCE_LAYERS.map(({ layer }) => layer),
+  ];
+
+  it('lists exactly the families whose presence the selection claims', () => {
+    expect([...PRESENCE_FAMILIES].sort()).toEqual(
+      [...AMENITY_PRESENCE_FAMILIES, 'accommodations', 'transport-stops'].sort()
+    );
+  });
+
+  it('hides every layer the selection claims as clickable presence once its family is active', () => {
+    // never doubled icons, and never an invisible-but-tappable layer
+    const allActive = presenceFamilies(PRESENCE_FAMILIES.map(name => ({ name, active: true })));
+    expect(claimedPresenceLayers.length).toBeGreaterThan(0);
+    for (const layer of claimedPresenceLayers) {
+      expect(presenceVisibility(layer, allActive), layer).toBe('none');
+    }
+  });
+});
+
+// ── POI families (backend map-style-templates D5) ─────────────────────────
+// The tier-A amenity overlays' passive presence: the shared `poi-presence`
+// block — a selection plate, mono icons (floor z12) and names (z15) under
+// `wd-basemap-<family>-`, the family being the overlay's catalog slug.
+describe('POI presence families (map-style-templates D5)', () => {
+  /** One POI family's composed block, in serve order. */
+  const block = (family: string) => [
+    `wd-basemap-${family}-selected`,
+    `wd-basemap-${family}-icons`,
+    `wd-basemap-${family}-labels`,
+  ];
+  const families = (active: string) =>
+    presenceFamilies(AMENITY_PRESENCE_FAMILIES.map(name => ({ name, active: name === active })));
+
+  it('derives the namespace straight from the overlay slug — no alias', () => {
+    expect(presenceLayerPrefix({ name: 'restaurant' })).toBe('wd-basemap-restaurant-');
+    expect(presenceLayerPrefix({ name: 'health_and_emergency' })).toBe(
+      'wd-basemap-health_and_emergency-'
+    );
+    expect(presenceLayerPrefix({ name: 'outdoor_services' })).toBe('wd-basemap-outdoor_services-');
+  });
+
+  it('replaces exactly the active family — plate, icons and labels — and leaves the siblings as served', () => {
+    const replaced = families('health_and_emergency');
+    for (const id of block('health_and_emergency')) {
+      expect(presenceVisibility(id, replaced)).toBe('none');
+    }
+    for (const sibling of ['restaurant', 'outdoor_services']) {
+      for (const id of block(sibling)) {
+        expect(presenceVisibility(id, replaced)).toBe('visible');
+      }
+    }
+    // the interactive overlay's own layers are NOT presence layers
+    for (const id of [
+      'wd-health_and_emergency',
+      'wd-health_and_emergency-clusters',
+      'wd-health_and_emergency-selected',
+      'wd-health_and_emergency-selected-icon',
+    ]) {
+      expect(presenceVisibility(id, replaced)).toBeUndefined();
+    }
+  });
+
+  it('bakes the replaced block hidden into a switched-in style document', () => {
+    const icons = {
+      id: 'wd-basemap-outdoor_services-icons',
+      type: 'symbol',
+      minzoom: 12,
+      layout: {
+        'icon-image': 'wd-sdf-outdoor_services:mono/amenity.outdoor_services',
+        'icon-allow-overlap': true,
+      },
+    } as const;
+    const hidden = hideReplacedPresence(icons, families('outdoor_services'));
+    expect(hidden.layout).toEqual({ ...icons.layout, visibility: 'none' });
+    expect(hidden.minzoom).toBe(12);
+    // a sibling family that is simply off: the served layer object is authoritative
+    expect(hideReplacedPresence(icons, families('restaurant'))).toBe(icons);
+  });
+
+  it('is inert on a style without the rows — a backend that predates the presence composes no such layer', () => {
+    // every layer of today's documents lies outside the POI namespaces:
+    // nothing is touched, whether the overlay is on or off
+    for (const active of ['restaurant', '']) {
+      const doc = [
+        'land',
+        'place_point_label_rank_1',
+        'wd-restaurant',
+        'wd-basemap-accommodations-icons',
+      ];
+      for (const id of doc) {
+        const layer = { id };
+        expect(hideReplacedPresence(layer, families(active))).toBe(layer);
+      }
+    }
   });
 });
