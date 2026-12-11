@@ -201,12 +201,42 @@ describe('deep-link prefetch handoff', () => {
   });
 
   it('unwraps the prefetched promise into the place payload (regression: the live Promise object was passed through as data)', async () => {
-    consumePrefetch.mockReturnValue(Promise.resolve({ name: 'Prefetched Hut', elevation: 2500 }));
+    // The boot chain resolves to WHICH endpoint answered plus its raw
+    // JSON — a hut detail is adopted as-is (+ the source discriminator).
+    consumePrefetch.mockReturnValue(
+      Promise.resolve({ source: 'huts', data: { name: 'Prefetched Hut', elevation: 2500 } })
+    );
     const { place, loading } = usePlace(ref('prefetched-hut'));
 
     await vi.waitFor(() => expect(loading.value).toBe(false));
-    expect(place.value).toEqual({ name: 'Prefetched Hut', elevation: 2500 });
+    expect(place.value).toEqual({ name: 'Prefetched Hut', elevation: 2500, source: 'huts' });
     expect(place.value instanceof Promise).toBe(false);
+  });
+
+  it('maps a prefetched geoplace detail onto the sheet shape (the boot chain is geoplace-first too)', async () => {
+    consumePrefetch.mockReturnValue(
+      Promise.resolve({
+        source: 'geoplace',
+        data: {
+          slug: 'prefetched-place',
+          name: 'Prefetched Place',
+          elevation: 2400,
+          location: { lat: 1, lon: 2 },
+        },
+      })
+    );
+    const { place, loading, error } = usePlace(ref('prefetched-place'));
+
+    await vi.waitFor(() => expect(loading.value).toBe(false));
+    expect(error.value).toBeNull();
+    expect(place.value).toMatchObject({
+      source: 'geoplace',
+      slug: 'prefetched-place',
+      name: 'Prefetched Place',
+      elevation: 2400,
+      location: { lat: 1, lon: 2 },
+      has_availability: false,
+    });
   });
 
   it('falls back to a normal fetch when the prefetch request itself failed', async () => {
@@ -223,5 +253,113 @@ describe('deep-link prefetch handoff', () => {
     await vi.waitFor(() => expect(loading.value).toBe(false));
     expect(error.value).toBeNull();
     expect((place.value as { name?: string })?.name).toBe('Fallback Hut');
+  });
+});
+
+// Geoplace-first detail resolution through the REAL typed client (only
+// the transport is routed): the accommodation entry reads the unified
+// place detail and falls back to the huts model on a 404 — so a
+// geoplace slug never spends a /v1/huts request and a hut slug renders
+// exactly as before (+ the `source` discriminator).
+describe('geoplace-first detail fetch (real client, routed transport)', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    fetchMock.mockReset();
+    consumePrefetch.mockReset();
+    consumePrefetch.mockReturnValue(null);
+  });
+
+  /** Route the stubbed transport by URL prefix; an unrouted URL fails
+   *  the call (an unexpected endpoint request cannot pass silently). */
+  function routeFetch(routes: Record<string, { status: number; body: unknown }>): string[] {
+    const urls: string[] = [];
+    fetchMock.mockImplementation(async input => {
+      const url = String(input instanceof Request ? input.url : input);
+      urls.push(url);
+      const route = Object.entries(routes).find(([prefix]) => url.includes(prefix))?.[1];
+      if (!route) throw new Error(`no fetch route for ${url}`);
+      return new Response(JSON.stringify(route.body), {
+        status: route.status,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
+    return urls;
+  }
+
+  it('resolves a geoplace slug from the place detail alone — no /v1/huts request', async () => {
+    const urls = routeFetch({
+      '/v1/geo/places/': {
+        status: 200,
+        body: {
+          slug: 'place-only',
+          name: 'Geoplace Hut',
+          elevation: 2000,
+          location: { lat: 1, lon: 2 },
+          domain: 'amenity',
+          importance: 50,
+          amenity: { operating_status: 'open', opening_months: { jul: 'yes' }, opening_hours: {} },
+        },
+      },
+    });
+
+    const { place, loading, error } = usePlace(ref('place-only'));
+
+    await vi.waitFor(() => expect(loading.value).toBe(false));
+    expect(error.value).toBeNull();
+    expect(place.value).toMatchObject({
+      source: 'geoplace',
+      slug: 'place-only',
+      name: 'Geoplace Hut',
+      elevation: 2000,
+      has_availability: false,
+      open_monthly: { month_07: 'yes' },
+    });
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain('/v1/geo/places/place-only');
+  });
+
+  it('falls back to the huts model for a hut slug (place 404 → hut 200); payload as-is + source', async () => {
+    const urls = routeFetch({
+      '/v1/geo/places/': { status: 404, body: { code: 'not_found' } },
+      '/v1/huts/': {
+        status: 200,
+        body: {
+          slug: 'hut-only',
+          name: 'Hut Model Hut',
+          elevation: 2100,
+          capacity_open: 40,
+          has_availability: true,
+        },
+      },
+    });
+
+    const { place, loading, error } = usePlace(ref('hut-only'));
+
+    await vi.waitFor(() => expect(loading.value).toBe(false));
+    expect(error.value).toBeNull();
+    expect(place.value).toMatchObject({
+      source: 'huts',
+      slug: 'hut-only',
+      name: 'Hut Model Hut',
+      capacity_open: 40,
+      has_availability: true,
+    });
+    expect(urls.map(url => new URL(url).pathname)).toEqual([
+      '/v1/geo/places/hut-only',
+      '/v1/huts/hut-only',
+    ]);
+  });
+
+  it('surfaces a non-404 place failure without consulting the huts model', async () => {
+    const urls = routeFetch({
+      '/v1/geo/places/': { status: 500, body: { code: 'server_error' } },
+      '/v1/huts/': { status: 200, body: { slug: 'broken', name: 'Must not be used' } },
+    });
+
+    const { error, loading } = usePlace(ref('broken'));
+
+    await vi.waitFor(() => expect(loading.value).toBe(false));
+    expect(error.value).toEqual({ kind: 'http', status: 500 });
+    expect(urls.map(url => new URL(url).pathname)).toEqual(['/v1/geo/places/broken']);
   });
 });

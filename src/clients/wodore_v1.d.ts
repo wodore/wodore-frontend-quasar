@@ -314,6 +314,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/geoplaces/near": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * near_geoplaces — Places near a point — cluster membership or proximity.
+         * @description Cluster mode (``z`` given) returns the members of the clicked server-side cluster feature — snapped to the tile function's grid cell at that zoom; proximity mode (``z`` absent) returns the nearest places within ``radius`` meters. Response: ``{data: [...], count: <total before limit>}``.
+         */
+        get: operations["near_geoplaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/huts/availability/{date}.geojson": {
         parameters: {
             query?: never;
@@ -519,6 +539,199 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/huts/{slug}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get_hut_reviews — Get a hut's reviews.
+         * @description Open Mangrove reviews of this hut, newest first, locally
+         *     paginated. Published under CC-BY-4.0 by the Open Reviews
+         *     Association (see `attribution`).
+         */
+        get: operations["get_hut_reviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/huts/{slug}/reviews/merge-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * create_review_merge_request — Request a review merge.
+         * @description Files a merge request (target plus context) for staff review —
+         *     an admin performs the actual subject equivalence later.
+         */
+        post: operations["create_review_merge_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/huts/{slug}/reviews/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * submit_hut_review — Submit a hut review.
+         * @description The review is signed with your Wodore reviewer key and
+         *     published to the open Mangrove dataset (CC-BY-4.0, Open Reviews
+         *     Association terms: https://mangrove.reviews/terms). Rating is
+         *     the likelihood to recommend (0–100).
+         */
+        post: operations["submit_hut_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/huts/{slug}/reviews/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get_hut_reviews_summary — Get a hut's review summary.
+         * @description Count, mean rating and positives computed locally over the
+         *     visible (blacklist-filtered) reviews.
+         */
+        get: operations["get_hut_reviews_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/huts/{slug}/reviews/{signature}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * delete_hut_review — Delete a hut review.
+         * @description Relays a signed Mangrove ``delete`` action (only your own
+         *     reviews); already-deleted targets count as deleted.
+         */
+        post: operations["delete_hut_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/huts/{slug}/reviews/{signature}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * edit_hut_review — Edit a hut review.
+         * @description Relays a signed Mangrove ``edit`` action against the review's
+         *     ``signature`` (only your own reviews).
+         */
+        post: operations["edit_hut_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/huts/{slug}/reviews/{signature}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get_hut_review_replies — List replies to a hut review.
+         * @description Other reviewers' replies and helpfulness ratings of this
+         *     review, newest first.
+         */
+        get: operations["get_hut_review_replies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/huts/{slug}/reviews/{signature}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * reply_hut_review — Reply to a hut review.
+         * @description Signs a Mangrove review whose subject references the parent
+         *     review (``urn:maresi:{signature}``) — a reply plus an optional
+         *     helpfulness rating of the parent.
+         */
+        post: operations["reply_hut_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/huts/{slug}/reviews/{signature}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * report_hut_review — Report an abusive hut review.
+         * @description Relays a signed Mangrove ``report_abuse`` action; the reason is
+         *     required and forwarded to the dataset moderators.
+         */
+        post: operations["report_hut_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/icons/": {
         parameters: {
             query?: never;
@@ -531,6 +744,46 @@ export interface paths {
          * @description Ranked icon search (ETag-cached).
          */
         get: operations["get_icons"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/links/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get_external_actions — List open-in actions matching kind/iso (public rows).
+         * @description Open-in actions by app scope
+         */
+        get: operations["get_external_actions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/links/actions/{identifier}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * render_external_action — Render an action's URL with the given template variables.
+         * @description Open-in action URL render
+         */
+        get: operations["render_external_action"];
         put?: never;
         post?: never;
         delete?: never;
@@ -679,6 +932,136 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/my/links/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get_my_external_actions — List the authenticated user's open-in actions.
+         * @description Own open-in actions by app scope
+         */
+        get: operations["get_my_external_actions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/my/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get_my_reviews — List my reviews.
+         * @description Reviews authored by your Wodore reviewer key (including
+         *     foreign-subject ones after a future key import), annotated with
+         *     the Wodore hut slug where resolvable.
+         */
+        get: operations["get_my_reviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/my/reviews/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * export_review_identity — Export my review identity as a JWK.
+         * @description Returns the private EC P-256 JWK string (compatible with
+         *     MapComplete and mangrove.reviews import/export). This is the
+         *     user's private review identity — handle with care. Only
+         *     available after the first review submission.
+         */
+        get: operations["export_review_identity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/my/reviews/identity/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * import_review_identity — Import a review identity (JWK).
+         * @description Replaces the caller's current review key with the imported one.
+         *     Reviews signed with the imported key become editable/deletable
+         *     from Wodore. Reviews signed with a previous key become
+         *     unmanageable (re-import the old JWK to manage them).
+         */
+        post: operations["import_review_identity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/my/reviews/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get_reviewer_profile — Get my reviewer profile.
+         * @description The nickname appears on all reviews; the language is the
+         *     default for new reviews without an explicit language.
+         */
+        get: operations["get_reviewer_profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/my/reviews/profile/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * update_reviewer_profile — Update my reviewer profile.
+         * @description Change the display nickname and/or the default language.
+         *     Applies to future reviews; existing reviews are unchanged.
+         */
+        post: operations["update_reviewer_profile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/": {
         parameters: {
             query?: never;
@@ -705,6 +1088,52 @@ export interface paths {
         };
         /** get_organization — Get a single organization by its slug. */
         get: operations["get_organization"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/reviews/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * upload_review_photos — Upload photos for a review.
+         * @description Relays JPEG/PNG/GIF/WebP images to the Mangrove file server
+         *     (≤5 photos, ≤4.5 MB total). Returns the public
+         *     ``files.mangrove.reviews`` URLs to include in the review's
+         *     ``images[].src``. Wodore stores nothing — photos are
+         *     content-addressed and immutable upstream; unlisted photos are
+         *     deleted after a day.
+         */
+        post: operations["upload_review_photos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/reviews/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get_reviews_summary_batch — Get review summaries for multiple huts.
+         * @description One locally computed aggregate per slug (≤50, sorted,
+         *     deduplicated) for map badges; zeroed for huts without reviews.
+         */
+        get: operations["get_reviews_summary_batch"];
         put?: never;
         post?: never;
         delete?: never;
@@ -847,13 +1276,8 @@ export interface components {
          *     (external-link-uris) — none of them belong on this block.
          */
         AmenityDetailSchema: {
-            /**
-             * Opening Hours
-             * @description Structured weekly hours per weekday + public holidays
-             */
-            opening_hours?: {
-                [key: string]: unknown;
-            };
+            /** Operating Status */
+            operating_status: string;
             /**
              * Opening Months
              * @description Monthly availability per month: {'jan': 'yes', 'feb': 'yes', ...}
@@ -861,8 +1285,13 @@ export interface components {
             opening_months?: {
                 [key: string]: string;
             };
-            /** Operating Status */
-            operating_status: string;
+            /**
+             * Opening Hours
+             * @description Structured weekly hours per weekday + public holidays
+             */
+            opening_hours?: {
+                [key: string]: unknown;
+            };
         };
         /**
          * AnswerEnum
@@ -879,6 +1308,12 @@ export interface components {
          */
         ApiVersionEntry: {
             /**
+             * Version
+             * @description API contract version (YYYY-MM-DD)
+             * @example 2026-10-01
+             */
+            version: string;
+            /**
              * Status
              * @description Lifecycle: current, default, deprecated or sunset
              * @example deprecated
@@ -891,12 +1326,6 @@ export interface components {
              * @example 2027-04-01
              */
             sunset: string | null;
-            /**
-             * Version
-             * @description API contract version (YYYY-MM-DD)
-             * @example 2026-10-01
-             */
-            version: string;
         };
         /**
          * ApiVersionsBlock
@@ -930,6 +1359,8 @@ export interface components {
              * @description Availability date
              */
             date: string;
+            /** @description Reservation status (unknown, possible, not_possible, not_online) */
+            reservation_status: components["schemas"]["ReservationStatusEnum"];
             /**
              * Free
              * @description Number of free places (null = not published by source)
@@ -937,11 +1368,31 @@ export interface components {
              */
             free: number | null;
             /**
+             * Total
+             * @description Total number of places (null = not published by source)
+             * @default null
+             */
+            total: number | null;
+            /**
              * Free Tolerance
              * @description Plus/minus uncertainty on free places (0 = exact, null = unknown)
              * @default null
              */
             free_tolerance: number | null;
+            /**
+             * Occupancy Percent
+             * @description Occupancy percentage (0-100), null if not computable
+             * @default null
+             */
+            occupancy_percent: number | null;
+            /**
+             * Occupancy Steps
+             * @description Occupancy in discrete steps (0-100, increments of 10), null if not computable
+             * @default null
+             */
+            occupancy_steps: number | null;
+            /** @description Occupancy status (empty, low, medium, high, full, free_unknown, unknown) */
+            occupancy_status: components["schemas"]["OccupancyStatusEnum"];
             /**
              * Hut Type
              * @description Hut type on this date (e.g., 'hut', 'bivouac')
@@ -949,39 +1400,11 @@ export interface components {
              */
             hut_type: string;
             /**
-             * Occupancy Percent
-             * @description Occupancy percentage (0-100), null if not computable
+             * Type Slug
+             * @description Hut type slug (e.g., 'hut', 'bivouac')
              * @default null
              */
-            occupancy_percent: number | null;
-            /** @description Occupancy status (empty, low, medium, high, full, free_unknown, unknown) */
-            occupancy_status: components["schemas"]["OccupancyStatusEnum"];
-            /**
-             * Occupancy Steps
-             * @description Occupancy in discrete steps (0-100, increments of 10), null if not computable
-             * @default null
-             */
-            occupancy_steps: number | null;
-            /** @description Reservation status (unknown, possible, not_possible, not_online) */
-            reservation_status: components["schemas"]["ReservationStatusEnum"];
-            /**
-             * Total
-             * @description Total number of places (null = not published by source)
-             * @default null
-             */
-            total: number | null;
-            /**
-             * Type
-             * @description Either 'standard' or 'reduced' depending on which hut type applies
-             * @default null
-             */
-            type: string | null;
-            /**
-             * Type Color
-             * @description Hut type color as hex code
-             * @default null
-             */
-            type_color: string | null;
+            type_slug: string | null;
             /**
              * Type Identifier
              * @description Hut type identifier symbol (emoji)
@@ -989,11 +1412,17 @@ export interface components {
              */
             type_identifier: string | null;
             /**
-             * Type Slug
-             * @description Hut type slug (e.g., 'hut', 'bivouac')
+             * Type Color
+             * @description Hut type color as hex code
              * @default null
              */
-            type_slug: string | null;
+            type_color: string | null;
+            /**
+             * Type
+             * @description Either 'standard' or 'reduced' depending on which hut type applies
+             * @default null
+             */
+            type: string | null;
         };
         /**
          * AvailabilityTrendDaySchema
@@ -1007,35 +1436,23 @@ export interface components {
              */
             date: string;
             /**
-             * First Checked
-             * Format: date-time
-             * @description When this state was first observed
-             */
-            first_checked: string;
-            /**
              * Free
              * @description Number of free places (null = not published by source)
              * @default null
              */
             free: number | null;
             /**
+             * Total
+             * @description Total number of places (null = not published by source)
+             * @default null
+             */
+            total: number | null;
+            /**
              * Free Tolerance
              * @description Plus/minus uncertainty on free places (0 = exact, null = unknown)
              * @default null
              */
             free_tolerance: number | null;
-            /**
-             * Hut Type
-             * @description Hut type on this date (e.g., 'hut', 'bivouac')
-             * @default unknown
-             */
-            hut_type: string;
-            /**
-             * Last Checked
-             * Format: date-time
-             * @description When this state was last confirmed
-             */
-            last_checked: string;
             /**
              * Occupancy Percent
              * @description Occupancy percentage (0-100), null if not computable
@@ -1047,11 +1464,23 @@ export interface components {
             /** @description Reservation status (unknown, possible, not_possible, not_online) */
             reservation_status: components["schemas"]["ReservationStatusEnum"];
             /**
-             * Total
-             * @description Total number of places (null = not published by source)
-             * @default null
+             * Hut Type
+             * @description Hut type on this date (e.g., 'hut', 'bivouac')
+             * @default unknown
              */
-            total: number | null;
+            hut_type: string;
+            /**
+             * First Checked
+             * Format: date-time
+             * @description When this state was first observed
+             */
+            first_checked: string;
+            /**
+             * Last Checked
+             * Format: date-time
+             * @description When this state was last confirmed
+             */
+            last_checked: string;
         };
         /**
          * AvailabilityTrendSchema
@@ -1059,21 +1488,21 @@ export interface components {
          */
         AvailabilityTrendSchema: {
             /**
-             * Data
-             * @description Historical availability changes, ordered by first_checked (newest first)
+             * Slug
+             * @description Hut slug identifier
              */
-            data: components["schemas"]["AvailabilityTrendDaySchema"][];
+            slug: string;
             /**
              * Id
              * @description Hut database ID
              */
             id: number;
             /**
-             * Period End
+             * Target Date
              * Format: date
-             * @description End of the trend period (target_date)
+             * @description The date for which trend data is shown
              */
-            period_end: string;
+            target_date: string;
             /**
              * Period Start
              * Format: date
@@ -1081,19 +1510,26 @@ export interface components {
              */
             period_start: string;
             /**
-             * Slug
-             * @description Hut slug identifier
-             */
-            slug: string;
-            /**
-             * Target Date
+             * Period End
              * Format: date
-             * @description The date for which trend data is shown
+             * @description End of the trend period (target_date)
              */
-            target_date: string;
+            period_end: string;
+            /**
+             * Data
+             * @description Historical availability changes, ordered by first_checked (newest first)
+             */
+            data: components["schemas"]["AvailabilityTrendDaySchema"][];
         };
         /** BaseModel */
         BaseModel: Record<string, never>;
+        /** BatchSummaryEnvelope */
+        BatchSummaryEnvelope: {
+            /** Data */
+            data: components["schemas"]["ReviewSummaryOut"][];
+            /** Count */
+            count: number;
+        };
         /**
          * CategoryKindRefSchema
          * @description The anchoring kind category of a place (preview-light).
@@ -1106,32 +1542,20 @@ export interface components {
          *     preview that selects only ``kind`` self-sufficient.
          */
         CategoryKindRefSchema: {
-            /**
-             * Classifier
-             * @default null
-             */
-            classifier: string | null;
+            /** Identifier */
+            identifier: string;
+            /** Slug */
+            slug: string;
             /**
              * Color
              * @default null
              */
             color: string | null;
             /**
-             * Extra
-             * @default null
-             */
-            extra: {
-                [key: string]: unknown;
-            } | null;
-            /** Identifier */
-            identifier: string;
-            /**
              * Name
              * @default null
              */
             name: string | null;
-            /** Slug */
-            slug: string;
             /**
              * Symbol
              * @default null
@@ -1139,57 +1563,108 @@ export interface components {
             symbol: {
                 [key: string]: string;
             } | null;
+            /**
+             * Classifier
+             * @default null
+             */
+            classifier: string | null;
+            /**
+             * Extra
+             * @default null
+             */
+            extra: {
+                [key: string]: unknown;
+            } | null;
         };
         /**
          * CategoryListItemSchema
          * @description Simple category item for list view.
          */
         CategoryListItemSchema: {
-            /** Children */
-            children: boolean;
-            /** Color */
-            color: string;
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
             /**
              * Description
              * @default
              */
             description: string;
-            /** Identifier */
-            identifier: string;
-            /** Level */
-            level: number;
-            /** Name */
-            name: string;
             /** Order */
             order: number;
+            /** Level */
+            level: number;
             /**
              * Parent
              * @default null
              */
             parent: string | null;
-            /** Slug */
-            slug: string;
+            /** Identifier */
+            identifier: string;
+            /** Color */
+            color: string;
+            /** Children */
+            children: boolean;
             /**
              * Symbol Color
              * @default null
              */
             symbol_color: string | null;
             /**
-             * Symbol Mono
-             * @default null
-             */
-            symbol_mono: string | null;
-            /**
              * Symbol Primitive
              * @default null
              */
             symbol_primitive: string | null;
+            /**
+             * Symbol Mono
+             * @default null
+             */
+            symbol_mono: string | null;
         };
         /**
          * CategoryMapSchema
          * @description Category with children for map view.
          */
         CategoryMapSchema: {
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Order */
+            order: number;
+            /** Level */
+            level: number;
+            /**
+             * Parent
+             * @default null
+             */
+            parent: string | null;
+            /** Identifier */
+            identifier: string;
+            /** Color */
+            color: string;
+            /** Children Count */
+            children_count: number;
+            /**
+             * Symbol Color
+             * @default null
+             */
+            symbol_color: string | null;
+            /**
+             * Symbol Primitive
+             * @default null
+             */
+            symbol_primitive: string | null;
+            /**
+             * Symbol Mono
+             * @default null
+             */
+            symbol_mono: string | null;
             /**
              * Children
              * @default {}
@@ -1197,45 +1672,6 @@ export interface components {
             children: {
                 [key: string]: components["schemas"]["CategoryMapSchema"];
             };
-            /** Children Count */
-            children_count: number;
-            /** Color */
-            color: string;
-            /**
-             * Description
-             * @default
-             */
-            description: string;
-            /** Identifier */
-            identifier: string;
-            /** Level */
-            level: number;
-            /** Name */
-            name: string;
-            /** Order */
-            order: number;
-            /**
-             * Parent
-             * @default null
-             */
-            parent: string | null;
-            /** Slug */
-            slug: string;
-            /**
-             * Symbol Color
-             * @default null
-             */
-            symbol_color: string | null;
-            /**
-             * Symbol Mono
-             * @default null
-             */
-            symbol_mono: string | null;
-            /**
-             * Symbol Primitive
-             * @default null
-             */
-            symbol_primitive: string | null;
         };
         /**
          * CategoryPlaceTypeSchema
@@ -1247,24 +1683,15 @@ export interface components {
          *     per-association attributes (bed capacities).
          */
         CategoryPlaceTypeSchema: {
-            /**
-             * Classifier
-             * @default null
-             */
-            classifier: string | null;
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
             /**
              * Description
              * @default
              */
             description: string;
-            /** Extra */
-            extra?: {
-                [key: string]: unknown;
-            };
-            /** Name */
-            name: string;
-            /** Slug */
-            slug: string;
             /**
              * Symbol
              * @default null
@@ -1272,60 +1699,74 @@ export interface components {
             symbol: {
                 [key: string]: string;
             } | null;
+            /**
+             * Classifier
+             * @default null
+             */
+            classifier: string | null;
+            /** Extra */
+            extra?: {
+                [key: string]: unknown;
+            };
         };
         /**
          * CategoryTreeSchema
          * @description Hierarchical tree representation of categories.
          */
         CategoryTreeSchema: {
-            /**
-             * Children
-             * @default false
-             */
-            children: components["schemas"]["CategoryTreeSchema"][] | boolean;
-            /** Color */
-            color: string;
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
             /**
              * Description
              * @default
              */
             description: string;
-            /** Identifier */
-            identifier: string;
-            /** Level */
-            level: number;
-            /** Name */
-            name: string;
             /** Order */
             order: number;
+            /** Level */
+            level: number;
             /**
              * Parent
              * @default null
              */
             parent: string | null;
-            /** Slug */
-            slug: string;
+            /** Identifier */
+            identifier: string;
+            /** Color */
+            color: string;
             /**
              * Symbol Color
              * @default null
              */
             symbol_color: string | null;
             /**
+             * Symbol Primitive
+             * @default null
+             */
+            symbol_primitive: string | null;
+            /**
              * Symbol Mono
              * @default null
              */
             symbol_mono: string | null;
             /**
-             * Symbol Primitive
-             * @default null
+             * Children
+             * @default false
              */
-            symbol_primitive: string | null;
+            children: components["schemas"]["CategoryTreeSchema"][] | boolean;
         };
         /**
          * CategoryValue
          * @description The weather-code category.
          */
         CategoryValue: {
+            /**
+             * Slug
+             * @default null
+             */
+            slug: string | null;
             /**
              * Name
              * @default null
@@ -1337,25 +1778,20 @@ export interface components {
              */
             parent: string | null;
             /**
-             * Slug
-             * @default null
-             */
-            slug: string | null;
-            /**
              * Symbol Color
              * @default null
              */
             symbol_color: string | null;
             /**
-             * Symbol Mono
-             * @default null
-             */
-            symbol_mono: string | null;
-            /**
              * Symbol Primitive
              * @default null
              */
             symbol_primitive: string | null;
+            /**
+             * Symbol Mono
+             * @default null
+             */
+            symbol_mono: string | null;
         };
         /**
          * CollectionValue
@@ -1363,15 +1799,15 @@ export interface components {
          */
         CollectionValue: {
             /**
-             * Organization
-             * @default null
-             */
-            organization: string | null;
-            /**
              * Slug
              * @default null
              */
             slug: string | null;
+            /**
+             * Organization
+             * @default null
+             */
+            organization: string | null;
         };
         CountryTuple: [
             string,
@@ -1388,12 +1824,8 @@ export interface components {
              * @description Availability date
              */
             date: string;
-            /**
-             * First Checked
-             * Format: date-time
-             * @description When this availability was first recorded
-             */
-            first_checked: string;
+            /** @description Reservation status (unknown, possible, not_possible, not_online) */
+            reservation_status: components["schemas"]["ReservationStatusEnum"];
             /**
              * Free
              * @description Number of free places (null = not published by source)
@@ -1401,11 +1833,31 @@ export interface components {
              */
             free: number | null;
             /**
+             * Total
+             * @description Total number of places (null = not published by source)
+             * @default null
+             */
+            total: number | null;
+            /**
              * Free Tolerance
              * @description Plus/minus uncertainty on free places (0 = exact, null = unknown)
              * @default null
              */
             free_tolerance: number | null;
+            /**
+             * Occupancy Percent
+             * @description Occupancy percentage (0-100), null if not computable
+             * @default null
+             */
+            occupancy_percent: number | null;
+            /**
+             * Occupancy Steps
+             * @description Occupancy in discrete steps (0-100, increments of 10), null if not computable
+             * @default null
+             */
+            occupancy_steps: number | null;
+            /** @description Occupancy status (empty, low, medium, high, full, free_unknown, unknown) */
+            occupancy_status: components["schemas"]["OccupancyStatusEnum"];
             /**
              * Hut Type
              * @description Hut type on this date (e.g., 'hut', 'bivouac')
@@ -1413,50 +1865,11 @@ export interface components {
              */
             hut_type: string;
             /**
-             * Last Checked
-             * Format: date-time
-             * @description When this availability was last checked
-             */
-            last_checked: string;
-            /**
-             * Link
-             * @description Booking link for this date
-             */
-            link: string;
-            /**
-             * Occupancy Percent
-             * @description Occupancy percentage (0-100), null if not computable
+             * Type Slug
+             * @description Hut type slug (e.g., 'hut', 'bivouac')
              * @default null
              */
-            occupancy_percent: number | null;
-            /** @description Occupancy status (empty, low, medium, high, full, free_unknown, unknown) */
-            occupancy_status: components["schemas"]["OccupancyStatusEnum"];
-            /**
-             * Occupancy Steps
-             * @description Occupancy in discrete steps (0-100, increments of 10), null if not computable
-             * @default null
-             */
-            occupancy_steps: number | null;
-            /** @description Reservation status (unknown, possible, not_possible, not_online) */
-            reservation_status: components["schemas"]["ReservationStatusEnum"];
-            /**
-             * Total
-             * @description Total number of places (null = not published by source)
-             * @default null
-             */
-            total: number | null;
-            /**
-             * Type
-             * @description Either 'standard' or 'reduced' depending on which hut type applies
-             * @default null
-             */
-            type: string | null;
-            /**
-             * Type Color
-             * @description Hut type color as hex code
-             * @default null
-             */
-            type_color: string | null;
+            type_slug: string | null;
             /**
              * Type Identifier
              * @description Hut type identifier symbol (emoji)
@@ -1464,11 +1877,34 @@ export interface components {
              */
             type_identifier: string | null;
             /**
-             * Type Slug
-             * @description Hut type slug (e.g., 'hut', 'bivouac')
+             * Type Color
+             * @description Hut type color as hex code
              * @default null
              */
-            type_slug: string | null;
+            type_color: string | null;
+            /**
+             * Type
+             * @description Either 'standard' or 'reduced' depending on which hut type applies
+             * @default null
+             */
+            type: string | null;
+            /**
+             * Link
+             * @description Booking link for this date
+             */
+            link: string;
+            /**
+             * First Checked
+             * Format: date-time
+             * @description When this availability was first recorded
+             */
+            first_checked: string;
+            /**
+             * Last Checked
+             * Format: date-time
+             * @description When this availability was last checked
+             */
+            last_checked: string;
         };
         /**
          * CurrentAvailabilitySchema
@@ -1476,30 +1912,15 @@ export interface components {
          */
         CurrentAvailabilitySchema: {
             /**
-             * Data
-             * @description List of current availability data for each day
-             */
-            data: components["schemas"]["CurrentAvailabilityDaySchema"][];
-            /**
-             * Days
-             * @description Number of days of availability data
-             */
-            days: number;
-            /**
-             * Id
-             * @description Hut database ID
-             */
-            id: number;
-            /**
              * Slug
              * @description Hut slug identifier
              */
             slug: string;
             /**
-             * Source
-             * @description Source organization slug (e.g., 'hrs', 'sac')
+             * Id
+             * @description Hut database ID
              */
-            source: string;
+            id: number;
             /**
              * Source Id
              * @description External source organization's ID for this hut
@@ -1511,41 +1932,27 @@ export interface components {
              */
             source_link: string;
             /**
+             * Source
+             * @description Source organization slug (e.g., 'hrs', 'sac')
+             */
+            source: string;
+            /**
+             * Days
+             * @description Number of days of availability data
+             */
+            days: number;
+            /**
              * Start Date
              * Format: date
              * @description Start date of availability period
              */
             start_date: string;
             /**
-             * Type Reduced Color
-             * @description Hut type color as hex code in reduced state
+             * Type Standard Slug
+             * @description Hut type slug in standard state (summer/fully open)
              * @default null
              */
-            type_reduced_color: string | null;
-            /**
-             * Type Reduced Identifier
-             * @description Hut type identifier symbol in reduced state
-             * @default null
-             */
-            type_reduced_identifier: string | null;
-            /**
-             * Type Reduced Order
-             * @description Hut type display order in reduced state
-             * @default null
-             */
-            type_reduced_order: number | null;
-            /**
-             * Type Reduced Slug
-             * @description Hut type slug in reduced state (winter/closed)
-             * @default null
-             */
-            type_reduced_slug: string | null;
-            /**
-             * Type Standard Color
-             * @description Hut type color as hex code in standard state
-             * @default null
-             */
-            type_standard_color: string | null;
+            type_standard_slug: string | null;
             /**
              * Type Standard Identifier
              * @description Hut type identifier symbol in standard state
@@ -1553,17 +1960,46 @@ export interface components {
              */
             type_standard_identifier: string | null;
             /**
+             * Type Standard Color
+             * @description Hut type color as hex code in standard state
+             * @default null
+             */
+            type_standard_color: string | null;
+            /**
              * Type Standard Order
              * @description Hut type display order in standard state
              * @default null
              */
             type_standard_order: number | null;
             /**
-             * Type Standard Slug
-             * @description Hut type slug in standard state (summer/fully open)
+             * Type Reduced Slug
+             * @description Hut type slug in reduced state (winter/closed)
              * @default null
              */
-            type_standard_slug: string | null;
+            type_reduced_slug: string | null;
+            /**
+             * Type Reduced Identifier
+             * @description Hut type identifier symbol in reduced state
+             * @default null
+             */
+            type_reduced_identifier: string | null;
+            /**
+             * Type Reduced Color
+             * @description Hut type color as hex code in reduced state
+             * @default null
+             */
+            type_reduced_color: string | null;
+            /**
+             * Type Reduced Order
+             * @description Hut type display order in reduced state
+             * @default null
+             */
+            type_reduced_order: number | null;
+            /**
+             * Data
+             * @description List of current availability data for each day
+             */
+            data: components["schemas"]["CurrentAvailabilityDaySchema"][];
         };
         /**
          * DayTimeEnum
@@ -1585,14 +2021,14 @@ export interface components {
             code?: string;
             /** Detail */
             detail?: string;
-            /** Instance */
-            instance?: string;
-            /** Status */
-            status?: number;
-            /** Title */
-            title?: string;
             /** Type */
             type?: string;
+            /** Title */
+            title?: string;
+            /** Status */
+            status?: number;
+            /** Instance */
+            instance?: string;
         };
         /**
          * Feature
@@ -1616,22 +2052,22 @@ export interface components {
                 number,
                 number
             ] | null;
-            /** Geometry */
-            geometry: (components["schemas"]["Point"] | components["schemas"]["MultiPoint"] | components["schemas"]["LineString"] | components["schemas"]["MultiLineString"] | components["schemas"]["Polygon"] | components["schemas"]["MultiPolygon"] | components["schemas"]["GeometryCollection"]) | null;
-            /**
-             * Id
-             * @default null
-             */
-            id: number | string | null;
-            /** Properties */
-            properties: {
-                [key: string]: unknown;
-            } | components["schemas"]["BaseModel"] | null;
             /**
              * Type
              * @constant
              */
             type: "Feature";
+            /** Geometry */
+            geometry: (components["schemas"]["Point"] | components["schemas"]["MultiPoint"] | components["schemas"]["LineString"] | components["schemas"]["MultiLineString"] | components["schemas"]["Polygon"] | components["schemas"]["MultiPolygon"] | components["schemas"]["GeometryCollection"]) | null;
+            /** Properties */
+            properties: {
+                [key: string]: unknown;
+            } | components["schemas"]["BaseModel"] | null;
+            /**
+             * Id
+             * @default null
+             */
+            id: number | string | null;
         };
         /**
          * FeatureCollection
@@ -1655,13 +2091,13 @@ export interface components {
                 number,
                 number
             ] | null;
-            /** Features */
-            features: components["schemas"]["Feature"][];
             /**
              * Type
              * @constant
              */
             type: "FeatureCollection";
+            /** Features */
+            features: components["schemas"]["Feature"][];
         };
         /** Feature[Point, HutAvailabilityPropertiesSchema] */
         Feature_Point_HutAvailabilityPropertiesSchema_: {
@@ -1682,18 +2118,18 @@ export interface components {
                 number,
                 number
             ] | null;
-            geometry: components["schemas"]["Point"] | null;
-            /**
-             * Id
-             * @default null
-             */
-            id: number | string | null;
-            properties: components["schemas"]["HutAvailabilityPropertiesSchema"] | null;
             /**
              * Type
              * @constant
              */
             type: "Feature";
+            geometry: components["schemas"]["Point"] | null;
+            properties: components["schemas"]["HutAvailabilityPropertiesSchema"] | null;
+            /**
+             * Id
+             * @default null
+             */
+            id: number | string | null;
         };
         /** Feature[Point, HutBookingsProps] */
         Feature_Point_HutBookingsProps_: {
@@ -1714,18 +2150,18 @@ export interface components {
                 number,
                 number
             ] | null;
-            geometry: components["schemas"]["Point"] | null;
-            /**
-             * Id
-             * @default null
-             */
-            id: number | string | null;
-            properties: components["schemas"]["HutBookingsProps"] | null;
             /**
              * Type
              * @constant
              */
             type: "Feature";
+            geometry: components["schemas"]["Point"] | null;
+            properties: components["schemas"]["HutBookingsProps"] | null;
+            /**
+             * Id
+             * @default null
+             */
+            id: number | string | null;
         };
         /** Feature[Point, ImagePropertiesSchema] */
         Feature_Point_ImagePropertiesSchema_: {
@@ -1746,18 +2182,18 @@ export interface components {
                 number,
                 number
             ] | null;
-            geometry: components["schemas"]["Point"] | null;
-            /**
-             * Id
-             * @default null
-             */
-            id: number | string | null;
-            properties: components["schemas"]["ImagePropertiesSchema"] | null;
             /**
              * Type
              * @constant
              */
             type: "Feature";
+            geometry: components["schemas"]["Point"] | null;
+            properties: components["schemas"]["ImagePropertiesSchema"] | null;
+            /**
+             * Id
+             * @default null
+             */
+            id: number | string | null;
         };
         /**
          * FeedbackCreate
@@ -1766,12 +2202,12 @@ export interface components {
         FeedbackCreate: {
             /** Email */
             email: string;
-            /** Get Updates */
-            get_updates: boolean;
-            /** Message */
-            message: string;
             /** Subject */
             subject: string;
+            /** Message */
+            message: string;
+            /** Get Updates */
+            get_updates: boolean;
             /**
              * Urls
              * @default null
@@ -1791,25 +2227,15 @@ export interface components {
          *     with a detail row.
          */
         GeoPlaceDetailSchema: {
-            /** @default null */
-            amenity: components["schemas"]["AmenityDetailSchema"] | null;
-            /**
-             * Categories
-             * @default null
-             */
-            categories: string[] | components["schemas"]["CategoryPlaceTypeSchema"][] | null;
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
             /**
              * Country Code
              * @default null
              */
             country_code: string | null;
-            /**
-             * Description
-             * @default null
-             */
-            description: string | null;
-            /** Domain */
-            domain: string;
             /**
              * Elevation
              * @default null
@@ -1817,98 +2243,115 @@ export interface components {
             elevation: number | null;
             /** Importance */
             importance: number;
+            /** Domain */
+            domain: string;
             /** @default null */
             kind: components["schemas"]["CategoryKindRefSchema"] | null;
+            location: components["schemas"]["LocationSchema"];
             /**
-             * Links
+             * Categories
              * @default null
              */
-            links: components["schemas"]["LinkSchema"][] | null;
-            location: components["schemas"]["LocationSchema"];
-            /** Name */
-            name: string;
+            categories: string[] | components["schemas"]["CategoryPlaceTypeSchema"][] | null;
+            /**
+             * Sources
+             * @default null
+             */
+            sources: components["schemas"]["OrganizationSourceIdSlugSchema"][] | components["schemas"]["OrganizationSourceIdDetailSchema"][] | null;
             /**
              * Parties
              * @default null
              */
             parties: components["schemas"]["PartySchema"][] | null;
             /**
+             * Description
+             * @default null
+             */
+            description: string | null;
+            /**
              * Review Status
              * @default null
              */
             review_status: string | null;
-            /** Slug */
-            slug: string;
+            /** @default null */
+            amenity: components["schemas"]["AmenityDetailSchema"] | null;
             /**
-             * Sources
+             * Links
              * @default null
              */
-            sources: components["schemas"]["OrganizationSourceIdSlugSchema"][] | components["schemas"]["OrganizationSourceIdDetailSchema"][] | null;
+            links: components["schemas"]["LinkSchema"][] | null;
         };
         /**
          * GeoPlaceNearbySchema
          * @description Schema for nearby places with distance information.
          */
         GeoPlaceNearbySchema: {
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            /** Country Code */
+            country_code: string | null;
+            /** Elevation */
+            elevation: number | null;
+            /** Importance */
+            importance: number;
+            /** Domain */
+            domain: string;
+            /** @default null */
+            kind: components["schemas"]["CategoryKindRefSchema"] | null;
+            location: components["schemas"]["LocationSchema"];
             /**
              * Categories
              * @default null
              */
             categories: string[] | components["schemas"]["CategoryPlaceTypeSchema"][] | null;
-            /** Country Code */
-            country_code: string | null;
-            /**
-             * Distance
-             * @default null
-             */
-            distance: number | null;
-            /** Domain */
-            domain: string;
-            /** Elevation */
-            elevation: number | null;
-            /** Importance */
-            importance: number;
-            /** @default null */
-            kind: components["schemas"]["CategoryKindRefSchema"] | null;
-            location: components["schemas"]["LocationSchema"];
-            /** Name */
-            name: string;
-            /**
-             * Parties
-             * @default null
-             */
-            parties: components["schemas"]["PartySchema"][] | null;
-            /** Slug */
-            slug: string;
             /**
              * Sources
              * @default null
              */
             sources: components["schemas"]["OrganizationSourceIdSlugSchema"][] | components["schemas"]["OrganizationSourceIdDetailSchema"][] | null;
+            /**
+             * Parties
+             * @default null
+             */
+            parties: components["schemas"]["PartySchema"][] | null;
+            /**
+             * Distance
+             * @default null
+             */
+            distance: number | null;
         };
         /**
          * GeoPlaceSearchSchema
          * @description Schema for search results with location coordinates.
          */
         GeoPlaceSearchSchema: {
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+            /** Country Code */
+            country_code: string | null;
+            /** Elevation */
+            elevation: number | null;
+            /** Importance */
+            importance: number;
+            /** Domain */
+            domain: string;
+            /** @default null */
+            kind: components["schemas"]["CategoryKindRefSchema"] | null;
+            location: components["schemas"]["LocationSchema"];
             /**
              * Categories
              * @default null
              */
             categories: string[] | components["schemas"]["CategoryPlaceTypeSchema"][] | null;
-            /** Country Code */
-            country_code: string | null;
-            /** Domain */
-            domain: string;
-            /** Elevation */
-            elevation: number | null;
-            /** Importance */
-            importance: number;
-            /** @default null */
-            kind: components["schemas"]["CategoryKindRefSchema"] | null;
-            location: components["schemas"]["LocationSchema"];
-            /** Name */
-            name: string;
+            /**
+             * Sources
+             * @default null
+             */
+            sources: components["schemas"]["OrganizationSourceIdSlugSchema"][] | components["schemas"]["OrganizationSourceIdDetailSchema"][] | null;
             /**
              * Parties
              * @default null
@@ -1919,13 +2362,6 @@ export interface components {
              * @default null
              */
             score: number | null;
-            /** Slug */
-            slug: string;
-            /**
-             * Sources
-             * @default null
-             */
-            sources: components["schemas"]["OrganizationSourceIdSlugSchema"][] | components["schemas"]["OrganizationSourceIdDetailSchema"][] | null;
         };
         /**
          * GeometryCollection
@@ -1949,13 +2385,13 @@ export interface components {
                 number,
                 number
             ] | null;
-            /** Geometries */
-            geometries: (components["schemas"]["Point"] | components["schemas"]["MultiPoint"] | components["schemas"]["LineString"] | components["schemas"]["MultiLineString"] | components["schemas"]["Polygon"] | components["schemas"]["MultiPolygon"] | components["schemas"]["GeometryCollection"])[];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "GeometryCollection";
+            /** Geometries */
+            geometries: (components["schemas"]["Point"] | components["schemas"]["MultiPoint"] | components["schemas"]["LineString"] | components["schemas"]["MultiLineString"] | components["schemas"]["Polygon"] | components["schemas"]["MultiPolygon"] | components["schemas"]["GeometryCollection"])[];
         };
         /**
          * HutAvailabilityFeatureCollection
@@ -1979,13 +2415,13 @@ export interface components {
                 number,
                 number
             ] | null;
-            /** Features */
-            features: components["schemas"]["Feature_Point_HutAvailabilityPropertiesSchema_"][];
             /**
              * Type
              * @constant
              */
             type: "FeatureCollection";
+            /** Features */
+            features: components["schemas"]["Feature_Point_HutAvailabilityPropertiesSchema_"][];
         };
         /**
          * HutAvailabilityPropertiesSchema
@@ -1993,35 +2429,25 @@ export interface components {
          */
         HutAvailabilityPropertiesSchema: {
             /**
-             * Data
-             * @description List of availability data for each day
+             * Slug
+             * @description Hut slug identifier
              */
-            data: components["schemas"]["AvailabilityDaySchema"][];
-            /**
-             * Days
-             * @description Number of days of availability data
-             */
-            days: number;
+            slug: string;
             /**
              * Id
              * @description Hut database ID
              */
             id: number;
             /**
-             * Slug
-             * @description Hut slug identifier
+             * Source Id
+             * @description External source organization's ID for this hut
              */
-            slug: string;
+            source_id: string;
             /**
              * Source
              * @description Source organization slug (e.g., 'hrs', 'sac')
              */
             source: string;
-            /**
-             * Source Id
-             * @description External source organization's ID for this hut
-             */
-            source_id: string;
             /**
              * Source Link
              * @description External link to the hut page on the source website
@@ -2029,41 +2455,22 @@ export interface components {
              */
             source_link: string | null;
             /**
+             * Days
+             * @description Number of days of availability data
+             */
+            days: number;
+            /**
              * Start Date
              * Format: date
              * @description Start date of availability period
              */
             start_date: string;
             /**
-             * Type Reduced Color
-             * @description Hut type color as hex code in reduced state
+             * Type Standard Slug
+             * @description Hut type slug in standard state (summer/fully open)
              * @default null
              */
-            type_reduced_color: string | null;
-            /**
-             * Type Reduced Identifier
-             * @description Hut type identifier symbol in reduced state
-             * @default null
-             */
-            type_reduced_identifier: string | null;
-            /**
-             * Type Reduced Order
-             * @description Hut type display order in reduced state
-             * @default null
-             */
-            type_reduced_order: number | null;
-            /**
-             * Type Reduced Slug
-             * @description Hut type slug in reduced state (winter/closed)
-             * @default null
-             */
-            type_reduced_slug: string | null;
-            /**
-             * Type Standard Color
-             * @description Hut type color as hex code in standard state
-             * @default null
-             */
-            type_standard_color: string | null;
+            type_standard_slug: string | null;
             /**
              * Type Standard Identifier
              * @description Hut type identifier symbol in standard state
@@ -2071,62 +2478,91 @@ export interface components {
              */
             type_standard_identifier: string | null;
             /**
+             * Type Standard Color
+             * @description Hut type color as hex code in standard state
+             * @default null
+             */
+            type_standard_color: string | null;
+            /**
              * Type Standard Order
              * @description Hut type display order in standard state
              * @default null
              */
             type_standard_order: number | null;
             /**
-             * Type Standard Slug
-             * @description Hut type slug in standard state (summer/fully open)
+             * Type Reduced Slug
+             * @description Hut type slug in reduced state (winter/closed)
              * @default null
              */
-            type_standard_slug: string | null;
+            type_reduced_slug: string | null;
+            /**
+             * Type Reduced Identifier
+             * @description Hut type identifier symbol in reduced state
+             * @default null
+             */
+            type_reduced_identifier: string | null;
+            /**
+             * Type Reduced Color
+             * @description Hut type color as hex code in reduced state
+             * @default null
+             */
+            type_reduced_color: string | null;
+            /**
+             * Type Reduced Order
+             * @description Hut type display order in reduced state
+             * @default null
+             */
+            type_reduced_order: number | null;
+            /**
+             * Data
+             * @description List of availability data for each day
+             */
+            data: components["schemas"]["AvailabilityDaySchema"][];
         };
         /** HutBookingSchema */
         HutBookingSchema: {
-            /**
-             * Date
-             * Format: date
-             */
-            date: string;
-            /**
-             * Free
-             * @default null
-             */
-            free: number | null;
-            /**
-             * Free Tolerance
-             * @default 0
-             */
-            free_tolerance: number;
-            /**
-             * Hut Type
-             * @default unknown
-             */
-            hut_type: string;
             /**
              * Link
              * @default null
              */
             link: string | null;
             /**
-             * Occupancy Percent
-             * @default null
+             * Date
+             * Format: date
              */
-            occupancy_percent: number | null;
-            occupancy_status: components["schemas"]["OccupancyStatusEnum"];
-            /**
-             * Occupancy Steps
-             * @default null
-             */
-            occupancy_steps: number | null;
+            date: string;
             reservation_status: components["schemas"]["ReservationStatusEnum"];
+            /**
+             * Free
+             * @default null
+             */
+            free: number | null;
             /**
              * Total
              * @default null
              */
             total: number | null;
+            /**
+             * Free Tolerance
+             * @default 0
+             */
+            free_tolerance: number;
+            /**
+             * Occupancy Percent
+             * @default null
+             */
+            occupancy_percent: number | null;
+            /**
+             * Occupancy Steps
+             * @default null
+             */
+            occupancy_steps: number | null;
+            occupancy_status: components["schemas"]["OccupancyStatusEnum"];
+            /**
+             * Hut Type
+             * @default unknown
+             */
+            hut_type: string;
         };
         /** HutBookingsFeatureCollection */
         HutBookingsFeatureCollection: {
@@ -2147,70 +2583,70 @@ export interface components {
                 number,
                 number
             ] | null;
-            /** Features */
-            features: components["schemas"]["Feature_Point_HutBookingsProps_"][];
             /**
              * Type
              * @constant
              */
             type: "FeatureCollection";
+            /** Features */
+            features: components["schemas"]["Feature_Point_HutBookingsProps_"][];
         };
         /** HutBookingsProps */
         HutBookingsProps: {
-            /** Bookings */
-            bookings: components["schemas"]["HutBookingSchema"][];
-            /** Days */
-            days: number;
-            /** Id */
-            id: number;
-            /** Link */
-            link: string;
             /** Slug */
             slug: string;
-            /**
-             * Source
-             * @description Source slug, e.g. hrs
-             */
-            source: string;
+            /** Id */
+            id: number;
             /**
              * Source Id
              * @description External source organization's ID for this hut
              */
             source_id: string;
             /**
+             * Source
+             * @description Source slug, e.g. hrs
+             */
+            source: string;
+            /** Days */
+            days: number;
+            /** Link */
+            link: string;
+            /**
              * Start Date
              * Format: date
              */
             start_date: string;
+            /** Bookings */
+            bookings: components["schemas"]["HutBookingSchema"][];
         };
         /** HutBookingsSchema */
         HutBookingsSchema: {
-            /** Bookings */
-            bookings: components["schemas"]["HutBookingSchema"][];
-            /** Days */
-            days: number;
-            /** Id */
-            id: number;
-            /** Link */
-            link: string;
-            location: components["schemas"]["LocationSchema"];
             /** Slug */
             slug: string;
-            /**
-             * Source
-             * @description Source slug, e.g. hrs
-             */
-            source: string;
+            /** Id */
+            id: number;
             /**
              * Source Id
              * @description External source organization's ID for this hut
              */
             source_id: string;
             /**
+             * Source
+             * @description Source slug, e.g. hrs
+             */
+            source: string;
+            /** Days */
+            days: number;
+            /** Link */
+            link: string;
+            /**
              * Start Date
              * Format: date
              */
             start_date: string;
+            /** Bookings */
+            bookings: components["schemas"]["HutBookingSchema"][];
+            location: components["schemas"]["LocationSchema"];
         };
         /**
          * HutMetaSchema
@@ -2218,47 +2654,48 @@ export interface components {
          */
         HutMetaSchema: {
             /**
-             * Capacity Reduced
-             * @description Capacity during reduced operation
-             * @default null
+             * Slug
+             * @description Hut slug
              */
-            capacity_reduced: number | null;
+            slug: string;
             /**
-             * Capacity Standard
-             * @description Capacity in standard operation
-             * @default null
+             * Name
+             * @description Hut name (localized)
              */
-            capacity_standard: number | null;
+            name: string;
+            /**
+             * Title
+             * @description Meta title: name · owner
+             */
+            title: string;
             /**
              * Description
              * @description Short meta description (localized)
              */
             description: string;
             /**
+             * Lang
+             * @description Language the localized fields resolve to
+             */
+            lang: string;
+            /**
+             * Type Standard
+             * @description Building/hut type in standard operation
+             * @default null
+             */
+            type_standard: string | null;
+            /**
+             * Type Reduced
+             * @description Building/hut type during reduced operation (e.g. winter room)
+             * @default null
+             */
+            type_reduced: string | null;
+            /**
              * Elevation
              * @description Elevation in meters
              * @default null
              */
             elevation: number | null;
-            /**
-             * Image
-             * @description Social preview image (absolute URL)
-             * @default null
-             */
-            image: string | null;
-            /**
-             * Jsonld
-             * @description Ready-to-inline schema.org JSON-LD
-             * @default null
-             */
-            jsonld: {
-                [key: string]: unknown;
-            } | null;
-            /**
-             * Lang
-             * @description Language the localized fields resolve to
-             */
-            lang: string;
             /**
              * Latitude
              * @description WGS84 latitude
@@ -2272,16 +2709,17 @@ export interface components {
              */
             longitude: number | null;
             /**
-             * Modified
-             * @description Last modification (ISO date)
+             * Capacity Standard
+             * @description Capacity in standard operation
              * @default null
              */
-            modified: string | null;
+            capacity_standard: number | null;
             /**
-             * Name
-             * @description Hut name (localized)
+             * Capacity Reduced
+             * @description Capacity during reduced operation
+             * @default null
              */
-            name: string;
+            capacity_reduced: number | null;
             /**
              * Owner
              * @description Owner name
@@ -2289,189 +2727,170 @@ export interface components {
              */
             owner: string | null;
             /**
+             * Image
+             * @description Social preview image (absolute URL)
+             * @default null
+             */
+            image: string | null;
+            /**
              * Page Url
              * @description Canonical frontend page URL
              */
             page_url: string;
             /**
-             * Slug
-             * @description Hut slug
-             */
-            slug: string;
-            /**
-             * Title
-             * @description Meta title: name · owner
-             */
-            title: string;
-            /**
-             * Type Reduced
-             * @description Building/hut type during reduced operation (e.g. winter room)
+             * Jsonld
+             * @description Ready-to-inline schema.org JSON-LD
              * @default null
              */
-            type_reduced: string | null;
+            jsonld: {
+                [key: string]: unknown;
+            } | null;
             /**
-             * Type Standard
-             * @description Building/hut type in standard operation
+             * Modified
+             * @description Last modification (ISO date)
              * @default null
              */
-            type_standard: string | null;
+            modified: string | null;
         };
         /**
          * HutSchemaDetails
          * @description Schema for single hut detail endpoint (with all details including timestamps).
          */
         HutSchemaDetails: {
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string | null;
+            /** Description */
+            description: string | null;
+            /** Description Attribution */
+            description_attribution: string;
+            owner: components["schemas"]["OwnerSchema"] | null;
             /**
-             * Availability Source
+             * Review Status
              * @default null
              */
-            availability_source: string | null;
+            review_status: string | null;
+            /**
+             * Is Public
+             * @default null
+             */
+            is_public: boolean | null;
+            /**
+             * Is Active
+             * @default null
+             */
+            is_active: boolean | null;
+            /**
+             * Is Modified
+             * @default null
+             */
+            is_modified: boolean | null;
+            /** @default null */
+            type_open: components["schemas"]["HutTypeSchema"] | null;
+            /** @default null */
+            type_closed: components["schemas"]["HutTypeSchema"] | null;
+            /**
+             * Elevation
+             * @default null
+             */
+            elevation: number | null;
+            /** @default null */
+            location: components["schemas"]["LocationSchema"] | null;
+            /**
+             * Url
+             * @default null
+             */
+            url: string | null;
+            /** @default null */
+            country: components["schemas"]["CountryTuple"] | null;
+            /**
+             * Capacity Open
+             * @default null
+             */
+            capacity_open: number | null;
             /**
              * Capacity Closed
              * @default null
              */
             capacity_closed: number | null;
             /**
-             * Capacity Open
+             * Sources
              * @default null
              */
-            capacity_open: number | null;
-            /** @default null */
-            country: components["schemas"]["CountryTuple"] | null;
+            sources: components["schemas"]["OrganizationBaseSchema"][] | null;
             /**
-             * Created
+             * Photos
+             * @default
+             */
+            photos: string;
+            /**
+             * Photos Attribution
+             * @default
+             */
+            photos_attribution: string;
+            /**
+             * Images
              * @default null
              */
-            created: string | null;
-            /** Description */
-            description: string | null;
-            /** Description Attribution */
-            description_attribution: string;
+            images: components["schemas"]["ImageInfoSchema"][] | null;
+            /** @default null */
+            open_monthly: components["schemas"]["OpenMonthlySchema"] | null;
+            /**
+             * Has Availability
+             * @default null
+             */
+            has_availability: boolean | null;
+            /**
+             * Availability Source
+             * @default null
+             */
+            availability_source: string | null;
             /**
              * Edit Link
              * @default null
              */
             edit_link: string | null;
             /**
-             * Elevation
+             * Translations
              * @default null
              */
-            elevation: number | null;
+            translations: unknown | null;
             /**
-             * Has Availability
+             * Created
              * @default null
              */
-            has_availability: boolean | null;
-            /**
-             * Images
-             * @default null
-             */
-            images: components["schemas"]["ImageInfoSchema"][] | null;
-            /**
-             * Is Active
-             * @default null
-             */
-            is_active: boolean | null;
-            /**
-             * Is Modified
-             * @default null
-             */
-            is_modified: boolean | null;
-            /**
-             * Is Public
-             * @default null
-             */
-            is_public: boolean | null;
-            /** @default null */
-            location: components["schemas"]["LocationSchema"] | null;
+            created: string | null;
             /**
              * Modified
              * @default null
              */
             modified: string | null;
-            /** Name */
-            name: string | null;
-            /** @default null */
-            open_monthly: components["schemas"]["OpenMonthlySchema"] | null;
-            owner: components["schemas"]["OwnerSchema"] | null;
-            /**
-             * Photos
-             * @default
-             */
-            photos: string;
-            /**
-             * Photos Attribution
-             * @default
-             */
-            photos_attribution: string;
-            /**
-             * Review Status
-             * @default null
-             */
-            review_status: string | null;
-            /** Slug */
-            slug: string;
-            /**
-             * Sources
-             * @default null
-             */
-            sources: components["schemas"]["OrganizationBaseSchema"][] | null;
-            /**
-             * Translations
-             * @default null
-             */
-            translations: unknown | null;
-            /** @default null */
-            type_closed: components["schemas"]["HutTypeSchema"] | null;
-            /** @default null */
-            type_open: components["schemas"]["HutTypeSchema"] | null;
-            /**
-             * Url
-             * @default null
-             */
-            url: string | null;
         };
         /**
          * HutSchemaList
          * @description Schema for hut list endpoints (without created/modified timestamps).
          */
         HutSchemaList: {
-            /**
-             * Availability Source
-             * @default null
-             */
-            availability_source: string | null;
-            /**
-             * Capacity Closed
-             * @default null
-             */
-            capacity_closed: number | null;
-            /**
-             * Capacity Open
-             * @default null
-             */
-            capacity_open: number | null;
-            /** @default null */
-            country: components["schemas"]["CountryTuple"] | null;
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string | null;
             /** Description */
             description: string | null;
             /** Description Attribution */
             description_attribution: string;
+            owner: components["schemas"]["OwnerSchema"] | null;
             /**
-             * Elevation
+             * Review Status
              * @default null
              */
-            elevation: number | null;
+            review_status: string | null;
             /**
-             * Has Availability
+             * Is Public
              * @default null
              */
-            has_availability: boolean | null;
-            /**
-             * Images
-             * @default null
-             */
-            images: components["schemas"]["ImageInfoSchema"][] | null;
+            is_public: boolean | null;
             /**
              * Is Active
              * @default null
@@ -2482,18 +2901,39 @@ export interface components {
              * @default null
              */
             is_modified: boolean | null;
+            /** @default null */
+            type_open: components["schemas"]["HutTypeSchema"] | null;
+            /** @default null */
+            type_closed: components["schemas"]["HutTypeSchema"] | null;
             /**
-             * Is Public
+             * Elevation
              * @default null
              */
-            is_public: boolean | null;
+            elevation: number | null;
             /** @default null */
             location: components["schemas"]["LocationSchema"] | null;
-            /** Name */
-            name: string | null;
+            /**
+             * Url
+             * @default null
+             */
+            url: string | null;
             /** @default null */
-            open_monthly: components["schemas"]["OpenMonthlySchema"] | null;
-            owner: components["schemas"]["OwnerSchema"] | null;
+            country: components["schemas"]["CountryTuple"] | null;
+            /**
+             * Capacity Open
+             * @default null
+             */
+            capacity_open: number | null;
+            /**
+             * Capacity Closed
+             * @default null
+             */
+            capacity_closed: number | null;
+            /**
+             * Sources
+             * @default null
+             */
+            sources: components["schemas"]["OrganizationBaseSchema"][] | null;
             /**
              * Photos
              * @default
@@ -2505,39 +2945,28 @@ export interface components {
              */
             photos_attribution: string;
             /**
-             * Review Status
+             * Images
              * @default null
              */
-            review_status: string | null;
-            /** Slug */
-            slug: string;
-            /**
-             * Sources
-             * @default null
-             */
-            sources: components["schemas"]["OrganizationBaseSchema"][] | null;
+            images: components["schemas"]["ImageInfoSchema"][] | null;
             /** @default null */
-            type_closed: components["schemas"]["HutTypeSchema"] | null;
-            /** @default null */
-            type_open: components["schemas"]["HutTypeSchema"] | null;
+            open_monthly: components["schemas"]["OpenMonthlySchema"] | null;
             /**
-             * Url
+             * Has Availability
              * @default null
              */
-            url: string | null;
+            has_availability: boolean | null;
+            /**
+             * Availability Source
+             * @default null
+             */
+            availability_source: string | null;
         };
         /**
          * HutTypeSchema
          * @description Hut type reference (validated from Category ORM objects).
          */
         HutTypeSchema: {
-            /** Color */
-            color: string;
-            /**
-             * Name
-             * @default null
-             */
-            name: string | null;
             /**
              * Order
              * @default null
@@ -2545,6 +2974,13 @@ export interface components {
             order: number | null;
             /** Slug */
             slug: string;
+            /** Color */
+            color: string;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
             /**
              * Symbol
              * @default null
@@ -2559,26 +2995,27 @@ export interface components {
          */
         IconDto: {
             /**
-             * Category
-             * @description CLDR group slug
-             * @default null
+             * Slug
+             * @description Icon slug, unique within its pack
              */
-            category: string | null;
-            /**
-             * Lists
-             * @description Slugs of curated lists containing this icon
-             */
-            lists: string[];
+            slug: string;
             /**
              * Pack
              * @description Pack slug
              */
             pack: string;
             /**
-             * Slug
-             * @description Icon slug, unique within its pack
+             * Unicode
+             * @description Unicode hexcode(s), variation selectors stripped
+             * @default null
              */
-            slug: string;
+            unicode: string | null;
+            /**
+             * Category
+             * @description CLDR group slug
+             * @default null
+             */
+            category: string | null;
             /**
              * Subcategory
              * @description CLDR subgroup slug
@@ -2586,11 +3023,10 @@ export interface components {
              */
             subcategory: string | null;
             /**
-             * Unicode
-             * @description Unicode hexcode(s), variation selectors stripped
-             * @default null
+             * Lists
+             * @description Slugs of curated lists containing this icon
              */
-            unicode: string | null;
+            lists: string[];
             /** @description Per-style asset URLs */
             urls: components["schemas"]["IconUrls"] | null;
         };
@@ -2606,17 +3042,50 @@ export interface components {
              */
             color: string | null;
             /**
-             * Mono
-             * @description Mono style SVG URL
-             * @default null
-             */
-            mono: string | null;
-            /**
              * Primitive
              * @description Primitive style SVG URL
              * @default null
              */
             primitive: string | null;
+            /**
+             * Mono
+             * @description Mono style SVG URL
+             * @default null
+             */
+            mono: string | null;
+        };
+        /**
+         * IdentityExportOut
+         * @description The user's private JWK — the identity they can import elsewhere.
+         */
+        IdentityExportOut: {
+            /**
+             * Jwk
+             * @description Private EC P-256 JWK as a JSON string (compatible with MapComplete and mangrove.reviews import/export). Handle with care — this is the user's private review identity.
+             */
+            jwk: string;
+            /**
+             * Kid
+             * @description The public key (PEM) — the reviewer's identity on the dataset
+             */
+            kid: string;
+            /**
+             * Nickname
+             * @description The reviewer profile nickname associated with this key
+             * @default null
+             */
+            nickname: string | null;
+        };
+        /**
+         * IdentityImportIn
+         * @description Import an existing JWK to replace the caller's review identity.
+         */
+        IdentityImportIn: {
+            /**
+             * Jwk
+             * @description Private EC P-256 JWK as a JSON string (from MapComplete, mangrove.reviews, or a previous export)
+             */
+            jwk: string;
         };
         /**
          * ImageAttributionSchema
@@ -2624,20 +3093,15 @@ export interface components {
          */
         ImageAttributionSchema: {
             /**
-             * Author
-             * @description Author with provider (e.g., 'Name on Wikimedia')
+             * Short
+             * @description Short HTML attribution (license icon + links)
              */
-            author: string;
+            short: string;
             /**
              * Full
              * @description Full attribution text (e.g., 'CC BY-SA 4.0, Author Name')
              */
             full: string;
-            /**
-             * License Full
-             * @description Full license name
-             */
-            license_full: string;
             /**
              * License Icon
              * @description URL to the license icon
@@ -2650,10 +3114,15 @@ export interface components {
              */
             license_short: string;
             /**
-             * Short
-             * @description Short HTML attribution (license icon + links)
+             * License Full
+             * @description Full license name
              */
-            short: string;
+            license_full: string;
+            /**
+             * Author
+             * @description Author with provider (e.g., 'Name on Wikimedia')
+             */
+            author: string;
         };
         /**
          * ImageAuthorSchema
@@ -2695,18 +3164,18 @@ export interface components {
          */
         ImageCollectionResponse: {
             /**
+             * Type
+             * @default FeatureCollection
+             * @constant
+             */
+            type: "FeatureCollection";
+            /**
              * Features
              * @description Image features, ordered by score (descending)
              */
             features: components["schemas"]["Feature_Point_ImagePropertiesSchema_"][];
             /** @description Query metadata */
             metadata: components["schemas"]["ImageMetadataSchema"];
-            /**
-             * Type
-             * @default FeatureCollection
-             * @constant
-             */
-            type: "FeatureCollection";
         };
         /**
          * ImageDimensionsSchema
@@ -2714,49 +3183,49 @@ export interface components {
          */
         ImageDimensionsSchema: {
             /**
-             * Height
-             * @description Height in pixels
-             */
-            height: number;
-            /**
              * Width
              * @description Width in pixels
              */
             width: number;
+            /**
+             * Height
+             * @description Height in pixels
+             */
+            height: number;
         };
         /** ImageInfoSchema */
         ImageInfoSchema: {
-            /**
-             * Attribution
-             * @default null
-             */
-            attribution: string | null;
+            /** Image */
+            image: string;
+            image_meta: components["schemas"]["ImageMetaSchema"];
+            license: components["schemas"]["LicenseInfoSchema"];
             /**
              * Author
              * @default null
              */
             author: string | null;
             /**
+             * Caption
+             * @default null
+             */
+            caption: string | null;
+            /**
              * Author Url
              * @default null
              */
             author_url: string | null;
             /**
-             * Caption
-             * @default null
-             */
-            caption: string | null;
-            /** Image */
-            image: string;
-            image_meta: components["schemas"]["ImageMetaSchema"];
-            license: components["schemas"]["LicenseInfoSchema"];
-            /** @default null */
-            organization: components["schemas"]["OrganizationImageSchema"] | null;
-            /**
              * Source Url
              * @default null
              */
             source_url: string | null;
+            /** @default null */
+            organization: components["schemas"]["OrganizationImageSchema"] | null;
+            /**
+             * Attribution
+             * @default null
+             */
+            attribution: string | null;
             /**
              * Urls
              * @description Return the image URL with the transformations applied.
@@ -2771,27 +3240,27 @@ export interface components {
          */
         ImageLicenseSchema: {
             /**
-             * Icon
-             * @description URL to a license icon
-             * @default null
+             * Slug
+             * @description License slug (e.g., 'cc-by-sa-4-0', 'cc0')
              */
-            icon: string | null;
+            slug: string;
             /**
              * Name
              * @description Human-readable license name
              */
             name: string;
             /**
-             * Slug
-             * @description License slug (e.g., 'cc-by-sa-4-0', 'cc0')
-             */
-            slug: string;
-            /**
              * Url
              * @description Link to the license text
              * @default null
              */
             url: string | null;
+            /**
+             * Icon
+             * @description URL to a license icon
+             * @default null
+             */
+            icon: string | null;
         };
         /** ImageMetaAreaSchema */
         ImageMetaAreaSchema: {
@@ -2811,21 +3280,36 @@ export interface components {
             /** @default null */
             focal: components["schemas"]["ImageMetaAreaSchema"] | null;
             /**
-             * Height
-             * @default null
-             */
-            height: number | null;
-            /**
              * Width
              * @default null
              */
             width: number | null;
+            /**
+             * Height
+             * @default null
+             */
+            height: number | null;
         };
         /**
          * ImageMetadataSchema
          * @description Query metadata.
          */
         ImageMetadataSchema: {
+            /**
+             * Total
+             * @description Number of images returned
+             */
+            total: number;
+            /**
+             * Sources Queried
+             * @description Provider sources that were queried
+             */
+            sources_queried: string[];
+            /**
+             * Query Radius M
+             * @description Search radius in meters
+             */
+            query_radius_m: number;
             /** @description Query center point */
             center: components["schemas"]["ImageCenterSchema"];
             /**
@@ -2838,21 +3322,6 @@ export interface components {
              * @description Huts found within the search radius
              */
             huts_found: number;
-            /**
-             * Query Radius M
-             * @description Search radius in meters
-             */
-            query_radius_m: number;
-            /**
-             * Sources Queried
-             * @description Provider sources that were queried
-             */
-            sources_queried: string[];
-            /**
-             * Total
-             * @description Number of images returned
-             */
-            total: number;
         };
         /**
          * ImageOriginalUrlsSchema
@@ -2860,15 +3329,15 @@ export interface components {
          */
         ImageOriginalUrlsSchema: {
             /**
-             * Proxy
-             * @description Full-size image served through imagor (JPEG — browsers cannot render TIFF)
-             */
-            proxy: string;
-            /**
              * Raw
              * @description Direct URL to the source image (for Wikimedia, a bounded thumb — never the true original)
              */
             raw: string;
+            /**
+             * Proxy
+             * @description Full-size image served through imagor (JPEG — browsers cannot render TIFF)
+             */
+            proxy: string;
         };
         /**
          * ImagePlaceReferenceSchema
@@ -2881,81 +3350,26 @@ export interface components {
              * @default null
              */
             id: number | null;
-            /** @description Place coordinates */
-            location: components["schemas"]["LocationSchema"];
-            /**
-             * Name
-             * @description Place name
-             */
-            name: string;
             /**
              * Slug
              * @description Place slug
              */
             slug: string;
+            /**
+             * Name
+             * @description Place name
+             */
+            name: string;
+            /** @description Place coordinates */
+            location: components["schemas"]["LocationSchema"];
         };
         /**
          * ImagePropertiesSchema
          * @description Properties for an image GeoJSON feature.
          */
         ImagePropertiesSchema: {
-            /** @description Ready-to-display attribution */
-            attribution: components["schemas"]["ImageAttributionSchema"];
-            /**
-             * @description Image author/photographer
-             * @default null
-             */
-            author: components["schemas"]["ImageAuthorSchema"] | null;
-            /**
-             * Captured At
-             * @description When the photo was taken (EXIF or provider metadata)
-             * @default null
-             */
-            captured_at: string | null;
-            /**
-             * Distance M
-             * @description Distance from the query coordinate in meters
-             */
-            distance_m: number;
-            /**
-             * Image Type
-             * @description 'flat' (standard photo) or '360' (panorama)
-             * @enum {string}
-             */
-            image_type: "flat" | "360";
-            /**
-             * Is Fallback
-             * @description True when this is not a photo but the generated static-map fallback card (only included when the request asked for fallbacks and the entity has no images).
-             * @default false
-             */
-            is_fallback: boolean;
-            /**
-             * Is Portrait
-             * @description True if the original is portrait (height > width). Pick urls.portrait when true, urls.landscape when false.
-             * @default null
-             */
-            is_portrait: boolean | null;
-            /** @description License information */
-            license: components["schemas"]["ImageLicenseSchema"];
-            /**
-             * @description The place this image is pinned to (if any)
-             * @default null
-             */
-            place: components["schemas"]["ImagePlaceReferenceSchema"] | null;
             /** @description Provider that sourced the image */
             provider: components["schemas"]["ImageProviderSchema"];
-            /**
-             * Score
-             * @description Display order — higher appears first. Admin-adjustable curation position.
-             */
-            score: number;
-            /**
-             * Sizes
-             * @description Pixel dimensions per size key (raw, xs, sm, md, lg, xl) for the image's own orientation. Square variants are always width == height; derive from sizes.raw constrained to a square.
-             */
-            sizes: {
-                [key: string]: components["schemas"]["ImageDimensionsSchema"];
-            };
             /**
              * Source Id
              * @description Unique ID in the source system (e.g., 'File:Example.jpg' for Wikimedia)
@@ -2967,10 +3381,65 @@ export interface components {
              * @default null
              */
             source_url: string | null;
-            /** @description ThumbHash placeholder per rendering context (6 variants: thumb/preview × square/landscape/portrait). Individual hashes are null when not yet assessed. */
-            thumbhashes?: components["schemas"]["ImageThumbhashesSchema"];
+            /**
+             * Image Type
+             * @description 'flat' (standard photo) or '360' (panorama)
+             * @enum {string}
+             */
+            image_type: "flat" | "360";
+            /**
+             * Captured At
+             * @description When the photo was taken (EXIF or provider metadata)
+             * @default null
+             */
+            captured_at: string | null;
+            /**
+             * Distance M
+             * @description Distance from the query coordinate in meters
+             */
+            distance_m: number;
+            /** @description Ready-to-display attribution */
+            attribution: components["schemas"]["ImageAttributionSchema"];
+            /**
+             * @description Image author/photographer
+             * @default null
+             */
+            author: components["schemas"]["ImageAuthorSchema"] | null;
+            /** @description License information */
+            license: components["schemas"]["ImageLicenseSchema"];
             /** @description Image URLs for all sizes, grouped by aspect ratio (square/landscape/portrait) */
             urls: components["schemas"]["ImageUrlsSchema"];
+            /**
+             * Sizes
+             * @description Pixel dimensions per size key (raw, xs, sm, md, lg, xl) for the image's own orientation. Square variants are always width == height; derive from sizes.raw constrained to a square.
+             */
+            sizes: {
+                [key: string]: components["schemas"]["ImageDimensionsSchema"];
+            };
+            /**
+             * Is Portrait
+             * @description True if the original is portrait (height > width). Pick urls.portrait when true, urls.landscape when false.
+             * @default null
+             */
+            is_portrait: boolean | null;
+            /**
+             * @description The place this image is pinned to (if any)
+             * @default null
+             */
+            place: components["schemas"]["ImagePlaceReferenceSchema"] | null;
+            /**
+             * Score
+             * @description Display order — higher appears first. Admin-adjustable curation position.
+             */
+            score: number;
+            /**
+             * Is Fallback
+             * @description True when this is not a photo but the generated static-map fallback card (only included when the request asked for fallbacks and the entity has no images).
+             * @default false
+             */
+            is_fallback: boolean;
+            /** @description ThumbHash placeholder per rendering context (6 variants: thumb/preview × square/landscape/portrait). Individual hashes are null when not yet assessed. */
+            thumbhashes?: components["schemas"]["ImageThumbhashesSchema"];
         };
         /**
          * ImageProviderSchema
@@ -2978,11 +3447,21 @@ export interface components {
          */
         ImageProviderSchema: {
             /**
-             * Description
-             * @description Short provider description
+             * Slug
+             * @description Provider slug (e.g., 'wikicommons', 'camptocamp', 'wodore')
+             */
+            slug: string;
+            /**
+             * Name
+             * @description Provider display name
+             */
+            name: string;
+            /**
+             * Url
+             * @description Provider website URL
              * @default null
              */
-            description: string | null;
+            url: string | null;
             /**
              * Icon
              * @description Provider icon (128x128 via imagor)
@@ -2990,21 +3469,11 @@ export interface components {
              */
             icon: string | null;
             /**
-             * Name
-             * @description Provider display name
-             */
-            name: string;
-            /**
-             * Slug
-             * @description Provider slug (e.g., 'wikicommons', 'camptocamp', 'wodore')
-             */
-            slug: string;
-            /**
-             * Url
-             * @description Provider website URL
+             * Description
+             * @description Short provider description
              * @default null
              */
-            url: string | null;
+            description: string | null;
         };
         /**
          * ImageThumbhashesSchema
@@ -3021,20 +3490,10 @@ export interface components {
          */
         ImageThumbhashesSchema: {
             /**
-             * Preview Landscape
-             * @description Landscape (3:2) curated crop
+             * Thumb Square
+             * @description Square (1:1) focal-cropped
              */
-            preview_landscape: string;
-            /**
-             * Preview Portrait
-             * @description Portrait (2:3) curated crop
-             */
-            preview_portrait: string;
-            /**
-             * Preview Square
-             * @description Square (1:1) curated crop
-             */
-            preview_square: string;
+            thumb_square: string;
             /**
              * Thumb Landscape
              * @description Landscape (3:2) focal-cropped
@@ -3046,10 +3505,20 @@ export interface components {
              */
             thumb_portrait: string;
             /**
-             * Thumb Square
-             * @description Square (1:1) focal-cropped
+             * Preview Square
+             * @description Square (1:1) curated crop
              */
-            thumb_square: string;
+            preview_square: string;
+            /**
+             * Preview Landscape
+             * @description Landscape (3:2) curated crop
+             */
+            preview_landscape: string;
+            /**
+             * Preview Portrait
+             * @description Portrait (2:3) curated crop
+             */
+            preview_portrait: string;
         };
         /**
          * ImageUrlsSchema
@@ -3059,14 +3528,14 @@ export interface components {
          *     Square variants are always width == height.
          */
         ImageUrlsSchema: {
-            /** @description Landscape (3:2) variants — use when `is_portrait` is false */
-            landscape: components["schemas"]["ImageVariantUrlsSchema"];
             /** @description Untransformed source URLs (raw + imagor proxy) */
             original: components["schemas"]["ImageOriginalUrlsSchema"];
-            /** @description Portrait (2:3) variants — use when `is_portrait` is true */
-            portrait: components["schemas"]["ImageVariantUrlsSchema"];
             /** @description Square (1:1) variants — for cards and thumbnails */
             square: components["schemas"]["ImageVariantUrlsSchema"];
+            /** @description Landscape (3:2) variants — use when `is_portrait` is false */
+            landscape: components["schemas"]["ImageVariantUrlsSchema"];
+            /** @description Portrait (2:3) variants — use when `is_portrait` is true */
+            portrait: components["schemas"]["ImageVariantUrlsSchema"];
         };
         /**
          * ImageVariantUrlsSchema
@@ -3085,47 +3554,47 @@ export interface components {
          */
         ImageVariantUrlsSchema: {
             /**
-             * Lg
-             * @description Large (~2000px) — hero images, 2x gallery
+             * Xs
+             * @description Extra small (~200px) — cards, thumbnails. Focal-cropped.
              */
-            lg: string;
-            /**
-             * Md
-             * @description Medium (~1200px) — gallery, 2x previews
-             */
-            md: string;
+            xs: string;
             /**
              * Sm
              * @description Small (~400px) — previews, 2x thumbnails. Focal-cropped.
              */
             sm: string;
             /**
+             * Md
+             * @description Medium (~1200px) — gallery, 2x previews
+             */
+            md: string;
+            /**
+             * Lg
+             * @description Large (~2000px) — hero images, 2x gallery
+             */
+            lg: string;
+            /**
              * Xl
              * @description Extra large (~4000px) — fullscreen, 2x heroes
              */
             xl: string;
-            /**
-             * Xs
-             * @description Extra small (~200px) — cards, thumbnails. Focal-cropped.
-             */
-            xs: string;
         };
         /**
          * LicenseInfoSchema
          * @description Important information, for example for an image
          */
         LicenseInfoSchema: {
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string | null;
+            /** Fullname */
+            fullname: string | null;
             /**
              * Description
              * @default null
              */
             description: string | null;
-            /** Fullname */
-            fullname: string | null;
-            /** Name */
-            name: string | null;
-            /** Slug */
-            slug: string;
             /**
              * Url
              * @default null
@@ -3154,19 +3623,23 @@ export interface components {
                 number,
                 number
             ] | null;
-            /** Coordinates */
-            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "LineString";
+            /** Coordinates */
+            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[];
         };
         /**
          * LinkSchema
          * @description One typed external link on a place (external-link-uris).
          */
         LinkSchema: {
+            /** Uri */
+            uri: string;
+            /** Url */
+            url: string;
             /**
              * Label
              * @default null
@@ -3179,10 +3652,6 @@ export interface components {
             symbol: {
                 [key: string]: string;
             } | null;
-            /** Uri */
-            uri: string;
-            /** Url */
-            url: string;
         };
         /**
          * LocationSchema
@@ -3210,12 +3679,12 @@ export interface components {
          * @description Generic collection envelope (api-conventions).
          */
         MapLayersEnvelope: {
-            /** Count */
-            count: number;
             /** Data */
             data: {
                 [key: string]: unknown;
             }[];
+            /** Count */
+            count: number;
         };
         /**
          * MediaUrlModeEnum
@@ -3223,6 +3692,19 @@ export interface components {
          * @enum {string}
          */
         MediaUrlModeEnum: "no" | "relative" | "absolute";
+        /** MergeRequestOut */
+        MergeRequestOut: {
+            /**
+             * Id
+             * @description Merge request id
+             */
+            id: number;
+            /**
+             * State
+             * @description Review state (new/done/rejected)
+             */
+            state: string;
+        };
         /**
          * MultiLineString
          * @description MultiLineString Model
@@ -3245,13 +3727,13 @@ export interface components {
                 number,
                 number
             ] | null;
-            /** Coordinates */
-            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[][];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "MultiLineString";
+            /** Coordinates */
+            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[][];
         };
         /**
          * MultiPoint
@@ -3275,13 +3757,13 @@ export interface components {
                 number,
                 number
             ] | null;
-            /** Coordinates */
-            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "MultiPoint";
+            /** Coordinates */
+            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[];
         };
         /**
          * MultiPolygon
@@ -3305,13 +3787,152 @@ export interface components {
                 number,
                 number
             ] | null;
-            /** Coordinates */
-            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[][][];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "MultiPolygon";
+            /** Coordinates */
+            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[][][];
+        };
+        /**
+         * MyReviewOut
+         * @description Own review annotated with the Wodore hut (absent for foreign subjects).
+         */
+        MyReviewOut: {
+            /**
+             * Signature
+             * @description Review signature (maresi id or provider id)
+             */
+            signature: string;
+            /**
+             * Rating
+             * @description 0–100 likelihood to recommend
+             * @default null
+             */
+            rating: number | null;
+            /**
+             * Opinion
+             * @description Review text
+             * @default null
+             */
+            opinion: string | null;
+            /**
+             * Nickname
+             * @description Reviewer nickname
+             * @default null
+             */
+            nickname: string | null;
+            /**
+             * Language
+             * @description Language of the opinion (BCP 47)
+             * @default null
+             */
+            language: string | null;
+            /**
+             * Experience Context
+             * @default null
+             */
+            experience_context: string | null;
+            /**
+             * Is Personal Experience
+             * @default false
+             */
+            is_personal_experience: boolean;
+            /**
+             * Is Affiliated
+             * @default false
+             */
+            is_affiliated: boolean;
+            /** Images */
+            images?: components["schemas"]["ReviewImageOut"][];
+            /**
+             * Created
+             * @description Issuance time (ISO 8601, UTC)
+             */
+            created: string;
+            /**
+             * Source
+             * @description Review source (mangrove | refuges.info)
+             * @default mangrove
+             */
+            source: string;
+            /**
+             * License
+             * @description License of this review's content (SPDX / CC label)
+             * @default CC-BY-4.0
+             */
+            license: string;
+            /**
+             * Link
+             * @description Attribution link to the review's source page
+             * @default null
+             */
+            link: string | null;
+            /**
+             * Hut Slug
+             * @description Wodore hut slug, when resolvable
+             * @default null
+             */
+            hut_slug: string | null;
+        };
+        /**
+         * NearMemberSchema
+         * @description One place row — every member is fields-gated (absent = not
+         *     requested, never null-padded).
+         */
+        NearMemberSchema: {
+            /**
+             * Slug
+             * @default null
+             */
+            slug: string | null;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Importance
+             * @default null
+             */
+            importance: number | null;
+            /**
+             * Category Identifier
+             * @default null
+             */
+            category_identifier: string | null;
+            /**
+             * Color
+             * @default null
+             */
+            color: string | null;
+            /**
+             * Parent Color
+             * @default null
+             */
+            parent_color: string | null;
+            /**
+             * Elevation
+             * @default null
+             */
+            elevation: number | null;
+            /**
+             * Distance
+             * @default null
+             */
+            distance: number | null;
+        };
+        /**
+         * NearResponseSchema
+         * @description ``data`` rows plus ``count`` — total matches BEFORE limit, so a
+         *     client knows whether ``show more`` (offset) has anything left.
+         */
+        NearResponseSchema: {
+            /** Data */
+            data: components["schemas"]["NearMemberSchema"][];
+            /** Count */
+            count: number;
         };
         /**
          * OccupancyStatusEnum
@@ -3329,6 +3950,12 @@ export interface components {
          *         month_mm (OpenMonthly): Month (starting with 01).
          */
         OpenMonthlySchema: {
+            /**
+             * Url
+             * @description URL which shows if it is open or not.
+             * @default
+             */
+            url: string;
             /** @default unknown */
             month_01: components["schemas"]["AnswerEnum"];
             /** @default unknown */
@@ -3353,62 +3980,56 @@ export interface components {
             month_11: components["schemas"]["AnswerEnum"];
             /** @default unknown */
             month_12: components["schemas"]["AnswerEnum"];
-            /**
-             * Url
-             * @description URL which shows if it is open or not.
-             * @default
-             */
-            url: string;
         } & {
             [key: string]: unknown;
         };
         /** OrganizationBaseSchema */
         OrganizationBaseSchema: {
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
             /** Fullname */
             fullname: string;
             /** Link */
             link: string;
             /** Logo */
             logo: string;
-            /** Name */
-            name: string;
             /** Public */
             public: boolean;
-            /** Slug */
-            slug: string;
             /** Source Id */
             source_id: string;
         };
         /** OrganizationImageSchema */
         OrganizationImageSchema: {
-            /** Fullname */
-            fullname: string | null;
-            /** Logo */
-            logo: string | null;
-            /** Name */
-            name: string | null;
             /** Slug */
             slug: string | null;
+            /** Name */
+            name: string | null;
+            /** Fullname */
+            fullname: string | null;
             /** Url */
             url: string | null;
+            /** Logo */
+            logo: string | null;
         };
         /**
          * OrganizationSearchSchema
          * @description Schema for organization in search results.
          */
         OrganizationSearchSchema: {
-            /**
-             * Logo
-             * @default null
-             */
-            logo: string | null;
+            /** Slug */
+            slug: string;
             /**
              * Name
              * @default null
              */
             name: string | null;
-            /** Slug */
-            slug: string;
+            /**
+             * Logo
+             * @default null
+             */
+            logo: string | null;
         };
         /**
          * OrganizationSourceIdDetailSchema
@@ -3440,13 +4061,13 @@ export interface components {
          * @description Owner reference (validated from the ORM).
          */
         OwnerSchema: {
+            /** Slug */
+            slug: string;
             /**
              * Name
              * @default null
              */
             name: string | null;
-            /** Slug */
-            slug: string;
             /**
              * Url
              * @default null
@@ -3458,30 +4079,30 @@ export interface components {
          * @description Schema for a party link (label + url).
          */
         PartyLinkSchema: {
+            /** Url */
+            url: string;
             /**
              * Label
              * @default null
              */
             label: string | null;
-            /** Url */
-            url: string;
         };
         /**
          * PartySchema
          * @description Schema for role-classified party associations (geoplace-parties).
          */
         PartySchema: {
-            /** Links */
-            links?: components["schemas"]["PartyLinkSchema"][];
+            /** Role */
+            role: string;
+            /** Slug */
+            slug: string;
             /**
              * Name
              * @default null
              */
             name: string | null;
-            /** Role */
-            role: string;
-            /** Slug */
-            slug: string;
+            /** Links */
+            links?: components["schemas"]["PartyLinkSchema"][];
             /**
              * Symbol
              * @default null
@@ -3491,40 +4112,55 @@ export interface components {
             } | null;
         };
         /**
+         * PhotoUploadOut
+         * @description Uploaded photo: the src to include in the review's images[].
+         */
+        PhotoUploadOut: {
+            /**
+             * Src
+             * @description Public URL on files.mangrove.reviews (content-addressed, immutable)
+             */
+            src: string;
+        };
+        /** PhotoUploadResponse */
+        PhotoUploadResponse: {
+            /**
+             * Images
+             * @description Uploaded photos, upload order
+             */
+            images: components["schemas"]["PhotoUploadOut"][];
+        };
+        /**
          * PlaceMetaSchema
          * @description Minimal place metadata for edge meta-tag injection.
          */
         PlaceMetaSchema: {
             /**
-             * Categories
-             * @description Category names
+             * Slug
+             * @description Place slug
              */
-            categories?: string[];
+            slug: string;
+            /**
+             * Name
+             * @description Place name
+             */
+            name: string;
             /**
              * Description
              * @description Short meta description
              */
             description: string;
             /**
+             * Categories
+             * @description Category names
+             */
+            categories?: string[];
+            /**
              * Elevation
              * @description Elevation in meters
              * @default null
              */
             elevation: number | null;
-            /**
-             * Image
-             * @description Social preview image (absolute URL)
-             * @default null
-             */
-            image: string | null;
-            /**
-             * Jsonld
-             * @description Ready-to-inline schema.org JSON-LD
-             * @default null
-             */
-            jsonld: {
-                [key: string]: unknown;
-            } | null;
             /**
              * Latitude
              * @description WGS84 latitude
@@ -3538,26 +4174,30 @@ export interface components {
              */
             longitude: number | null;
             /**
-             * Modified
-             * @description Last modification (ISO date)
+             * Image
+             * @description Social preview image (absolute URL)
              * @default null
              */
-            modified: string | null;
-            /**
-             * Name
-             * @description Place name
-             */
-            name: string;
+            image: string | null;
             /**
              * Page Url
              * @description Canonical frontend page URL
              */
             page_url: string;
             /**
-             * Slug
-             * @description Place slug
+             * Jsonld
+             * @description Ready-to-inline schema.org JSON-LD
+             * @default null
              */
-            slug: string;
+            jsonld: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Modified
+             * @description Last modification (ISO date)
+             * @default null
+             */
+            modified: string | null;
         };
         /**
          * Point
@@ -3581,13 +4221,13 @@ export interface components {
                 number,
                 number
             ] | null;
-            /** Coordinates */
-            coordinates: components["schemas"]["Position2D"] | components["schemas"]["Position3D"];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "Point";
+            /** Coordinates */
+            coordinates: components["schemas"]["Position2D"] | components["schemas"]["Position3D"];
         };
         /**
          * Polygon
@@ -3611,13 +4251,13 @@ export interface components {
                 number,
                 number
             ] | null;
-            /** Coordinates */
-            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[][];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "Polygon";
+            /** Coordinates */
+            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[][];
         };
         Position2D: [
             number,
@@ -3628,6 +4268,14 @@ export interface components {
             number,
             number
         ];
+        /** ReportOut */
+        ReportOut: {
+            /**
+             * Status
+             * @description Report relay status
+             */
+            status: string;
+        };
         /**
          * ReservationStatusEnum
          * @description Enum with reservation status.
@@ -3639,10 +4287,371 @@ export interface components {
          * @description Feedback submission confirmation.
          */
         ResponseSchema: {
-            /** Id */
-            id: number;
             /** Message */
             message: string;
+            /** Id */
+            id: number;
+        };
+        /**
+         * ReviewEditIn
+         * @description Edit body: at least one of rating/opinion present.
+         */
+        ReviewEditIn: {
+            /**
+             * Rating
+             * @description Likelihood to recommend, 0–100
+             * @default null
+             */
+            rating: number | null;
+            /**
+             * Opinion
+             * @description Review text (≤1000 chars)
+             * @default null
+             */
+            opinion: string | null;
+            /**
+             * Images
+             * @description Up to 5 images
+             * @default null
+             */
+            images: components["schemas"]["ReviewImageIn"][] | null;
+            /**
+             * Nickname
+             * @default null
+             */
+            nickname: string | null;
+            /**
+             * Language
+             * @default null
+             */
+            language: string | null;
+            /**
+             * Experience Context
+             * @default null
+             */
+            experience_context: string | null;
+            /**
+             * Is Personal Experience
+             * @description Direct personal experience (flag sent only when true)
+             * @default null
+             */
+            is_personal_experience: boolean | null;
+            /**
+             * Is Affiliated
+             * @description Affiliation with the hut's operator (flag sent only when true)
+             * @default null
+             */
+            is_affiliated: boolean | null;
+        };
+        /**
+         * ReviewImageIn
+         * @description MaReSt ``images[]`` input item.
+         */
+        ReviewImageIn: {
+            /**
+             * Src
+             * @description Public https URL of the image
+             */
+            src: string;
+            /**
+             * Label
+             * @description Alt text for the image (≤50 chars)
+             * @default null
+             */
+            label: string | null;
+        };
+        /**
+         * ReviewImageOut
+         * @description Served image (allowlist-filtered).
+         */
+        ReviewImageOut: {
+            /**
+             * Src
+             * @description Image URL (https, allowlisted host)
+             */
+            src: string;
+            /**
+             * Label
+             * @description Alt text
+             * @default null
+             */
+            label: string | null;
+        };
+        /**
+         * ReviewMergeRequestIn
+         * @description Merge-request body: a target identifier plus context.
+         */
+        ReviewMergeRequestIn: {
+            /**
+             * Target
+             * @description Subject URI, hut slug or URL to merge with
+             */
+            target: string;
+            /**
+             * Note
+             * @description Why these reviews belong together
+             * @default
+             */
+            note: string;
+            /**
+             * Link
+             * @description Supporting link (e.g. the other listing)
+             * @default null
+             */
+            link: string | null;
+        };
+        /**
+         * ReviewOut
+         * @description One served review (Mangrove or a read-only provider).
+         */
+        ReviewOut: {
+            /**
+             * Signature
+             * @description Review signature (maresi id or provider id)
+             */
+            signature: string;
+            /**
+             * Rating
+             * @description 0–100 likelihood to recommend
+             * @default null
+             */
+            rating: number | null;
+            /**
+             * Opinion
+             * @description Review text
+             * @default null
+             */
+            opinion: string | null;
+            /**
+             * Nickname
+             * @description Reviewer nickname
+             * @default null
+             */
+            nickname: string | null;
+            /**
+             * Language
+             * @description Language of the opinion (BCP 47)
+             * @default null
+             */
+            language: string | null;
+            /**
+             * Experience Context
+             * @default null
+             */
+            experience_context: string | null;
+            /**
+             * Is Personal Experience
+             * @default false
+             */
+            is_personal_experience: boolean;
+            /**
+             * Is Affiliated
+             * @default false
+             */
+            is_affiliated: boolean;
+            /** Images */
+            images?: components["schemas"]["ReviewImageOut"][];
+            /**
+             * Created
+             * @description Issuance time (ISO 8601, UTC)
+             */
+            created: string;
+            /**
+             * Source
+             * @description Review source (mangrove | refuges.info)
+             * @default mangrove
+             */
+            source: string;
+            /**
+             * License
+             * @description License of this review's content (SPDX / CC label)
+             * @default CC-BY-4.0
+             */
+            license: string;
+            /**
+             * Link
+             * @description Attribution link to the review's source page
+             * @default null
+             */
+            link: string | null;
+        };
+        /**
+         * ReviewReplyIn
+         * @description Reply body: rating (helpfulness) and/or opinion (text) + images.
+         */
+        ReviewReplyIn: {
+            /**
+             * Rating
+             * @description Helpfulness rating of the parent review
+             * @default null
+             */
+            rating: number | null;
+            /**
+             * Opinion
+             * @description Reply text
+             * @default null
+             */
+            opinion: string | null;
+            /**
+             * Images
+             * @description Up to 5 images (https URLs)
+             * @default null
+             */
+            images: components["schemas"]["ReviewImageIn"][] | null;
+        };
+        /**
+         * ReviewReportIn
+         * @description Abuse report body: the reason is required.
+         */
+        ReviewReportIn: {
+            /**
+             * Opinion
+             * @description Reason for the report
+             */
+            opinion: string;
+        };
+        /**
+         * ReviewSubmitIn
+         * @description Review submission body (rating and/or opinion; unknown keys 4xx).
+         */
+        ReviewSubmitIn: {
+            /**
+             * Rating
+             * @description Likelihood to recommend, 0–100
+             * @default null
+             */
+            rating: number | null;
+            /**
+             * Opinion
+             * @description Review text (≤1000 chars)
+             * @default null
+             */
+            opinion: string | null;
+            /**
+             * Images
+             * @description Up to 5 images
+             * @default null
+             */
+            images: components["schemas"]["ReviewImageIn"][] | null;
+            /**
+             * Nickname
+             * @default null
+             */
+            nickname: string | null;
+            /**
+             * Language
+             * @default null
+             */
+            language: string | null;
+            /**
+             * Experience Context
+             * @default null
+             */
+            experience_context: string | null;
+            /**
+             * Is Personal Experience
+             * @description Direct personal experience (flag sent only when true)
+             * @default null
+             */
+            is_personal_experience: boolean | null;
+            /**
+             * Is Affiliated
+             * @description Affiliation with the hut's operator (flag sent only when true)
+             * @default null
+             */
+            is_affiliated: boolean | null;
+        };
+        /**
+         * ReviewSummaryOut
+         * @description Locally computed aggregate (design D6).
+         */
+        ReviewSummaryOut: {
+            /** Slug */
+            slug: string;
+            /**
+             * Count
+             * @description Visible reviews
+             */
+            count: number;
+            /**
+             * Rating Count
+             * @description Reviews carrying a rating
+             */
+            rating_count: number;
+            /**
+             * Rating Mean
+             * @description Mean rating over rated reviews
+             * @default null
+             */
+            rating_mean: number | null;
+            /**
+             * Positive Count
+             * @description Ratings above 50
+             */
+            positive_count: number;
+            /**
+             * Opinion Count
+             * @description Reviews carrying an opinion
+             */
+            opinion_count: number;
+        };
+        /**
+         * ReviewerProfileOut
+         * @description The reviewer's profile defaults.
+         */
+        ReviewerProfileOut: {
+            /**
+             * Nickname
+             * @description Public display name in reviews
+             */
+            nickname: string;
+            /**
+             * Language
+             * @description Default language for reviews (BCP 47)
+             * @default null
+             */
+            language: string | null;
+        };
+        /**
+         * ReviewerProfilePatchIn
+         * @description Update the reviewer's profile defaults.
+         */
+        ReviewerProfilePatchIn: {
+            /**
+             * Nickname
+             * @description New display name
+             * @default null
+             */
+            nickname: string | null;
+            /**
+             * Language
+             * @description Default language (BCP 47)
+             * @default null
+             */
+            language: string | null;
+        };
+        /**
+         * ReviewsEnvelope
+         * @description Collection envelope with dataset license/attribution.
+         */
+        ReviewsEnvelope: {
+            /** Data */
+            data: components["schemas"]["ReviewOut"][];
+            /**
+             * Count
+             * @description Total visible reviews (after filters)
+             */
+            count: number;
+            /**
+             * License
+             * @description Dataset license (SPDX)
+             */
+            license: string;
+            /**
+             * Attribution
+             * @description Dataset attribution URL
+             */
+            attribution: string;
         };
         /**
          * SymbolValue
@@ -3677,13 +4686,6 @@ export interface components {
          * @description Build and runtime version information.
          */
         VersionSchema: {
-            /** @description API contract versions (see the Api-Version header) */
-            api: components["schemas"]["ApiVersionsBlock"];
-            /**
-             * Environment
-             * @description Current environment (development, production)
-             */
-            environment: string;
             /**
              * Hash
              * @description Git commit short hash
@@ -3695,28 +4697,33 @@ export interface components {
              */
             hash_long: string;
             /**
+             * Version
+             * @description Semantic version
+             */
+            version: string;
+            /**
              * Timestamp
              * Format: date-time
              * @description Build timestamp
              */
             timestamp: string;
             /**
-             * Version
-             * @description Semantic version
+             * Environment
+             * @description Current environment (development, production)
              */
-            version: string;
+            environment: string;
+            /** @description API contract versions (see the Api-Version header) */
+            api: components["schemas"]["ApiVersionsBlock"];
         };
         /**
          * WeatherCodeValue
          * @description One weather-code entry (the value in the WMO-keyed dict).
          */
         WeatherCodeValue: {
-            /** @default null */
-            category: components["schemas"]["CategoryValue"] | null;
             /** Code */
             code: number;
-            /** @default null */
-            collection: components["schemas"]["CollectionValue"] | null;
+            /** Slug */
+            slug: string;
             /**
              * Description Day
              * @default null
@@ -3727,12 +4734,14 @@ export interface components {
              * @default null
              */
             description_night: string | null;
-            /** Slug */
-            slug: string;
             /** @default null */
             symbol_day: components["schemas"]["SymbolValue"] | null;
             /** @default null */
             symbol_night: components["schemas"]["SymbolValue"] | null;
+            /** @default null */
+            category: components["schemas"]["CategoryValue"] | null;
+            /** @default null */
+            collection: components["schemas"]["CollectionValue"] | null;
         } & {
             [key: string]: unknown;
         };
@@ -3905,9 +4914,7 @@ export interface operations {
                     "Cache-Control": string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Found */
             302: {
@@ -3916,9 +4923,7 @@ export interface operations {
                     Location: string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Raised when request components cannot be parsed */
             400: {
@@ -3978,9 +4983,7 @@ export interface operations {
                     "Cache-Control": string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Found */
             302: {
@@ -3989,9 +4992,7 @@ export interface operations {
                     Location: string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Raised when request components cannot be parsed */
             400: {
@@ -4155,14 +5156,26 @@ export interface operations {
             /** @description Raised when throttling rate was hit */
             429: {
                 headers: {
-                    /** @description Indicates how long the user agent should wait before making a follow-up request */
-                    "Retry-After": string;
-                    /** @description The maximum number of requests permitted in the current time window */
-                    "X-RateLimit-Limit": string;
-                    /** @description The number of requests remaining in the current time window */
-                    "X-RateLimit-Remaining": string;
-                    /** @description The number of seconds until the current rate limit window resets */
-                    "X-RateLimit-Reset": string;
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -4401,7 +5414,7 @@ export interface operations {
                 types?: string[] | null;
                 /** @description Filter by parent category slugs (e.g., 'terrain', 'transport') */
                 categories?: string[] | null;
-                /** @description Filter by super-root domain: 'amenity', 'admin' or 'natural' (the place's domain member; a 'map.' prefix is tolerated) */
+                /** @description Filter by super-root domain: 'amenity', 'admin', 'natural' or 'transport' (the place's domain member; a 'map.' prefix is tolerated) */
                 domain?: string[] | null;
                 /** @description Filter by kind category — identifiers ('accommodation.hut') or slugs ('hut') */
                 kind?: string[] | null;
@@ -4519,7 +5532,7 @@ export interface operations {
                 types?: string[] | null;
                 /** @description Filter by parent category slugs (e.g., 'terrain', 'transport') */
                 categories?: string[] | null;
-                /** @description Filter by super-root domain: 'amenity', 'admin' or 'natural' (the place's domain member; a 'map.' prefix is tolerated) */
+                /** @description Filter by super-root domain: 'amenity', 'admin', 'natural' or 'transport' (the place's domain member; a 'map.' prefix is tolerated) */
                 domain?: string[] | null;
                 /** @description Filter by kind category — identifiers ('accommodation.hut') or slugs ('hut') */
                 kind?: string[] | null;
@@ -4714,6 +5727,91 @@ export interface operations {
             };
         };
     };
+    near_geoplaces: {
+        parameters: {
+            query: {
+                /** @description Select language code: de, en, fr, it. */
+                lang?: string;
+                /** @description Latitude of the clicked feature/point */
+                lat: number;
+                /** @description Longitude of the clicked feature/point */
+                lon: number;
+                /** @description CLUSTER MODE: the TILE zoom the clicked feature comes from (integer, not the fractional map zoom). Snap to the tile function's grid at that zoom and return the anchor cell's clustered members. Present z wins over radius. */
+                z?: number | null;
+                /** @description PROXIMITY MODE (when z is absent): search radius in meters, silently capped at 50000. Ignored when z is given. */
+                radius?: number | null;
+                /** @description Category subtree slug(s), comma-separated — the SAME value the tiles URL carries in category_tree= (own/parent/grandparent ancestor match) */
+                category_tree?: string | null;
+                /** @description Exact primary-category identifier of the clicked cluster feature (its category_identifier tile property) — pins the member list to that one cluster when a grid cell holds several categories */
+                category_identifier?: string | null;
+                /** @description EXACT cluster pin: the clicked feature's cell_x tile property. MVT quantization of the anchor (~±10 m at z9) can cross a 50 m floor-cell boundary, so anchor snapping alone cannot reproduce singleton membership at the hybrid floor — passing the emitted cell ids makes the member set exact by construction. Falls back to anchor snapping when absent. */
+                cell_x?: number | null;
+                /** @description EXACT cluster pin: the clicked feature's cell_y tile property (see cell_x). */
+                cell_y?: number | null;
+                /** @description Comma-separated property allowlist (tiles' fields semantics; unknown tokens ignored). Default: category_identifier,color,elevation,importance,name,parent_color,slug. Opt-in extra: distance (meters from lat/lon). */
+                fields?: string | null;
+                /** @description Result ordering, single key: importance (desc — cluster mode default), distance (asc — proximity mode default), name (asc, language-resolved) */
+                order?: ("importance" | "distance" | "name") | null;
+                /** @description Maximum results */
+                limit?: number;
+                /** @description Skip for a light show-more pager */
+                offset?: number;
+                /** @description Tile-parity cluster knob (see the tiles URL); default 6 */
+                cluster_max_zoom?: number | null;
+                /** @description Tile-parity cluster knob; default 2 */
+                cluster_low_zoom_offset?: number | null;
+                /** @description Tile-parity cluster knob; default 5000 */
+                cluster_radius_m?: number | null;
+                /** @description Tile-parity cluster knob; default 8 */
+                cluster_ref_zoom?: number | null;
+                /** @description Tile-parity cluster knob (hybrid-band graduation); default 50 */
+                importance_threshold?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NearResponseSchema"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
     get_hut_availability_geojson: {
         parameters: {
             query?: {
@@ -4788,14 +5886,26 @@ export interface operations {
             /** @description Raised when throttling rate was hit */
             429: {
                 headers: {
-                    /** @description Indicates how long the user agent should wait before making a follow-up request */
-                    "Retry-After": string;
-                    /** @description The maximum number of requests permitted in the current time window */
-                    "X-RateLimit-Limit": string;
-                    /** @description The number of requests remaining in the current time window */
-                    "X-RateLimit-Remaining": string;
-                    /** @description The number of seconds until the current rate limit window resets */
-                    "X-RateLimit-Reset": string;
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -5014,9 +6124,7 @@ export interface operations {
                     "Last-Modified": string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Raised when request components cannot be parsed */
             400: {
@@ -5111,9 +6219,7 @@ export interface operations {
                     "Last-Modified": string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Raised when request components cannot be parsed */
             400: {
@@ -5256,9 +6362,7 @@ export interface operations {
                     "Last-Modified": string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Raised when request components cannot be parsed */
             400: {
@@ -5366,14 +6470,26 @@ export interface operations {
             /** @description Raised when throttling rate was hit */
             429: {
                 headers: {
-                    /** @description Indicates how long the user agent should wait before making a follow-up request */
-                    "Retry-After": string;
-                    /** @description The maximum number of requests permitted in the current time window */
-                    "X-RateLimit-Limit": string;
-                    /** @description The number of requests remaining in the current time window */
-                    "X-RateLimit-Remaining": string;
-                    /** @description The number of seconds until the current rate limit window resets */
-                    "X-RateLimit-Reset": string;
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -5450,14 +6566,26 @@ export interface operations {
             /** @description Raised when throttling rate was hit */
             429: {
                 headers: {
-                    /** @description Indicates how long the user agent should wait before making a follow-up request */
-                    "Retry-After": string;
-                    /** @description The maximum number of requests permitted in the current time window */
-                    "X-RateLimit-Limit": string;
-                    /** @description The number of requests remaining in the current time window */
-                    "X-RateLimit-Remaining": string;
-                    /** @description The number of seconds until the current rate limit window resets */
-                    "X-RateLimit-Reset": string;
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -5529,6 +6657,853 @@ export interface operations {
             };
         };
     };
+    get_hut_reviews: {
+        parameters: {
+            query?: {
+                /** @description Local pagination of the proxied review list. */
+                limit?: number;
+                /** @description Local pagination of the proxied review list. */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewsEnvelope"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when throttling rate was hit */
+            429: {
+                headers: {
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    create_review_merge_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        /** @description Merge-request body: a target identifier plus context. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewMergeRequestIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRequestOut"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when throttling rate was hit */
+            429: {
+                headers: {
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    submit_hut_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        /** @description Review submission body (rating and/or opinion; unknown keys 4xx). */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewSubmitIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review write quota exceeded (see Retry-After). */
+            429: {
+                headers: {
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_hut_reviews_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewSummaryOut"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when throttling rate was hit */
+            429: {
+                headers: {
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    delete_hut_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+                /** @description Mangrove review signature */
+                signature: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The review belongs to another reviewer. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review write quota exceeded (see Retry-After). */
+            429: {
+                headers: {
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    edit_hut_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+                /** @description Mangrove review signature */
+                signature: string;
+            };
+            cookie?: never;
+        };
+        /** @description Edit body: at least one of rating/opinion present. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewEditIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The review belongs to another reviewer. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review write quota exceeded (see Retry-After). */
+            429: {
+                headers: {
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_hut_review_replies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+                /** @description Mangrove review signature */
+                signature: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewsEnvelope"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when throttling rate was hit */
+            429: {
+                headers: {
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    reply_hut_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+                /** @description Mangrove review signature */
+                signature: string;
+            };
+            cookie?: never;
+        };
+        /** @description Reply body: rating (helpfulness) and/or opinion (text) + images. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewReplyIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review write quota exceeded (see Retry-After). */
+            429: {
+                headers: {
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    report_hut_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+                /** @description Mangrove review signature */
+                signature: string;
+            };
+            cookie?: never;
+        };
+        /** @description Abuse report body: the reason is required. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewReportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when throttling rate was hit */
+            429: {
+                headers: {
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
     get_icons: {
         parameters: {
             query?: {
@@ -5581,12 +7556,130 @@ export interface operations {
                     "Last-Modified": string;
                     [name: string]: unknown;
                 };
+                content?: never;
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
                 content: {
-                    "application/json": null;
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_external_actions: {
+        parameters: {
+            query?: {
+                /** @description Select language code: de, en, fr, it. */
+                lang?: string;
+                /** @description Shared query params of the action list endpoints. */
+                kind?: string | null;
+                /** @description Shared query params of the action list endpoints. */
+                iso?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
                 };
             };
             /** @description Raised when request components cannot be parsed */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    render_external_action: {
+        parameters: {
+            query?: {
+                /** @description Select language code: de, en, fr, it. */
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Render endpoint path param: the backing link identifier. */
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5886,9 +7979,7 @@ export interface operations {
                     "Cache-Control": string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Found */
             302: {
@@ -5897,9 +7988,7 @@ export interface operations {
                     Location: string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Raised when request components cannot be parsed */
             400: {
@@ -6070,6 +8159,298 @@ export interface operations {
             };
         };
     };
+    get_my_external_actions: {
+        parameters: {
+            query?: {
+                /** @description Select language code: de, en, fr, it. */
+                lang?: string;
+                /** @description Shared query params of the action list endpoints. */
+                kind?: string | null;
+                /** @description Shared query params of the action list endpoints. */
+                iso?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_my_reviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyReviewOut"][];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    export_review_identity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityExportOut"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    import_review_identity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Import an existing JWK to replace the caller's review identity. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityImportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityExportOut"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Import refused: current key has accepted reviews, or the JWK belongs to another account with reviews. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_reviewer_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewerProfileOut"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    update_reviewer_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Update the reviewer's profile defaults. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewerProfilePatchIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewerProfileOut"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
     get_organizations: {
         parameters: {
             query?: {
@@ -6187,6 +8568,171 @@ export interface operations {
             };
             /** @description Raised when returned response does not match the response schema */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    upload_review_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoUploadResponse"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when throttling rate was hit */
+            429: {
+                headers: {
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_reviews_summary_batch: {
+        parameters: {
+            query: {
+                /** @description Comma-separated hut slugs (≤50, deduplicated and sorted) */
+                slugs: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchSummaryEnvelope"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when throttling rate was hit */
+            429: {
+                headers: {
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6487,9 +9033,7 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Found */
             302: {
@@ -6498,9 +9042,7 @@ export interface operations {
                     Location: string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Raised when request components cannot be parsed */
             400: {
