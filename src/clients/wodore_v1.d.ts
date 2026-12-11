@@ -1276,15 +1276,6 @@ export interface components {
          *     (external-link-uris) — none of them belong on this block.
          */
         AmenityDetailSchema: {
-            /** Operating Status */
-            operating_status: string;
-            /**
-             * Opening Months
-             * @description Monthly availability per month: {'jan': 'yes', 'feb': 'yes', ...}
-             */
-            opening_months?: {
-                [key: string]: string;
-            };
             /**
              * Opening Hours
              * @description Structured weekly hours per weekday + public holidays
@@ -1292,6 +1283,15 @@ export interface components {
             opening_hours?: {
                 [key: string]: unknown;
             };
+            /**
+             * Opening Months
+             * @description Monthly availability per month: {'jan': 'yes', 'feb': 'yes', ...}
+             */
+            opening_months?: {
+                [key: string]: string;
+            };
+            /** Operating Status */
+            operating_status: string;
         };
         /**
          * AnswerEnum
@@ -1308,12 +1308,6 @@ export interface components {
          */
         ApiVersionEntry: {
             /**
-             * Version
-             * @description API contract version (YYYY-MM-DD)
-             * @example 2026-10-01
-             */
-            version: string;
-            /**
              * Status
              * @description Lifecycle: current, default, deprecated or sunset
              * @example deprecated
@@ -1326,6 +1320,12 @@ export interface components {
              * @example 2027-04-01
              */
             sunset: string | null;
+            /**
+             * Version
+             * @description API contract version (YYYY-MM-DD)
+             * @example 2026-10-01
+             */
+            version: string;
         };
         /**
          * ApiVersionsBlock
@@ -1359,8 +1359,6 @@ export interface components {
              * @description Availability date
              */
             date: string;
-            /** @description Reservation status (unknown, possible, not_possible, not_online) */
-            reservation_status: components["schemas"]["ReservationStatusEnum"];
             /**
              * Free
              * @description Number of free places (null = not published by source)
@@ -1368,31 +1366,11 @@ export interface components {
              */
             free: number | null;
             /**
-             * Total
-             * @description Total number of places (null = not published by source)
-             * @default null
-             */
-            total: number | null;
-            /**
              * Free Tolerance
              * @description Plus/minus uncertainty on free places (0 = exact, null = unknown)
              * @default null
              */
             free_tolerance: number | null;
-            /**
-             * Occupancy Percent
-             * @description Occupancy percentage (0-100), null if not computable
-             * @default null
-             */
-            occupancy_percent: number | null;
-            /**
-             * Occupancy Steps
-             * @description Occupancy in discrete steps (0-100, increments of 10), null if not computable
-             * @default null
-             */
-            occupancy_steps: number | null;
-            /** @description Occupancy status (empty, low, medium, high, full, free_unknown, unknown) */
-            occupancy_status: components["schemas"]["OccupancyStatusEnum"];
             /**
              * Hut Type
              * @description Hut type on this date (e.g., 'hut', 'bivouac')
@@ -1400,17 +1378,33 @@ export interface components {
              */
             hut_type: string;
             /**
-             * Type Slug
-             * @description Hut type slug (e.g., 'hut', 'bivouac')
+             * Occupancy Percent
+             * @description Occupancy percentage (0-100), null if not computable
              * @default null
              */
-            type_slug: string | null;
+            occupancy_percent: number | null;
+            /** @description Occupancy status (empty, low, medium, high, full, free_unknown, unknown) */
+            occupancy_status: components["schemas"]["OccupancyStatusEnum"];
             /**
-             * Type Identifier
-             * @description Hut type identifier symbol (emoji)
+             * Occupancy Steps
+             * @description Occupancy in discrete steps (0-100, increments of 10), null if not computable
              * @default null
              */
-            type_identifier: string | null;
+            occupancy_steps: number | null;
+            /** @description Reservation status (unknown, possible, not_possible, not_online) */
+            reservation_status: components["schemas"]["ReservationStatusEnum"];
+            /**
+             * Total
+             * @description Total number of places (null = not published by source)
+             * @default null
+             */
+            total: number | null;
+            /**
+             * Type
+             * @description Either 'standard' or 'reduced' depending on which hut type applies
+             * @default null
+             */
+            type: string | null;
             /**
              * Type Color
              * @description Hut type color as hex code
@@ -1418,11 +1412,17 @@ export interface components {
              */
             type_color: string | null;
             /**
-             * Type
-             * @description Either 'standard' or 'reduced' depending on which hut type applies
+             * Type Identifier
+             * @description Hut type identifier symbol (emoji)
              * @default null
              */
-            type: string | null;
+            type_identifier: string | null;
+            /**
+             * Type Slug
+             * @description Hut type slug (e.g., 'hut', 'bivouac')
+             * @default null
+             */
+            type_slug: string | null;
         };
         /**
          * AvailabilityTrendDaySchema
@@ -1436,23 +1436,35 @@ export interface components {
              */
             date: string;
             /**
+             * First Checked
+             * Format: date-time
+             * @description When this state was first observed
+             */
+            first_checked: string;
+            /**
              * Free
              * @description Number of free places (null = not published by source)
              * @default null
              */
             free: number | null;
             /**
-             * Total
-             * @description Total number of places (null = not published by source)
-             * @default null
-             */
-            total: number | null;
-            /**
              * Free Tolerance
              * @description Plus/minus uncertainty on free places (0 = exact, null = unknown)
              * @default null
              */
             free_tolerance: number | null;
+            /**
+             * Hut Type
+             * @description Hut type on this date (e.g., 'hut', 'bivouac')
+             * @default unknown
+             */
+            hut_type: string;
+            /**
+             * Last Checked
+             * Format: date-time
+             * @description When this state was last confirmed
+             */
+            last_checked: string;
             /**
              * Occupancy Percent
              * @description Occupancy percentage (0-100), null if not computable
@@ -1464,23 +1476,11 @@ export interface components {
             /** @description Reservation status (unknown, possible, not_possible, not_online) */
             reservation_status: components["schemas"]["ReservationStatusEnum"];
             /**
-             * Hut Type
-             * @description Hut type on this date (e.g., 'hut', 'bivouac')
-             * @default unknown
+             * Total
+             * @description Total number of places (null = not published by source)
+             * @default null
              */
-            hut_type: string;
-            /**
-             * First Checked
-             * Format: date-time
-             * @description When this state was first observed
-             */
-            first_checked: string;
-            /**
-             * Last Checked
-             * Format: date-time
-             * @description When this state was last confirmed
-             */
-            last_checked: string;
+            total: number | null;
         };
         /**
          * AvailabilityTrendSchema
@@ -1488,27 +1488,15 @@ export interface components {
          */
         AvailabilityTrendSchema: {
             /**
-             * Slug
-             * @description Hut slug identifier
+             * Data
+             * @description Historical availability changes, ordered by first_checked (newest first)
              */
-            slug: string;
+            data: components["schemas"]["AvailabilityTrendDaySchema"][];
             /**
              * Id
              * @description Hut database ID
              */
             id: number;
-            /**
-             * Target Date
-             * Format: date
-             * @description The date for which trend data is shown
-             */
-            target_date: string;
-            /**
-             * Period Start
-             * Format: date
-             * @description Start of the trend period (target_date - limit days)
-             */
-            period_start: string;
             /**
              * Period End
              * Format: date
@@ -1516,19 +1504,31 @@ export interface components {
              */
             period_end: string;
             /**
-             * Data
-             * @description Historical availability changes, ordered by first_checked (newest first)
+             * Period Start
+             * Format: date
+             * @description Start of the trend period (target_date - limit days)
              */
-            data: components["schemas"]["AvailabilityTrendDaySchema"][];
+            period_start: string;
+            /**
+             * Slug
+             * @description Hut slug identifier
+             */
+            slug: string;
+            /**
+             * Target Date
+             * Format: date
+             * @description The date for which trend data is shown
+             */
+            target_date: string;
         };
         /** BaseModel */
         BaseModel: Record<string, never>;
         /** BatchSummaryEnvelope */
         BatchSummaryEnvelope: {
-            /** Data */
-            data: components["schemas"]["ReviewSummaryOut"][];
             /** Count */
             count: number;
+            /** Data */
+            data: components["schemas"]["ReviewSummaryOut"][];
         };
         /**
          * CategoryKindRefSchema
@@ -1542,32 +1542,16 @@ export interface components {
          *     preview that selects only ``kind`` self-sufficient.
          */
         CategoryKindRefSchema: {
-            /** Identifier */
-            identifier: string;
-            /** Slug */
-            slug: string;
-            /**
-             * Color
-             * @default null
-             */
-            color: string | null;
-            /**
-             * Name
-             * @default null
-             */
-            name: string | null;
-            /**
-             * Symbol
-             * @default null
-             */
-            symbol: {
-                [key: string]: string;
-            } | null;
             /**
              * Classifier
              * @default null
              */
             classifier: string | null;
+            /**
+             * Color
+             * @default null
+             */
+            color: string | null;
             /**
              * Extra
              * @default null
@@ -1575,96 +1559,73 @@ export interface components {
             extra: {
                 [key: string]: unknown;
             } | null;
+            /** Identifier */
+            identifier: string;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /** Slug */
+            slug: string;
+            /**
+             * Symbol
+             * @default null
+             */
+            symbol: {
+                [key: string]: string;
+            } | null;
         };
         /**
          * CategoryListItemSchema
          * @description Simple category item for list view.
          */
         CategoryListItemSchema: {
-            /** Slug */
-            slug: string;
-            /** Name */
-            name: string;
+            /** Children */
+            children: boolean;
+            /** Color */
+            color: string;
             /**
              * Description
              * @default
              */
             description: string;
-            /** Order */
-            order: number;
+            /** Identifier */
+            identifier: string;
             /** Level */
             level: number;
+            /** Name */
+            name: string;
+            /** Order */
+            order: number;
             /**
              * Parent
              * @default null
              */
             parent: string | null;
-            /** Identifier */
-            identifier: string;
-            /** Color */
-            color: string;
-            /** Children */
-            children: boolean;
+            /** Slug */
+            slug: string;
             /**
              * Symbol Color
              * @default null
              */
             symbol_color: string | null;
             /**
-             * Symbol Primitive
-             * @default null
-             */
-            symbol_primitive: string | null;
-            /**
              * Symbol Mono
              * @default null
              */
             symbol_mono: string | null;
+            /**
+             * Symbol Primitive
+             * @default null
+             */
+            symbol_primitive: string | null;
         };
         /**
          * CategoryMapSchema
          * @description Category with children for map view.
          */
         CategoryMapSchema: {
-            /** Slug */
-            slug: string;
-            /** Name */
-            name: string;
-            /**
-             * Description
-             * @default
-             */
-            description: string;
-            /** Order */
-            order: number;
-            /** Level */
-            level: number;
-            /**
-             * Parent
-             * @default null
-             */
-            parent: string | null;
-            /** Identifier */
-            identifier: string;
-            /** Color */
-            color: string;
-            /** Children Count */
-            children_count: number;
-            /**
-             * Symbol Color
-             * @default null
-             */
-            symbol_color: string | null;
-            /**
-             * Symbol Primitive
-             * @default null
-             */
-            symbol_primitive: string | null;
-            /**
-             * Symbol Mono
-             * @default null
-             */
-            symbol_mono: string | null;
             /**
              * Children
              * @default {}
@@ -1672,6 +1633,45 @@ export interface components {
             children: {
                 [key: string]: components["schemas"]["CategoryMapSchema"];
             };
+            /** Children Count */
+            children_count: number;
+            /** Color */
+            color: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Identifier */
+            identifier: string;
+            /** Level */
+            level: number;
+            /** Name */
+            name: string;
+            /** Order */
+            order: number;
+            /**
+             * Parent
+             * @default null
+             */
+            parent: string | null;
+            /** Slug */
+            slug: string;
+            /**
+             * Symbol Color
+             * @default null
+             */
+            symbol_color: string | null;
+            /**
+             * Symbol Mono
+             * @default null
+             */
+            symbol_mono: string | null;
+            /**
+             * Symbol Primitive
+             * @default null
+             */
+            symbol_primitive: string | null;
         };
         /**
          * CategoryPlaceTypeSchema
@@ -1683,15 +1683,24 @@ export interface components {
          *     per-association attributes (bed capacities).
          */
         CategoryPlaceTypeSchema: {
-            /** Slug */
-            slug: string;
-            /** Name */
-            name: string;
+            /**
+             * Classifier
+             * @default null
+             */
+            classifier: string | null;
             /**
              * Description
              * @default
              */
             description: string;
+            /** Extra */
+            extra?: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
             /**
              * Symbol
              * @default null
@@ -1699,74 +1708,60 @@ export interface components {
             symbol: {
                 [key: string]: string;
             } | null;
-            /**
-             * Classifier
-             * @default null
-             */
-            classifier: string | null;
-            /** Extra */
-            extra?: {
-                [key: string]: unknown;
-            };
         };
         /**
          * CategoryTreeSchema
          * @description Hierarchical tree representation of categories.
          */
         CategoryTreeSchema: {
-            /** Slug */
-            slug: string;
-            /** Name */
-            name: string;
+            /**
+             * Children
+             * @default false
+             */
+            children: components["schemas"]["CategoryTreeSchema"][] | boolean;
+            /** Color */
+            color: string;
             /**
              * Description
              * @default
              */
             description: string;
-            /** Order */
-            order: number;
+            /** Identifier */
+            identifier: string;
             /** Level */
             level: number;
+            /** Name */
+            name: string;
+            /** Order */
+            order: number;
             /**
              * Parent
              * @default null
              */
             parent: string | null;
-            /** Identifier */
-            identifier: string;
-            /** Color */
-            color: string;
+            /** Slug */
+            slug: string;
             /**
              * Symbol Color
              * @default null
              */
             symbol_color: string | null;
             /**
-             * Symbol Primitive
-             * @default null
-             */
-            symbol_primitive: string | null;
-            /**
              * Symbol Mono
              * @default null
              */
             symbol_mono: string | null;
             /**
-             * Children
-             * @default false
+             * Symbol Primitive
+             * @default null
              */
-            children: components["schemas"]["CategoryTreeSchema"][] | boolean;
+            symbol_primitive: string | null;
         };
         /**
          * CategoryValue
          * @description The weather-code category.
          */
         CategoryValue: {
-            /**
-             * Slug
-             * @default null
-             */
-            slug: string | null;
             /**
              * Name
              * @default null
@@ -1778,20 +1773,25 @@ export interface components {
              */
             parent: string | null;
             /**
+             * Slug
+             * @default null
+             */
+            slug: string | null;
+            /**
              * Symbol Color
              * @default null
              */
             symbol_color: string | null;
             /**
-             * Symbol Primitive
-             * @default null
-             */
-            symbol_primitive: string | null;
-            /**
              * Symbol Mono
              * @default null
              */
             symbol_mono: string | null;
+            /**
+             * Symbol Primitive
+             * @default null
+             */
+            symbol_primitive: string | null;
         };
         /**
          * CollectionValue
@@ -1799,15 +1799,15 @@ export interface components {
          */
         CollectionValue: {
             /**
-             * Slug
-             * @default null
-             */
-            slug: string | null;
-            /**
              * Organization
              * @default null
              */
             organization: string | null;
+            /**
+             * Slug
+             * @default null
+             */
+            slug: string | null;
         };
         CountryTuple: [
             string,
@@ -1824,75 +1824,6 @@ export interface components {
              * @description Availability date
              */
             date: string;
-            /** @description Reservation status (unknown, possible, not_possible, not_online) */
-            reservation_status: components["schemas"]["ReservationStatusEnum"];
-            /**
-             * Free
-             * @description Number of free places (null = not published by source)
-             * @default null
-             */
-            free: number | null;
-            /**
-             * Total
-             * @description Total number of places (null = not published by source)
-             * @default null
-             */
-            total: number | null;
-            /**
-             * Free Tolerance
-             * @description Plus/minus uncertainty on free places (0 = exact, null = unknown)
-             * @default null
-             */
-            free_tolerance: number | null;
-            /**
-             * Occupancy Percent
-             * @description Occupancy percentage (0-100), null if not computable
-             * @default null
-             */
-            occupancy_percent: number | null;
-            /**
-             * Occupancy Steps
-             * @description Occupancy in discrete steps (0-100, increments of 10), null if not computable
-             * @default null
-             */
-            occupancy_steps: number | null;
-            /** @description Occupancy status (empty, low, medium, high, full, free_unknown, unknown) */
-            occupancy_status: components["schemas"]["OccupancyStatusEnum"];
-            /**
-             * Hut Type
-             * @description Hut type on this date (e.g., 'hut', 'bivouac')
-             * @default unknown
-             */
-            hut_type: string;
-            /**
-             * Type Slug
-             * @description Hut type slug (e.g., 'hut', 'bivouac')
-             * @default null
-             */
-            type_slug: string | null;
-            /**
-             * Type Identifier
-             * @description Hut type identifier symbol (emoji)
-             * @default null
-             */
-            type_identifier: string | null;
-            /**
-             * Type Color
-             * @description Hut type color as hex code
-             * @default null
-             */
-            type_color: string | null;
-            /**
-             * Type
-             * @description Either 'standard' or 'reduced' depending on which hut type applies
-             * @default null
-             */
-            type: string | null;
-            /**
-             * Link
-             * @description Booking link for this date
-             */
-            link: string;
             /**
              * First Checked
              * Format: date-time
@@ -1900,11 +1831,80 @@ export interface components {
              */
             first_checked: string;
             /**
+             * Free
+             * @description Number of free places (null = not published by source)
+             * @default null
+             */
+            free: number | null;
+            /**
+             * Free Tolerance
+             * @description Plus/minus uncertainty on free places (0 = exact, null = unknown)
+             * @default null
+             */
+            free_tolerance: number | null;
+            /**
+             * Hut Type
+             * @description Hut type on this date (e.g., 'hut', 'bivouac')
+             * @default unknown
+             */
+            hut_type: string;
+            /**
              * Last Checked
              * Format: date-time
              * @description When this availability was last checked
              */
             last_checked: string;
+            /**
+             * Link
+             * @description Booking link for this date
+             */
+            link: string;
+            /**
+             * Occupancy Percent
+             * @description Occupancy percentage (0-100), null if not computable
+             * @default null
+             */
+            occupancy_percent: number | null;
+            /** @description Occupancy status (empty, low, medium, high, full, free_unknown, unknown) */
+            occupancy_status: components["schemas"]["OccupancyStatusEnum"];
+            /**
+             * Occupancy Steps
+             * @description Occupancy in discrete steps (0-100, increments of 10), null if not computable
+             * @default null
+             */
+            occupancy_steps: number | null;
+            /** @description Reservation status (unknown, possible, not_possible, not_online) */
+            reservation_status: components["schemas"]["ReservationStatusEnum"];
+            /**
+             * Total
+             * @description Total number of places (null = not published by source)
+             * @default null
+             */
+            total: number | null;
+            /**
+             * Type
+             * @description Either 'standard' or 'reduced' depending on which hut type applies
+             * @default null
+             */
+            type: string | null;
+            /**
+             * Type Color
+             * @description Hut type color as hex code
+             * @default null
+             */
+            type_color: string | null;
+            /**
+             * Type Identifier
+             * @description Hut type identifier symbol (emoji)
+             * @default null
+             */
+            type_identifier: string | null;
+            /**
+             * Type Slug
+             * @description Hut type slug (e.g., 'hut', 'bivouac')
+             * @default null
+             */
+            type_slug: string | null;
         };
         /**
          * CurrentAvailabilitySchema
@@ -1912,15 +1912,30 @@ export interface components {
          */
         CurrentAvailabilitySchema: {
             /**
-             * Slug
-             * @description Hut slug identifier
+             * Data
+             * @description List of current availability data for each day
              */
-            slug: string;
+            data: components["schemas"]["CurrentAvailabilityDaySchema"][];
+            /**
+             * Days
+             * @description Number of days of availability data
+             */
+            days: number;
             /**
              * Id
              * @description Hut database ID
              */
             id: number;
+            /**
+             * Slug
+             * @description Hut slug identifier
+             */
+            slug: string;
+            /**
+             * Source
+             * @description Source organization slug (e.g., 'hrs', 'sac')
+             */
+            source: string;
             /**
              * Source Id
              * @description External source organization's ID for this hut
@@ -1932,57 +1947,11 @@ export interface components {
              */
             source_link: string;
             /**
-             * Source
-             * @description Source organization slug (e.g., 'hrs', 'sac')
-             */
-            source: string;
-            /**
-             * Days
-             * @description Number of days of availability data
-             */
-            days: number;
-            /**
              * Start Date
              * Format: date
              * @description Start date of availability period
              */
             start_date: string;
-            /**
-             * Type Standard Slug
-             * @description Hut type slug in standard state (summer/fully open)
-             * @default null
-             */
-            type_standard_slug: string | null;
-            /**
-             * Type Standard Identifier
-             * @description Hut type identifier symbol in standard state
-             * @default null
-             */
-            type_standard_identifier: string | null;
-            /**
-             * Type Standard Color
-             * @description Hut type color as hex code in standard state
-             * @default null
-             */
-            type_standard_color: string | null;
-            /**
-             * Type Standard Order
-             * @description Hut type display order in standard state
-             * @default null
-             */
-            type_standard_order: number | null;
-            /**
-             * Type Reduced Slug
-             * @description Hut type slug in reduced state (winter/closed)
-             * @default null
-             */
-            type_reduced_slug: string | null;
-            /**
-             * Type Reduced Identifier
-             * @description Hut type identifier symbol in reduced state
-             * @default null
-             */
-            type_reduced_identifier: string | null;
             /**
              * Type Reduced Color
              * @description Hut type color as hex code in reduced state
@@ -1990,16 +1959,47 @@ export interface components {
              */
             type_reduced_color: string | null;
             /**
+             * Type Reduced Identifier
+             * @description Hut type identifier symbol in reduced state
+             * @default null
+             */
+            type_reduced_identifier: string | null;
+            /**
              * Type Reduced Order
              * @description Hut type display order in reduced state
              * @default null
              */
             type_reduced_order: number | null;
             /**
-             * Data
-             * @description List of current availability data for each day
+             * Type Reduced Slug
+             * @description Hut type slug in reduced state (winter/closed)
+             * @default null
              */
-            data: components["schemas"]["CurrentAvailabilityDaySchema"][];
+            type_reduced_slug: string | null;
+            /**
+             * Type Standard Color
+             * @description Hut type color as hex code in standard state
+             * @default null
+             */
+            type_standard_color: string | null;
+            /**
+             * Type Standard Identifier
+             * @description Hut type identifier symbol in standard state
+             * @default null
+             */
+            type_standard_identifier: string | null;
+            /**
+             * Type Standard Order
+             * @description Hut type display order in standard state
+             * @default null
+             */
+            type_standard_order: number | null;
+            /**
+             * Type Standard Slug
+             * @description Hut type slug in standard state (summer/fully open)
+             * @default null
+             */
+            type_standard_slug: string | null;
         };
         /**
          * DayTimeEnum
@@ -2021,14 +2021,14 @@ export interface components {
             code?: string;
             /** Detail */
             detail?: string;
-            /** Type */
-            type?: string;
-            /** Title */
-            title?: string;
-            /** Status */
-            status?: number;
             /** Instance */
             instance?: string;
+            /** Status */
+            status?: number;
+            /** Title */
+            title?: string;
+            /** Type */
+            type?: string;
         };
         /**
          * Feature
@@ -2052,22 +2052,22 @@ export interface components {
                 number,
                 number
             ] | null;
-            /**
-             * Type
-             * @constant
-             */
-            type: "Feature";
             /** Geometry */
             geometry: (components["schemas"]["Point"] | components["schemas"]["MultiPoint"] | components["schemas"]["LineString"] | components["schemas"]["MultiLineString"] | components["schemas"]["Polygon"] | components["schemas"]["MultiPolygon"] | components["schemas"]["GeometryCollection"]) | null;
-            /** Properties */
-            properties: {
-                [key: string]: unknown;
-            } | components["schemas"]["BaseModel"] | null;
             /**
              * Id
              * @default null
              */
             id: number | string | null;
+            /** Properties */
+            properties: {
+                [key: string]: unknown;
+            } | components["schemas"]["BaseModel"] | null;
+            /**
+             * Type
+             * @constant
+             */
+            type: "Feature";
         };
         /**
          * FeatureCollection
@@ -2091,13 +2091,13 @@ export interface components {
                 number,
                 number
             ] | null;
+            /** Features */
+            features: components["schemas"]["Feature"][];
             /**
              * Type
              * @constant
              */
             type: "FeatureCollection";
-            /** Features */
-            features: components["schemas"]["Feature"][];
         };
         /** Feature[Point, HutAvailabilityPropertiesSchema] */
         Feature_Point_HutAvailabilityPropertiesSchema_: {
@@ -2118,18 +2118,18 @@ export interface components {
                 number,
                 number
             ] | null;
-            /**
-             * Type
-             * @constant
-             */
-            type: "Feature";
             geometry: components["schemas"]["Point"] | null;
-            properties: components["schemas"]["HutAvailabilityPropertiesSchema"] | null;
             /**
              * Id
              * @default null
              */
             id: number | string | null;
+            properties: components["schemas"]["HutAvailabilityPropertiesSchema"] | null;
+            /**
+             * Type
+             * @constant
+             */
+            type: "Feature";
         };
         /** Feature[Point, HutBookingsProps] */
         Feature_Point_HutBookingsProps_: {
@@ -2150,18 +2150,18 @@ export interface components {
                 number,
                 number
             ] | null;
-            /**
-             * Type
-             * @constant
-             */
-            type: "Feature";
             geometry: components["schemas"]["Point"] | null;
-            properties: components["schemas"]["HutBookingsProps"] | null;
             /**
              * Id
              * @default null
              */
             id: number | string | null;
+            properties: components["schemas"]["HutBookingsProps"] | null;
+            /**
+             * Type
+             * @constant
+             */
+            type: "Feature";
         };
         /** Feature[Point, ImagePropertiesSchema] */
         Feature_Point_ImagePropertiesSchema_: {
@@ -2182,18 +2182,18 @@ export interface components {
                 number,
                 number
             ] | null;
-            /**
-             * Type
-             * @constant
-             */
-            type: "Feature";
             geometry: components["schemas"]["Point"] | null;
-            properties: components["schemas"]["ImagePropertiesSchema"] | null;
             /**
              * Id
              * @default null
              */
             id: number | string | null;
+            properties: components["schemas"]["ImagePropertiesSchema"] | null;
+            /**
+             * Type
+             * @constant
+             */
+            type: "Feature";
         };
         /**
          * FeedbackCreate
@@ -2202,12 +2202,12 @@ export interface components {
         FeedbackCreate: {
             /** Email */
             email: string;
-            /** Subject */
-            subject: string;
-            /** Message */
-            message: string;
             /** Get Updates */
             get_updates: boolean;
+            /** Message */
+            message: string;
+            /** Subject */
+            subject: string;
             /**
              * Urls
              * @default null
@@ -2227,15 +2227,25 @@ export interface components {
          *     with a detail row.
          */
         GeoPlaceDetailSchema: {
-            /** Slug */
-            slug: string;
-            /** Name */
-            name: string;
+            /** @default null */
+            amenity: components["schemas"]["AmenityDetailSchema"] | null;
+            /**
+             * Categories
+             * @default null
+             */
+            categories: string[] | components["schemas"]["CategoryPlaceTypeSchema"][] | null;
             /**
              * Country Code
              * @default null
              */
             country_code: string | null;
+            /**
+             * Description
+             * @default null
+             */
+            description: string | null;
+            /** Domain */
+            domain: string;
             /**
              * Elevation
              * @default null
@@ -2243,115 +2253,98 @@ export interface components {
             elevation: number | null;
             /** Importance */
             importance: number;
-            /** Domain */
-            domain: string;
             /** @default null */
             kind: components["schemas"]["CategoryKindRefSchema"] | null;
+            /**
+             * Links
+             * @default null
+             */
+            links: components["schemas"]["LinkSchema"][] | null;
             location: components["schemas"]["LocationSchema"];
-            /**
-             * Categories
-             * @default null
-             */
-            categories: string[] | components["schemas"]["CategoryPlaceTypeSchema"][] | null;
-            /**
-             * Sources
-             * @default null
-             */
-            sources: components["schemas"]["OrganizationSourceIdSlugSchema"][] | components["schemas"]["OrganizationSourceIdDetailSchema"][] | null;
+            /** Name */
+            name: string;
             /**
              * Parties
              * @default null
              */
             parties: components["schemas"]["PartySchema"][] | null;
             /**
-             * Description
-             * @default null
-             */
-            description: string | null;
-            /**
              * Review Status
              * @default null
              */
             review_status: string | null;
-            /** @default null */
-            amenity: components["schemas"]["AmenityDetailSchema"] | null;
+            /** Slug */
+            slug: string;
             /**
-             * Links
+             * Sources
              * @default null
              */
-            links: components["schemas"]["LinkSchema"][] | null;
+            sources: components["schemas"]["OrganizationSourceIdSlugSchema"][] | components["schemas"]["OrganizationSourceIdDetailSchema"][] | null;
         };
         /**
          * GeoPlaceNearbySchema
          * @description Schema for nearby places with distance information.
          */
         GeoPlaceNearbySchema: {
-            /** Slug */
-            slug: string;
-            /** Name */
-            name: string;
-            /** Country Code */
-            country_code: string | null;
-            /** Elevation */
-            elevation: number | null;
-            /** Importance */
-            importance: number;
-            /** Domain */
-            domain: string;
-            /** @default null */
-            kind: components["schemas"]["CategoryKindRefSchema"] | null;
-            location: components["schemas"]["LocationSchema"];
             /**
              * Categories
              * @default null
              */
             categories: string[] | components["schemas"]["CategoryPlaceTypeSchema"][] | null;
-            /**
-             * Sources
-             * @default null
-             */
-            sources: components["schemas"]["OrganizationSourceIdSlugSchema"][] | components["schemas"]["OrganizationSourceIdDetailSchema"][] | null;
-            /**
-             * Parties
-             * @default null
-             */
-            parties: components["schemas"]["PartySchema"][] | null;
+            /** Country Code */
+            country_code: string | null;
             /**
              * Distance
              * @default null
              */
             distance: number | null;
+            /** Domain */
+            domain: string;
+            /** Elevation */
+            elevation: number | null;
+            /** Importance */
+            importance: number;
+            /** @default null */
+            kind: components["schemas"]["CategoryKindRefSchema"] | null;
+            location: components["schemas"]["LocationSchema"];
+            /** Name */
+            name: string;
+            /**
+             * Parties
+             * @default null
+             */
+            parties: components["schemas"]["PartySchema"][] | null;
+            /** Slug */
+            slug: string;
+            /**
+             * Sources
+             * @default null
+             */
+            sources: components["schemas"]["OrganizationSourceIdSlugSchema"][] | components["schemas"]["OrganizationSourceIdDetailSchema"][] | null;
         };
         /**
          * GeoPlaceSearchSchema
          * @description Schema for search results with location coordinates.
          */
         GeoPlaceSearchSchema: {
-            /** Slug */
-            slug: string;
-            /** Name */
-            name: string;
-            /** Country Code */
-            country_code: string | null;
-            /** Elevation */
-            elevation: number | null;
-            /** Importance */
-            importance: number;
-            /** Domain */
-            domain: string;
-            /** @default null */
-            kind: components["schemas"]["CategoryKindRefSchema"] | null;
-            location: components["schemas"]["LocationSchema"];
             /**
              * Categories
              * @default null
              */
             categories: string[] | components["schemas"]["CategoryPlaceTypeSchema"][] | null;
-            /**
-             * Sources
-             * @default null
-             */
-            sources: components["schemas"]["OrganizationSourceIdSlugSchema"][] | components["schemas"]["OrganizationSourceIdDetailSchema"][] | null;
+            /** Country Code */
+            country_code: string | null;
+            /** Domain */
+            domain: string;
+            /** Elevation */
+            elevation: number | null;
+            /** Importance */
+            importance: number;
+            /** @default null */
+            kind: components["schemas"]["CategoryKindRefSchema"] | null;
+            location: components["schemas"]["LocationSchema"];
+            /** Name */
+            name: string;
             /**
              * Parties
              * @default null
@@ -2362,6 +2355,13 @@ export interface components {
              * @default null
              */
             score: number | null;
+            /** Slug */
+            slug: string;
+            /**
+             * Sources
+             * @default null
+             */
+            sources: components["schemas"]["OrganizationSourceIdSlugSchema"][] | components["schemas"]["OrganizationSourceIdDetailSchema"][] | null;
         };
         /**
          * GeometryCollection
@@ -2385,13 +2385,13 @@ export interface components {
                 number,
                 number
             ] | null;
+            /** Geometries */
+            geometries: (components["schemas"]["Point"] | components["schemas"]["MultiPoint"] | components["schemas"]["LineString"] | components["schemas"]["MultiLineString"] | components["schemas"]["Polygon"] | components["schemas"]["MultiPolygon"] | components["schemas"]["GeometryCollection"])[];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "GeometryCollection";
-            /** Geometries */
-            geometries: (components["schemas"]["Point"] | components["schemas"]["MultiPoint"] | components["schemas"]["LineString"] | components["schemas"]["MultiLineString"] | components["schemas"]["Polygon"] | components["schemas"]["MultiPolygon"] | components["schemas"]["GeometryCollection"])[];
         };
         /**
          * HutAvailabilityFeatureCollection
@@ -2415,13 +2415,13 @@ export interface components {
                 number,
                 number
             ] | null;
+            /** Features */
+            features: components["schemas"]["Feature_Point_HutAvailabilityPropertiesSchema_"][];
             /**
              * Type
              * @constant
              */
             type: "FeatureCollection";
-            /** Features */
-            features: components["schemas"]["Feature_Point_HutAvailabilityPropertiesSchema_"][];
         };
         /**
          * HutAvailabilityPropertiesSchema
@@ -2429,25 +2429,35 @@ export interface components {
          */
         HutAvailabilityPropertiesSchema: {
             /**
-             * Slug
-             * @description Hut slug identifier
+             * Data
+             * @description List of availability data for each day
              */
-            slug: string;
+            data: components["schemas"]["AvailabilityDaySchema"][];
+            /**
+             * Days
+             * @description Number of days of availability data
+             */
+            days: number;
             /**
              * Id
              * @description Hut database ID
              */
             id: number;
             /**
-             * Source Id
-             * @description External source organization's ID for this hut
+             * Slug
+             * @description Hut slug identifier
              */
-            source_id: string;
+            slug: string;
             /**
              * Source
              * @description Source organization slug (e.g., 'hrs', 'sac')
              */
             source: string;
+            /**
+             * Source Id
+             * @description External source organization's ID for this hut
+             */
+            source_id: string;
             /**
              * Source Link
              * @description External link to the hut page on the source website
@@ -2455,52 +2465,11 @@ export interface components {
              */
             source_link: string | null;
             /**
-             * Days
-             * @description Number of days of availability data
-             */
-            days: number;
-            /**
              * Start Date
              * Format: date
              * @description Start date of availability period
              */
             start_date: string;
-            /**
-             * Type Standard Slug
-             * @description Hut type slug in standard state (summer/fully open)
-             * @default null
-             */
-            type_standard_slug: string | null;
-            /**
-             * Type Standard Identifier
-             * @description Hut type identifier symbol in standard state
-             * @default null
-             */
-            type_standard_identifier: string | null;
-            /**
-             * Type Standard Color
-             * @description Hut type color as hex code in standard state
-             * @default null
-             */
-            type_standard_color: string | null;
-            /**
-             * Type Standard Order
-             * @description Hut type display order in standard state
-             * @default null
-             */
-            type_standard_order: number | null;
-            /**
-             * Type Reduced Slug
-             * @description Hut type slug in reduced state (winter/closed)
-             * @default null
-             */
-            type_reduced_slug: string | null;
-            /**
-             * Type Reduced Identifier
-             * @description Hut type identifier symbol in reduced state
-             * @default null
-             */
-            type_reduced_identifier: string | null;
             /**
              * Type Reduced Color
              * @description Hut type color as hex code in reduced state
@@ -2508,61 +2477,92 @@ export interface components {
              */
             type_reduced_color: string | null;
             /**
+             * Type Reduced Identifier
+             * @description Hut type identifier symbol in reduced state
+             * @default null
+             */
+            type_reduced_identifier: string | null;
+            /**
              * Type Reduced Order
              * @description Hut type display order in reduced state
              * @default null
              */
             type_reduced_order: number | null;
             /**
-             * Data
-             * @description List of availability data for each day
+             * Type Reduced Slug
+             * @description Hut type slug in reduced state (winter/closed)
+             * @default null
              */
-            data: components["schemas"]["AvailabilityDaySchema"][];
+            type_reduced_slug: string | null;
+            /**
+             * Type Standard Color
+             * @description Hut type color as hex code in standard state
+             * @default null
+             */
+            type_standard_color: string | null;
+            /**
+             * Type Standard Identifier
+             * @description Hut type identifier symbol in standard state
+             * @default null
+             */
+            type_standard_identifier: string | null;
+            /**
+             * Type Standard Order
+             * @description Hut type display order in standard state
+             * @default null
+             */
+            type_standard_order: number | null;
+            /**
+             * Type Standard Slug
+             * @description Hut type slug in standard state (summer/fully open)
+             * @default null
+             */
+            type_standard_slug: string | null;
         };
         /** HutBookingSchema */
         HutBookingSchema: {
-            /**
-             * Link
-             * @default null
-             */
-            link: string | null;
             /**
              * Date
              * Format: date
              */
             date: string;
-            reservation_status: components["schemas"]["ReservationStatusEnum"];
             /**
              * Free
              * @default null
              */
             free: number | null;
             /**
-             * Total
-             * @default null
-             */
-            total: number | null;
-            /**
              * Free Tolerance
              * @default 0
              */
             free_tolerance: number;
             /**
+             * Hut Type
+             * @default unknown
+             */
+            hut_type: string;
+            /**
+             * Link
+             * @default null
+             */
+            link: string | null;
+            /**
              * Occupancy Percent
              * @default null
              */
             occupancy_percent: number | null;
+            occupancy_status: components["schemas"]["OccupancyStatusEnum"];
             /**
              * Occupancy Steps
              * @default null
              */
             occupancy_steps: number | null;
-            occupancy_status: components["schemas"]["OccupancyStatusEnum"];
+            reservation_status: components["schemas"]["ReservationStatusEnum"];
             /**
-             * Hut Type
-             * @default unknown
+             * Total
+             * @default null
              */
-            hut_type: string;
+            total: number | null;
         };
         /** HutBookingsFeatureCollection */
         HutBookingsFeatureCollection: {
@@ -2583,70 +2583,70 @@ export interface components {
                 number,
                 number
             ] | null;
+            /** Features */
+            features: components["schemas"]["Feature_Point_HutBookingsProps_"][];
             /**
              * Type
              * @constant
              */
             type: "FeatureCollection";
-            /** Features */
-            features: components["schemas"]["Feature_Point_HutBookingsProps_"][];
         };
         /** HutBookingsProps */
         HutBookingsProps: {
-            /** Slug */
-            slug: string;
+            /** Bookings */
+            bookings: components["schemas"]["HutBookingSchema"][];
+            /** Days */
+            days: number;
             /** Id */
             id: number;
+            /** Link */
+            link: string;
+            /** Slug */
+            slug: string;
+            /**
+             * Source
+             * @description Source slug, e.g. hrs
+             */
+            source: string;
             /**
              * Source Id
              * @description External source organization's ID for this hut
              */
             source_id: string;
             /**
-             * Source
-             * @description Source slug, e.g. hrs
-             */
-            source: string;
-            /** Days */
-            days: number;
-            /** Link */
-            link: string;
-            /**
              * Start Date
              * Format: date
              */
             start_date: string;
-            /** Bookings */
-            bookings: components["schemas"]["HutBookingSchema"][];
         };
         /** HutBookingsSchema */
         HutBookingsSchema: {
-            /** Slug */
-            slug: string;
+            /** Bookings */
+            bookings: components["schemas"]["HutBookingSchema"][];
+            /** Days */
+            days: number;
             /** Id */
             id: number;
+            /** Link */
+            link: string;
+            location: components["schemas"]["LocationSchema"];
+            /** Slug */
+            slug: string;
+            /**
+             * Source
+             * @description Source slug, e.g. hrs
+             */
+            source: string;
             /**
              * Source Id
              * @description External source organization's ID for this hut
              */
             source_id: string;
             /**
-             * Source
-             * @description Source slug, e.g. hrs
-             */
-            source: string;
-            /** Days */
-            days: number;
-            /** Link */
-            link: string;
-            /**
              * Start Date
              * Format: date
              */
             start_date: string;
-            /** Bookings */
-            bookings: components["schemas"]["HutBookingSchema"][];
-            location: components["schemas"]["LocationSchema"];
         };
         /**
          * HutMetaSchema
@@ -2654,48 +2654,47 @@ export interface components {
          */
         HutMetaSchema: {
             /**
-             * Slug
-             * @description Hut slug
+             * Capacity Reduced
+             * @description Capacity during reduced operation
+             * @default null
              */
-            slug: string;
+            capacity_reduced: number | null;
             /**
-             * Name
-             * @description Hut name (localized)
+             * Capacity Standard
+             * @description Capacity in standard operation
+             * @default null
              */
-            name: string;
-            /**
-             * Title
-             * @description Meta title: name · owner
-             */
-            title: string;
+            capacity_standard: number | null;
             /**
              * Description
              * @description Short meta description (localized)
              */
             description: string;
             /**
-             * Lang
-             * @description Language the localized fields resolve to
-             */
-            lang: string;
-            /**
-             * Type Standard
-             * @description Building/hut type in standard operation
-             * @default null
-             */
-            type_standard: string | null;
-            /**
-             * Type Reduced
-             * @description Building/hut type during reduced operation (e.g. winter room)
-             * @default null
-             */
-            type_reduced: string | null;
-            /**
              * Elevation
              * @description Elevation in meters
              * @default null
              */
             elevation: number | null;
+            /**
+             * Image
+             * @description Social preview image (absolute URL)
+             * @default null
+             */
+            image: string | null;
+            /**
+             * Jsonld
+             * @description Ready-to-inline schema.org JSON-LD
+             * @default null
+             */
+            jsonld: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Lang
+             * @description Language the localized fields resolve to
+             */
+            lang: string;
             /**
              * Latitude
              * @description WGS84 latitude
@@ -2709,17 +2708,16 @@ export interface components {
              */
             longitude: number | null;
             /**
-             * Capacity Standard
-             * @description Capacity in standard operation
+             * Modified
+             * @description Last modification (ISO date)
              * @default null
              */
-            capacity_standard: number | null;
+            modified: string | null;
             /**
-             * Capacity Reduced
-             * @description Capacity during reduced operation
-             * @default null
+             * Name
+             * @description Hut name (localized)
              */
-            capacity_reduced: number | null;
+            name: string;
             /**
              * Owner
              * @description Owner name
@@ -2727,170 +2725,84 @@ export interface components {
              */
             owner: string | null;
             /**
-             * Image
-             * @description Social preview image (absolute URL)
-             * @default null
-             */
-            image: string | null;
-            /**
              * Page Url
              * @description Canonical frontend page URL
              */
             page_url: string;
             /**
-             * Jsonld
-             * @description Ready-to-inline schema.org JSON-LD
-             * @default null
+             * Slug
+             * @description Hut slug
              */
-            jsonld: {
-                [key: string]: unknown;
-            } | null;
+            slug: string;
             /**
-             * Modified
-             * @description Last modification (ISO date)
+             * Title
+             * @description Meta title: name · owner
+             */
+            title: string;
+            /**
+             * Type Reduced
+             * @description Building/hut type during reduced operation (e.g. winter room)
              * @default null
              */
-            modified: string | null;
+            type_reduced: string | null;
+            /**
+             * Type Standard
+             * @description Building/hut type in standard operation
+             * @default null
+             */
+            type_standard: string | null;
         };
         /**
          * HutSchemaDetails
          * @description Schema for single hut detail endpoint (with all details including timestamps).
          */
         HutSchemaDetails: {
-            /** Slug */
-            slug: string;
-            /** Name */
-            name: string | null;
-            /** Description */
-            description: string | null;
-            /** Description Attribution */
-            description_attribution: string;
-            owner: components["schemas"]["OwnerSchema"] | null;
             /**
-             * Review Status
+             * Availability Source
              * @default null
              */
-            review_status: string | null;
-            /**
-             * Is Public
-             * @default null
-             */
-            is_public: boolean | null;
-            /**
-             * Is Active
-             * @default null
-             */
-            is_active: boolean | null;
-            /**
-             * Is Modified
-             * @default null
-             */
-            is_modified: boolean | null;
-            /** @default null */
-            type_open: components["schemas"]["HutTypeSchema"] | null;
-            /** @default null */
-            type_closed: components["schemas"]["HutTypeSchema"] | null;
-            /**
-             * Elevation
-             * @default null
-             */
-            elevation: number | null;
-            /** @default null */
-            location: components["schemas"]["LocationSchema"] | null;
-            /**
-             * Url
-             * @default null
-             */
-            url: string | null;
-            /** @default null */
-            country: components["schemas"]["CountryTuple"] | null;
-            /**
-             * Capacity Open
-             * @default null
-             */
-            capacity_open: number | null;
+            availability_source: string | null;
             /**
              * Capacity Closed
              * @default null
              */
             capacity_closed: number | null;
             /**
-             * Sources
+             * Capacity Open
              * @default null
              */
-            sources: components["schemas"]["OrganizationBaseSchema"][] | null;
-            /**
-             * Photos
-             * @default
-             */
-            photos: string;
-            /**
-             * Photos Attribution
-             * @default
-             */
-            photos_attribution: string;
-            /**
-             * Images
-             * @default null
-             */
-            images: components["schemas"]["ImageInfoSchema"][] | null;
+            capacity_open: number | null;
             /** @default null */
-            open_monthly: components["schemas"]["OpenMonthlySchema"] | null;
+            country: components["schemas"]["CountryTuple"] | null;
             /**
-             * Has Availability
+             * Created
              * @default null
              */
-            has_availability: boolean | null;
-            /**
-             * Availability Source
-             * @default null
-             */
-            availability_source: string | null;
+            created: string | null;
+            /** Description */
+            description: string | null;
+            /** Description Attribution */
+            description_attribution: string;
             /**
              * Edit Link
              * @default null
              */
             edit_link: string | null;
             /**
-             * Translations
+             * Elevation
              * @default null
              */
-            translations: unknown | null;
+            elevation: number | null;
             /**
-             * Created
+             * Has Availability
              * @default null
              */
-            created: string | null;
+            has_availability: boolean | null;
             /**
-             * Modified
+             * Images
              * @default null
              */
-            modified: string | null;
-        };
-        /**
-         * HutSchemaList
-         * @description Schema for hut list endpoints (without created/modified timestamps).
-         */
-        HutSchemaList: {
-            /** Slug */
-            slug: string;
-            /** Name */
-            name: string | null;
-            /** Description */
-            description: string | null;
-            /** Description Attribution */
-            description_attribution: string;
-            owner: components["schemas"]["OwnerSchema"] | null;
-            /**
-             * Review Status
-             * @default null
-             */
-            review_status: string | null;
-            /**
-             * Is Public
-             * @default null
-             */
-            is_public: boolean | null;
+            images: components["schemas"]["ImageInfoSchema"][] | null;
             /**
              * Is Active
              * @default null
@@ -2901,39 +2813,23 @@ export interface components {
              * @default null
              */
             is_modified: boolean | null;
-            /** @default null */
-            type_open: components["schemas"]["HutTypeSchema"] | null;
-            /** @default null */
-            type_closed: components["schemas"]["HutTypeSchema"] | null;
             /**
-             * Elevation
+             * Is Public
              * @default null
              */
-            elevation: number | null;
+            is_public: boolean | null;
             /** @default null */
             location: components["schemas"]["LocationSchema"] | null;
             /**
-             * Url
+             * Modified
              * @default null
              */
-            url: string | null;
+            modified: string | null;
+            /** Name */
+            name: string | null;
             /** @default null */
-            country: components["schemas"]["CountryTuple"] | null;
-            /**
-             * Capacity Open
-             * @default null
-             */
-            capacity_open: number | null;
-            /**
-             * Capacity Closed
-             * @default null
-             */
-            capacity_closed: number | null;
-            /**
-             * Sources
-             * @default null
-             */
-            sources: components["schemas"]["OrganizationBaseSchema"][] | null;
+            open_monthly: components["schemas"]["OpenMonthlySchema"] | null;
+            owner: components["schemas"]["OwnerSchema"] | null;
             /**
              * Photos
              * @default
@@ -2945,35 +2841,132 @@ export interface components {
              */
             photos_attribution: string;
             /**
-             * Images
+             * Review Status
              * @default null
              */
-            images: components["schemas"]["ImageInfoSchema"][] | null;
+            review_status: string | null;
+            /** Slug */
+            slug: string;
+            /**
+             * Sources
+             * @default null
+             */
+            sources: components["schemas"]["OrganizationBaseSchema"][] | null;
+            /**
+             * Translations
+             * @default null
+             */
+            translations: unknown | null;
             /** @default null */
-            open_monthly: components["schemas"]["OpenMonthlySchema"] | null;
+            type_closed: components["schemas"]["HutTypeSchema"] | null;
+            /** @default null */
+            type_open: components["schemas"]["HutTypeSchema"] | null;
+            /**
+             * Url
+             * @default null
+             */
+            url: string | null;
+        };
+        /**
+         * HutSchemaList
+         * @description Schema for hut list endpoints (without created/modified timestamps).
+         */
+        HutSchemaList: {
+            /**
+             * Availability Source
+             * @default null
+             */
+            availability_source: string | null;
+            /**
+             * Capacity Closed
+             * @default null
+             */
+            capacity_closed: number | null;
+            /**
+             * Capacity Open
+             * @default null
+             */
+            capacity_open: number | null;
+            /** @default null */
+            country: components["schemas"]["CountryTuple"] | null;
+            /** Description */
+            description: string | null;
+            /** Description Attribution */
+            description_attribution: string;
+            /**
+             * Elevation
+             * @default null
+             */
+            elevation: number | null;
             /**
              * Has Availability
              * @default null
              */
             has_availability: boolean | null;
             /**
-             * Availability Source
+             * Images
              * @default null
              */
-            availability_source: string | null;
+            images: components["schemas"]["ImageInfoSchema"][] | null;
+            /**
+             * Is Active
+             * @default null
+             */
+            is_active: boolean | null;
+            /**
+             * Is Modified
+             * @default null
+             */
+            is_modified: boolean | null;
+            /**
+             * Is Public
+             * @default null
+             */
+            is_public: boolean | null;
+            /** @default null */
+            location: components["schemas"]["LocationSchema"] | null;
+            /** Name */
+            name: string | null;
+            /** @default null */
+            open_monthly: components["schemas"]["OpenMonthlySchema"] | null;
+            owner: components["schemas"]["OwnerSchema"] | null;
+            /**
+             * Photos
+             * @default
+             */
+            photos: string;
+            /**
+             * Photos Attribution
+             * @default
+             */
+            photos_attribution: string;
+            /**
+             * Review Status
+             * @default null
+             */
+            review_status: string | null;
+            /** Slug */
+            slug: string;
+            /**
+             * Sources
+             * @default null
+             */
+            sources: components["schemas"]["OrganizationBaseSchema"][] | null;
+            /** @default null */
+            type_closed: components["schemas"]["HutTypeSchema"] | null;
+            /** @default null */
+            type_open: components["schemas"]["HutTypeSchema"] | null;
+            /**
+             * Url
+             * @default null
+             */
+            url: string | null;
         };
         /**
          * HutTypeSchema
          * @description Hut type reference (validated from Category ORM objects).
          */
         HutTypeSchema: {
-            /**
-             * Order
-             * @default null
-             */
-            order: number | null;
-            /** Slug */
-            slug: string;
             /** Color */
             color: string;
             /**
@@ -2981,6 +2974,13 @@ export interface components {
              * @default null
              */
             name: string | null;
+            /**
+             * Order
+             * @default null
+             */
+            order: number | null;
+            /** Slug */
+            slug: string;
             /**
              * Symbol
              * @default null
@@ -2995,27 +2995,26 @@ export interface components {
          */
         IconDto: {
             /**
-             * Slug
-             * @description Icon slug, unique within its pack
+             * Category
+             * @description CLDR group slug
+             * @default null
              */
-            slug: string;
+            category: string | null;
+            /**
+             * Lists
+             * @description Slugs of curated lists containing this icon
+             */
+            lists: string[];
             /**
              * Pack
              * @description Pack slug
              */
             pack: string;
             /**
-             * Unicode
-             * @description Unicode hexcode(s), variation selectors stripped
-             * @default null
+             * Slug
+             * @description Icon slug, unique within its pack
              */
-            unicode: string | null;
-            /**
-             * Category
-             * @description CLDR group slug
-             * @default null
-             */
-            category: string | null;
+            slug: string;
             /**
              * Subcategory
              * @description CLDR subgroup slug
@@ -3023,10 +3022,11 @@ export interface components {
              */
             subcategory: string | null;
             /**
-             * Lists
-             * @description Slugs of curated lists containing this icon
+             * Unicode
+             * @description Unicode hexcode(s), variation selectors stripped
+             * @default null
              */
-            lists: string[];
+            unicode: string | null;
             /** @description Per-style asset URLs */
             urls: components["schemas"]["IconUrls"] | null;
         };
@@ -3042,17 +3042,17 @@ export interface components {
              */
             color: string | null;
             /**
-             * Primitive
-             * @description Primitive style SVG URL
-             * @default null
-             */
-            primitive: string | null;
-            /**
              * Mono
              * @description Mono style SVG URL
              * @default null
              */
             mono: string | null;
+            /**
+             * Primitive
+             * @description Primitive style SVG URL
+             * @default null
+             */
+            primitive: string | null;
         };
         /**
          * IdentityExportOut
@@ -3093,15 +3093,20 @@ export interface components {
          */
         ImageAttributionSchema: {
             /**
-             * Short
-             * @description Short HTML attribution (license icon + links)
+             * Author
+             * @description Author with provider (e.g., 'Name on Wikimedia')
              */
-            short: string;
+            author: string;
             /**
              * Full
              * @description Full attribution text (e.g., 'CC BY-SA 4.0, Author Name')
              */
             full: string;
+            /**
+             * License Full
+             * @description Full license name
+             */
+            license_full: string;
             /**
              * License Icon
              * @description URL to the license icon
@@ -3114,15 +3119,10 @@ export interface components {
              */
             license_short: string;
             /**
-             * License Full
-             * @description Full license name
+             * Short
+             * @description Short HTML attribution (license icon + links)
              */
-            license_full: string;
-            /**
-             * Author
-             * @description Author with provider (e.g., 'Name on Wikimedia')
-             */
-            author: string;
+            short: string;
         };
         /**
          * ImageAuthorSchema
@@ -3164,18 +3164,18 @@ export interface components {
          */
         ImageCollectionResponse: {
             /**
-             * Type
-             * @default FeatureCollection
-             * @constant
-             */
-            type: "FeatureCollection";
-            /**
              * Features
              * @description Image features, ordered by score (descending)
              */
             features: components["schemas"]["Feature_Point_ImagePropertiesSchema_"][];
             /** @description Query metadata */
             metadata: components["schemas"]["ImageMetadataSchema"];
+            /**
+             * Type
+             * @default FeatureCollection
+             * @constant
+             */
+            type: "FeatureCollection";
         };
         /**
          * ImageDimensionsSchema
@@ -3183,49 +3183,49 @@ export interface components {
          */
         ImageDimensionsSchema: {
             /**
-             * Width
-             * @description Width in pixels
-             */
-            width: number;
-            /**
              * Height
              * @description Height in pixels
              */
             height: number;
+            /**
+             * Width
+             * @description Width in pixels
+             */
+            width: number;
         };
         /** ImageInfoSchema */
         ImageInfoSchema: {
-            /** Image */
-            image: string;
-            image_meta: components["schemas"]["ImageMetaSchema"];
-            license: components["schemas"]["LicenseInfoSchema"];
+            /**
+             * Attribution
+             * @default null
+             */
+            attribution: string | null;
             /**
              * Author
              * @default null
              */
             author: string | null;
             /**
-             * Caption
-             * @default null
-             */
-            caption: string | null;
-            /**
              * Author Url
              * @default null
              */
             author_url: string | null;
             /**
+             * Caption
+             * @default null
+             */
+            caption: string | null;
+            /** Image */
+            image: string;
+            image_meta: components["schemas"]["ImageMetaSchema"];
+            license: components["schemas"]["LicenseInfoSchema"];
+            /** @default null */
+            organization: components["schemas"]["OrganizationImageSchema"] | null;
+            /**
              * Source Url
              * @default null
              */
             source_url: string | null;
-            /** @default null */
-            organization: components["schemas"]["OrganizationImageSchema"] | null;
-            /**
-             * Attribution
-             * @default null
-             */
-            attribution: string | null;
             /**
              * Urls
              * @description Return the image URL with the transformations applied.
@@ -3240,27 +3240,27 @@ export interface components {
          */
         ImageLicenseSchema: {
             /**
-             * Slug
-             * @description License slug (e.g., 'cc-by-sa-4-0', 'cc0')
+             * Icon
+             * @description URL to a license icon
+             * @default null
              */
-            slug: string;
+            icon: string | null;
             /**
              * Name
              * @description Human-readable license name
              */
             name: string;
             /**
+             * Slug
+             * @description License slug (e.g., 'cc-by-sa-4-0', 'cc0')
+             */
+            slug: string;
+            /**
              * Url
              * @description Link to the license text
              * @default null
              */
             url: string | null;
-            /**
-             * Icon
-             * @description URL to a license icon
-             * @default null
-             */
-            icon: string | null;
         };
         /** ImageMetaAreaSchema */
         ImageMetaAreaSchema: {
@@ -3280,36 +3280,21 @@ export interface components {
             /** @default null */
             focal: components["schemas"]["ImageMetaAreaSchema"] | null;
             /**
-             * Width
-             * @default null
-             */
-            width: number | null;
-            /**
              * Height
              * @default null
              */
             height: number | null;
+            /**
+             * Width
+             * @default null
+             */
+            width: number | null;
         };
         /**
          * ImageMetadataSchema
          * @description Query metadata.
          */
         ImageMetadataSchema: {
-            /**
-             * Total
-             * @description Number of images returned
-             */
-            total: number;
-            /**
-             * Sources Queried
-             * @description Provider sources that were queried
-             */
-            sources_queried: string[];
-            /**
-             * Query Radius M
-             * @description Search radius in meters
-             */
-            query_radius_m: number;
             /** @description Query center point */
             center: components["schemas"]["ImageCenterSchema"];
             /**
@@ -3322,6 +3307,21 @@ export interface components {
              * @description Huts found within the search radius
              */
             huts_found: number;
+            /**
+             * Query Radius M
+             * @description Search radius in meters
+             */
+            query_radius_m: number;
+            /**
+             * Sources Queried
+             * @description Provider sources that were queried
+             */
+            sources_queried: string[];
+            /**
+             * Total
+             * @description Number of images returned
+             */
+            total: number;
         };
         /**
          * ImageOriginalUrlsSchema
@@ -3329,15 +3329,15 @@ export interface components {
          */
         ImageOriginalUrlsSchema: {
             /**
-             * Raw
-             * @description Direct URL to the source image (for Wikimedia, a bounded thumb — never the true original)
-             */
-            raw: string;
-            /**
              * Proxy
              * @description Full-size image served through imagor (JPEG — browsers cannot render TIFF)
              */
             proxy: string;
+            /**
+             * Raw
+             * @description Direct URL to the source image (for Wikimedia, a bounded thumb — never the true original)
+             */
+            raw: string;
         };
         /**
          * ImagePlaceReferenceSchema
@@ -3350,43 +3350,31 @@ export interface components {
              * @default null
              */
             id: number | null;
-            /**
-             * Slug
-             * @description Place slug
-             */
-            slug: string;
+            /** @description Place coordinates */
+            location: components["schemas"]["LocationSchema"];
             /**
              * Name
              * @description Place name
              */
             name: string;
-            /** @description Place coordinates */
-            location: components["schemas"]["LocationSchema"];
+            /**
+             * Slug
+             * @description Place slug
+             */
+            slug: string;
         };
         /**
          * ImagePropertiesSchema
          * @description Properties for an image GeoJSON feature.
          */
         ImagePropertiesSchema: {
-            /** @description Provider that sourced the image */
-            provider: components["schemas"]["ImageProviderSchema"];
+            /** @description Ready-to-display attribution */
+            attribution: components["schemas"]["ImageAttributionSchema"];
             /**
-             * Source Id
-             * @description Unique ID in the source system (e.g., 'File:Example.jpg' for Wikimedia)
-             */
-            source_id: string;
-            /**
-             * Source Url
-             * @description Deep link to the source page (attribution/provenance)
+             * @description Image author/photographer
              * @default null
              */
-            source_url: string | null;
-            /**
-             * Image Type
-             * @description 'flat' (standard photo) or '360' (panorama)
-             * @enum {string}
-             */
-            image_type: "flat" | "360";
+            author: components["schemas"]["ImageAuthorSchema"] | null;
             /**
              * Captured At
              * @description When the photo was taken (EXIF or provider metadata)
@@ -3398,17 +3386,38 @@ export interface components {
              * @description Distance from the query coordinate in meters
              */
             distance_m: number;
-            /** @description Ready-to-display attribution */
-            attribution: components["schemas"]["ImageAttributionSchema"];
             /**
-             * @description Image author/photographer
+             * Image Type
+             * @description 'flat' (standard photo) or '360' (panorama)
+             * @enum {string}
+             */
+            image_type: "flat" | "360";
+            /**
+             * Is Fallback
+             * @description True when this is not a photo but the generated static-map fallback card (only included when the request asked for fallbacks and the entity has no images).
+             * @default false
+             */
+            is_fallback: boolean;
+            /**
+             * Is Portrait
+             * @description True if the original is portrait (height > width). Pick urls.portrait when true, urls.landscape when false.
              * @default null
              */
-            author: components["schemas"]["ImageAuthorSchema"] | null;
+            is_portrait: boolean | null;
             /** @description License information */
             license: components["schemas"]["ImageLicenseSchema"];
-            /** @description Image URLs for all sizes, grouped by aspect ratio (square/landscape/portrait) */
-            urls: components["schemas"]["ImageUrlsSchema"];
+            /**
+             * @description The place this image is pinned to (if any)
+             * @default null
+             */
+            place: components["schemas"]["ImagePlaceReferenceSchema"] | null;
+            /** @description Provider that sourced the image */
+            provider: components["schemas"]["ImageProviderSchema"];
+            /**
+             * Score
+             * @description Display order — higher appears first. Admin-adjustable curation position.
+             */
+            score: number;
             /**
              * Sizes
              * @description Pixel dimensions per size key (raw, xs, sm, md, lg, xl) for the image's own orientation. Square variants are always width == height; derive from sizes.raw constrained to a square.
@@ -3417,29 +3426,20 @@ export interface components {
                 [key: string]: components["schemas"]["ImageDimensionsSchema"];
             };
             /**
-             * Is Portrait
-             * @description True if the original is portrait (height > width). Pick urls.portrait when true, urls.landscape when false.
+             * Source Id
+             * @description Unique ID in the source system (e.g., 'File:Example.jpg' for Wikimedia)
+             */
+            source_id: string;
+            /**
+             * Source Url
+             * @description Deep link to the source page (attribution/provenance)
              * @default null
              */
-            is_portrait: boolean | null;
-            /**
-             * @description The place this image is pinned to (if any)
-             * @default null
-             */
-            place: components["schemas"]["ImagePlaceReferenceSchema"] | null;
-            /**
-             * Score
-             * @description Display order — higher appears first. Admin-adjustable curation position.
-             */
-            score: number;
-            /**
-             * Is Fallback
-             * @description True when this is not a photo but the generated static-map fallback card (only included when the request asked for fallbacks and the entity has no images).
-             * @default false
-             */
-            is_fallback: boolean;
+            source_url: string | null;
             /** @description ThumbHash placeholder per rendering context (6 variants: thumb/preview × square/landscape/portrait). Individual hashes are null when not yet assessed. */
             thumbhashes?: components["schemas"]["ImageThumbhashesSchema"];
+            /** @description Image URLs for all sizes, grouped by aspect ratio (square/landscape/portrait) */
+            urls: components["schemas"]["ImageUrlsSchema"];
         };
         /**
          * ImageProviderSchema
@@ -3447,21 +3447,11 @@ export interface components {
          */
         ImageProviderSchema: {
             /**
-             * Slug
-             * @description Provider slug (e.g., 'wikicommons', 'camptocamp', 'wodore')
-             */
-            slug: string;
-            /**
-             * Name
-             * @description Provider display name
-             */
-            name: string;
-            /**
-             * Url
-             * @description Provider website URL
+             * Description
+             * @description Short provider description
              * @default null
              */
-            url: string | null;
+            description: string | null;
             /**
              * Icon
              * @description Provider icon (128x128 via imagor)
@@ -3469,11 +3459,21 @@ export interface components {
              */
             icon: string | null;
             /**
-             * Description
-             * @description Short provider description
+             * Name
+             * @description Provider display name
+             */
+            name: string;
+            /**
+             * Slug
+             * @description Provider slug (e.g., 'wikicommons', 'camptocamp', 'wodore')
+             */
+            slug: string;
+            /**
+             * Url
+             * @description Provider website URL
              * @default null
              */
-            description: string | null;
+            url: string | null;
         };
         /**
          * ImageThumbhashesSchema
@@ -3490,10 +3490,20 @@ export interface components {
          */
         ImageThumbhashesSchema: {
             /**
-             * Thumb Square
-             * @description Square (1:1) focal-cropped
+             * Preview Landscape
+             * @description Landscape (3:2) curated crop
              */
-            thumb_square: string;
+            preview_landscape: string;
+            /**
+             * Preview Portrait
+             * @description Portrait (2:3) curated crop
+             */
+            preview_portrait: string;
+            /**
+             * Preview Square
+             * @description Square (1:1) curated crop
+             */
+            preview_square: string;
             /**
              * Thumb Landscape
              * @description Landscape (3:2) focal-cropped
@@ -3505,20 +3515,10 @@ export interface components {
              */
             thumb_portrait: string;
             /**
-             * Preview Square
-             * @description Square (1:1) curated crop
+             * Thumb Square
+             * @description Square (1:1) focal-cropped
              */
-            preview_square: string;
-            /**
-             * Preview Landscape
-             * @description Landscape (3:2) curated crop
-             */
-            preview_landscape: string;
-            /**
-             * Preview Portrait
-             * @description Portrait (2:3) curated crop
-             */
-            preview_portrait: string;
+            thumb_square: string;
         };
         /**
          * ImageUrlsSchema
@@ -3528,14 +3528,14 @@ export interface components {
          *     Square variants are always width == height.
          */
         ImageUrlsSchema: {
-            /** @description Untransformed source URLs (raw + imagor proxy) */
-            original: components["schemas"]["ImageOriginalUrlsSchema"];
-            /** @description Square (1:1) variants — for cards and thumbnails */
-            square: components["schemas"]["ImageVariantUrlsSchema"];
             /** @description Landscape (3:2) variants — use when `is_portrait` is false */
             landscape: components["schemas"]["ImageVariantUrlsSchema"];
+            /** @description Untransformed source URLs (raw + imagor proxy) */
+            original: components["schemas"]["ImageOriginalUrlsSchema"];
             /** @description Portrait (2:3) variants — use when `is_portrait` is true */
             portrait: components["schemas"]["ImageVariantUrlsSchema"];
+            /** @description Square (1:1) variants — for cards and thumbnails */
+            square: components["schemas"]["ImageVariantUrlsSchema"];
         };
         /**
          * ImageVariantUrlsSchema
@@ -3554,47 +3554,47 @@ export interface components {
          */
         ImageVariantUrlsSchema: {
             /**
-             * Xs
-             * @description Extra small (~200px) — cards, thumbnails. Focal-cropped.
+             * Lg
+             * @description Large (~2000px) — hero images, 2x gallery
              */
-            xs: string;
-            /**
-             * Sm
-             * @description Small (~400px) — previews, 2x thumbnails. Focal-cropped.
-             */
-            sm: string;
+            lg: string;
             /**
              * Md
              * @description Medium (~1200px) — gallery, 2x previews
              */
             md: string;
             /**
-             * Lg
-             * @description Large (~2000px) — hero images, 2x gallery
+             * Sm
+             * @description Small (~400px) — previews, 2x thumbnails. Focal-cropped.
              */
-            lg: string;
+            sm: string;
             /**
              * Xl
              * @description Extra large (~4000px) — fullscreen, 2x heroes
              */
             xl: string;
+            /**
+             * Xs
+             * @description Extra small (~200px) — cards, thumbnails. Focal-cropped.
+             */
+            xs: string;
         };
         /**
          * LicenseInfoSchema
          * @description Important information, for example for an image
          */
         LicenseInfoSchema: {
-            /** Slug */
-            slug: string;
-            /** Name */
-            name: string | null;
-            /** Fullname */
-            fullname: string | null;
             /**
              * Description
              * @default null
              */
             description: string | null;
+            /** Fullname */
+            fullname: string | null;
+            /** Name */
+            name: string | null;
+            /** Slug */
+            slug: string;
             /**
              * Url
              * @default null
@@ -3623,23 +3623,19 @@ export interface components {
                 number,
                 number
             ] | null;
+            /** Coordinates */
+            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "LineString";
-            /** Coordinates */
-            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[];
         };
         /**
          * LinkSchema
          * @description One typed external link on a place (external-link-uris).
          */
         LinkSchema: {
-            /** Uri */
-            uri: string;
-            /** Url */
-            url: string;
             /**
              * Label
              * @default null
@@ -3652,6 +3648,10 @@ export interface components {
             symbol: {
                 [key: string]: string;
             } | null;
+            /** Uri */
+            uri: string;
+            /** Url */
+            url: string;
         };
         /**
          * LocationSchema
@@ -3679,12 +3679,12 @@ export interface components {
          * @description Generic collection envelope (api-conventions).
          */
         MapLayersEnvelope: {
+            /** Count */
+            count: number;
             /** Data */
             data: {
                 [key: string]: unknown;
             }[];
-            /** Count */
-            count: number;
         };
         /**
          * MediaUrlModeEnum
@@ -3727,13 +3727,13 @@ export interface components {
                 number,
                 number
             ] | null;
+            /** Coordinates */
+            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[][];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "MultiLineString";
-            /** Coordinates */
-            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[][];
         };
         /**
          * MultiPoint
@@ -3757,13 +3757,13 @@ export interface components {
                 number,
                 number
             ] | null;
+            /** Coordinates */
+            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "MultiPoint";
-            /** Coordinates */
-            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[];
         };
         /**
          * MultiPolygon
@@ -3787,13 +3787,13 @@ export interface components {
                 number,
                 number
             ] | null;
+            /** Coordinates */
+            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[][][];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "MultiPolygon";
-            /** Coordinates */
-            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[][][];
         };
         /**
          * MyReviewOut
@@ -3801,62 +3801,39 @@ export interface components {
          */
         MyReviewOut: {
             /**
-             * Signature
-             * @description Review signature (maresi id or provider id)
+             * Created
+             * @description Issuance time (ISO 8601, UTC)
              */
-            signature: string;
-            /**
-             * Rating
-             * @description 0–100 likelihood to recommend
-             * @default null
-             */
-            rating: number | null;
-            /**
-             * Opinion
-             * @description Review text
-             * @default null
-             */
-            opinion: string | null;
-            /**
-             * Nickname
-             * @description Reviewer nickname
-             * @default null
-             */
-            nickname: string | null;
-            /**
-             * Language
-             * @description Language of the opinion (BCP 47)
-             * @default null
-             */
-            language: string | null;
+            created: string;
             /**
              * Experience Context
              * @default null
              */
             experience_context: string | null;
             /**
-             * Is Personal Experience
-             * @default false
+             * Hut Slug
+             * @description Wodore hut slug, when resolvable
+             * @default null
              */
-            is_personal_experience: boolean;
+            hut_slug: string | null;
+            /** Images */
+            images?: components["schemas"]["ReviewImageOut"][];
             /**
              * Is Affiliated
              * @default false
              */
             is_affiliated: boolean;
-            /** Images */
-            images?: components["schemas"]["ReviewImageOut"][];
             /**
-             * Created
-             * @description Issuance time (ISO 8601, UTC)
+             * Is Personal Experience
+             * @default false
              */
-            created: string;
+            is_personal_experience: boolean;
             /**
-             * Source
-             * @description Review source (mangrove | refuges.info)
-             * @default mangrove
+             * Language
+             * @description Language of the opinion (BCP 47)
+             * @default null
              */
-            source: string;
+            language: string | null;
             /**
              * License
              * @description License of this review's content (SPDX / CC label)
@@ -3870,11 +3847,34 @@ export interface components {
              */
             link: string | null;
             /**
-             * Hut Slug
-             * @description Wodore hut slug, when resolvable
+             * Nickname
+             * @description Reviewer nickname
              * @default null
              */
-            hut_slug: string | null;
+            nickname: string | null;
+            /**
+             * Opinion
+             * @description Review text
+             * @default null
+             */
+            opinion: string | null;
+            /**
+             * Rating
+             * @description 0–100 likelihood to recommend
+             * @default null
+             */
+            rating: number | null;
+            /**
+             * Signature
+             * @description Review signature (maresi id or provider id)
+             */
+            signature: string;
+            /**
+             * Source
+             * @description Review source (mangrove | refuges.info)
+             * @default mangrove
+             */
+            source: string;
         };
         /**
          * NearMemberSchema
@@ -3882,21 +3882,6 @@ export interface components {
          *     requested, never null-padded).
          */
         NearMemberSchema: {
-            /**
-             * Slug
-             * @default null
-             */
-            slug: string | null;
-            /**
-             * Name
-             * @default null
-             */
-            name: string | null;
-            /**
-             * Importance
-             * @default null
-             */
-            importance: number | null;
             /**
              * Category Identifier
              * @default null
@@ -3908,20 +3893,35 @@ export interface components {
              */
             color: string | null;
             /**
-             * Parent Color
+             * Distance
              * @default null
              */
-            parent_color: string | null;
+            distance: number | null;
             /**
              * Elevation
              * @default null
              */
             elevation: number | null;
             /**
-             * Distance
+             * Importance
              * @default null
              */
-            distance: number | null;
+            importance: number | null;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Parent Color
+             * @default null
+             */
+            parent_color: string | null;
+            /**
+             * Slug
+             * @default null
+             */
+            slug: string | null;
         };
         /**
          * NearResponseSchema
@@ -3929,10 +3929,10 @@ export interface components {
          *     client knows whether ``show more`` (offset) has anything left.
          */
         NearResponseSchema: {
-            /** Data */
-            data: components["schemas"]["NearMemberSchema"][];
             /** Count */
             count: number;
+            /** Data */
+            data: components["schemas"]["NearMemberSchema"][];
         };
         /**
          * OccupancyStatusEnum
@@ -3950,12 +3950,6 @@ export interface components {
          *         month_mm (OpenMonthly): Month (starting with 01).
          */
         OpenMonthlySchema: {
-            /**
-             * Url
-             * @description URL which shows if it is open or not.
-             * @default
-             */
-            url: string;
             /** @default unknown */
             month_01: components["schemas"]["AnswerEnum"];
             /** @default unknown */
@@ -3980,56 +3974,62 @@ export interface components {
             month_11: components["schemas"]["AnswerEnum"];
             /** @default unknown */
             month_12: components["schemas"]["AnswerEnum"];
+            /**
+             * Url
+             * @description URL which shows if it is open or not.
+             * @default
+             */
+            url: string;
         } & {
             [key: string]: unknown;
         };
         /** OrganizationBaseSchema */
         OrganizationBaseSchema: {
-            /** Slug */
-            slug: string;
-            /** Name */
-            name: string;
             /** Fullname */
             fullname: string;
             /** Link */
             link: string;
             /** Logo */
             logo: string;
+            /** Name */
+            name: string;
             /** Public */
             public: boolean;
+            /** Slug */
+            slug: string;
             /** Source Id */
             source_id: string;
         };
         /** OrganizationImageSchema */
         OrganizationImageSchema: {
-            /** Slug */
-            slug: string | null;
-            /** Name */
-            name: string | null;
             /** Fullname */
             fullname: string | null;
-            /** Url */
-            url: string | null;
             /** Logo */
             logo: string | null;
+            /** Name */
+            name: string | null;
+            /** Slug */
+            slug: string | null;
+            /** Url */
+            url: string | null;
         };
         /**
          * OrganizationSearchSchema
          * @description Schema for organization in search results.
          */
         OrganizationSearchSchema: {
-            /** Slug */
-            slug: string;
-            /**
-             * Name
-             * @default null
-             */
-            name: string | null;
             /**
              * Logo
              * @default null
              */
             logo: string | null;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /** Slug */
+            slug: string;
         };
         /**
          * OrganizationSourceIdDetailSchema
@@ -4061,13 +4061,13 @@ export interface components {
          * @description Owner reference (validated from the ORM).
          */
         OwnerSchema: {
-            /** Slug */
-            slug: string;
             /**
              * Name
              * @default null
              */
             name: string | null;
+            /** Slug */
+            slug: string;
             /**
              * Url
              * @default null
@@ -4079,30 +4079,30 @@ export interface components {
          * @description Schema for a party link (label + url).
          */
         PartyLinkSchema: {
-            /** Url */
-            url: string;
             /**
              * Label
              * @default null
              */
             label: string | null;
+            /** Url */
+            url: string;
         };
         /**
          * PartySchema
          * @description Schema for role-classified party associations (geoplace-parties).
          */
         PartySchema: {
-            /** Role */
-            role: string;
-            /** Slug */
-            slug: string;
+            /** Links */
+            links?: components["schemas"]["PartyLinkSchema"][];
             /**
              * Name
              * @default null
              */
             name: string | null;
-            /** Links */
-            links?: components["schemas"]["PartyLinkSchema"][];
+            /** Role */
+            role: string;
+            /** Slug */
+            slug: string;
             /**
              * Symbol
              * @default null
@@ -4136,31 +4136,35 @@ export interface components {
          */
         PlaceMetaSchema: {
             /**
-             * Slug
-             * @description Place slug
+             * Categories
+             * @description Category names
              */
-            slug: string;
-            /**
-             * Name
-             * @description Place name
-             */
-            name: string;
+            categories?: string[];
             /**
              * Description
              * @description Short meta description
              */
             description: string;
             /**
-             * Categories
-             * @description Category names
-             */
-            categories?: string[];
-            /**
              * Elevation
              * @description Elevation in meters
              * @default null
              */
             elevation: number | null;
+            /**
+             * Image
+             * @description Social preview image (absolute URL)
+             * @default null
+             */
+            image: string | null;
+            /**
+             * Jsonld
+             * @description Ready-to-inline schema.org JSON-LD
+             * @default null
+             */
+            jsonld: {
+                [key: string]: unknown;
+            } | null;
             /**
              * Latitude
              * @description WGS84 latitude
@@ -4174,30 +4178,26 @@ export interface components {
              */
             longitude: number | null;
             /**
-             * Image
-             * @description Social preview image (absolute URL)
+             * Modified
+             * @description Last modification (ISO date)
              * @default null
              */
-            image: string | null;
+            modified: string | null;
+            /**
+             * Name
+             * @description Place name
+             */
+            name: string;
             /**
              * Page Url
              * @description Canonical frontend page URL
              */
             page_url: string;
             /**
-             * Jsonld
-             * @description Ready-to-inline schema.org JSON-LD
-             * @default null
+             * Slug
+             * @description Place slug
              */
-            jsonld: {
-                [key: string]: unknown;
-            } | null;
-            /**
-             * Modified
-             * @description Last modification (ISO date)
-             * @default null
-             */
-            modified: string | null;
+            slug: string;
         };
         /**
          * Point
@@ -4221,13 +4221,13 @@ export interface components {
                 number,
                 number
             ] | null;
+            /** Coordinates */
+            coordinates: components["schemas"]["Position2D"] | components["schemas"]["Position3D"];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "Point";
-            /** Coordinates */
-            coordinates: components["schemas"]["Position2D"] | components["schemas"]["Position3D"];
         };
         /**
          * Polygon
@@ -4251,13 +4251,13 @@ export interface components {
                 number,
                 number
             ] | null;
+            /** Coordinates */
+            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[][];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "Polygon";
-            /** Coordinates */
-            coordinates: (components["schemas"]["Position2D"] | components["schemas"]["Position3D"])[][];
         };
         Position2D: [
             number,
@@ -4287,10 +4287,10 @@ export interface components {
          * @description Feedback submission confirmation.
          */
         ResponseSchema: {
-            /** Message */
-            message: string;
             /** Id */
             id: number;
+            /** Message */
+            message: string;
         };
         /**
          * ReviewEditIn
@@ -4298,17 +4298,10 @@ export interface components {
          */
         ReviewEditIn: {
             /**
-             * Rating
-             * @description Likelihood to recommend, 0–100
+             * Experience Context
              * @default null
              */
-            rating: number | null;
-            /**
-             * Opinion
-             * @description Review text (≤1000 chars)
-             * @default null
-             */
-            opinion: string | null;
+            experience_context: string | null;
             /**
              * Images
              * @description Up to 5 images
@@ -4316,20 +4309,11 @@ export interface components {
              */
             images: components["schemas"]["ReviewImageIn"][] | null;
             /**
-             * Nickname
+             * Is Affiliated
+             * @description Affiliation with the hut's operator (flag sent only when true)
              * @default null
              */
-            nickname: string | null;
-            /**
-             * Language
-             * @default null
-             */
-            language: string | null;
-            /**
-             * Experience Context
-             * @default null
-             */
-            experience_context: string | null;
+            is_affiliated: boolean | null;
             /**
              * Is Personal Experience
              * @description Direct personal experience (flag sent only when true)
@@ -4337,11 +4321,27 @@ export interface components {
              */
             is_personal_experience: boolean | null;
             /**
-             * Is Affiliated
-             * @description Affiliation with the hut's operator (flag sent only when true)
+             * Language
              * @default null
              */
-            is_affiliated: boolean | null;
+            language: string | null;
+            /**
+             * Nickname
+             * @default null
+             */
+            nickname: string | null;
+            /**
+             * Opinion
+             * @description Review text (≤1000 chars)
+             * @default null
+             */
+            opinion: string | null;
+            /**
+             * Rating
+             * @description Likelihood to recommend, 0–100
+             * @default null
+             */
+            rating: number | null;
         };
         /**
          * ReviewImageIn
@@ -4349,16 +4349,16 @@ export interface components {
          */
         ReviewImageIn: {
             /**
-             * Src
-             * @description Public https URL of the image
-             */
-            src: string;
-            /**
              * Label
              * @description Alt text for the image (≤50 chars)
              * @default null
              */
             label: string | null;
+            /**
+             * Src
+             * @description Public https URL of the image
+             */
+            src: string;
         };
         /**
          * ReviewImageOut
@@ -4366,16 +4366,16 @@ export interface components {
          */
         ReviewImageOut: {
             /**
-             * Src
-             * @description Image URL (https, allowlisted host)
-             */
-            src: string;
-            /**
              * Label
              * @description Alt text
              * @default null
              */
             label: string | null;
+            /**
+             * Src
+             * @description Image URL (https, allowlisted host)
+             */
+            src: string;
         };
         /**
          * ReviewMergeRequestIn
@@ -4383,10 +4383,11 @@ export interface components {
          */
         ReviewMergeRequestIn: {
             /**
-             * Target
-             * @description Subject URI, hut slug or URL to merge with
+             * Link
+             * @description Supporting link (e.g. the other listing)
+             * @default null
              */
-            target: string;
+            link: string | null;
             /**
              * Note
              * @description Why these reviews belong together
@@ -4394,11 +4395,10 @@ export interface components {
              */
             note: string;
             /**
-             * Link
-             * @description Supporting link (e.g. the other listing)
-             * @default null
+             * Target
+             * @description Subject URI, hut slug or URL to merge with
              */
-            link: string | null;
+            target: string;
         };
         /**
          * ReviewOut
@@ -4406,62 +4406,33 @@ export interface components {
          */
         ReviewOut: {
             /**
-             * Signature
-             * @description Review signature (maresi id or provider id)
+             * Created
+             * @description Issuance time (ISO 8601, UTC)
              */
-            signature: string;
-            /**
-             * Rating
-             * @description 0–100 likelihood to recommend
-             * @default null
-             */
-            rating: number | null;
-            /**
-             * Opinion
-             * @description Review text
-             * @default null
-             */
-            opinion: string | null;
-            /**
-             * Nickname
-             * @description Reviewer nickname
-             * @default null
-             */
-            nickname: string | null;
-            /**
-             * Language
-             * @description Language of the opinion (BCP 47)
-             * @default null
-             */
-            language: string | null;
+            created: string;
             /**
              * Experience Context
              * @default null
              */
             experience_context: string | null;
+            /** Images */
+            images?: components["schemas"]["ReviewImageOut"][];
+            /**
+             * Is Affiliated
+             * @default false
+             */
+            is_affiliated: boolean;
             /**
              * Is Personal Experience
              * @default false
              */
             is_personal_experience: boolean;
             /**
-             * Is Affiliated
-             * @default false
+             * Language
+             * @description Language of the opinion (BCP 47)
+             * @default null
              */
-            is_affiliated: boolean;
-            /** Images */
-            images?: components["schemas"]["ReviewImageOut"][];
-            /**
-             * Created
-             * @description Issuance time (ISO 8601, UTC)
-             */
-            created: string;
-            /**
-             * Source
-             * @description Review source (mangrove | refuges.info)
-             * @default mangrove
-             */
-            source: string;
+            language: string | null;
             /**
              * License
              * @description License of this review's content (SPDX / CC label)
@@ -4474,6 +4445,35 @@ export interface components {
              * @default null
              */
             link: string | null;
+            /**
+             * Nickname
+             * @description Reviewer nickname
+             * @default null
+             */
+            nickname: string | null;
+            /**
+             * Opinion
+             * @description Review text
+             * @default null
+             */
+            opinion: string | null;
+            /**
+             * Rating
+             * @description 0–100 likelihood to recommend
+             * @default null
+             */
+            rating: number | null;
+            /**
+             * Signature
+             * @description Review signature (maresi id or provider id)
+             */
+            signature: string;
+            /**
+             * Source
+             * @description Review source (mangrove | refuges.info)
+             * @default mangrove
+             */
+            source: string;
         };
         /**
          * ReviewReplyIn
@@ -4481,11 +4481,11 @@ export interface components {
          */
         ReviewReplyIn: {
             /**
-             * Rating
-             * @description Helpfulness rating of the parent review
+             * Images
+             * @description Up to 5 images (https URLs)
              * @default null
              */
-            rating: number | null;
+            images: components["schemas"]["ReviewImageIn"][] | null;
             /**
              * Opinion
              * @description Reply text
@@ -4493,11 +4493,11 @@ export interface components {
              */
             opinion: string | null;
             /**
-             * Images
-             * @description Up to 5 images (https URLs)
+             * Rating
+             * @description Helpfulness rating of the parent review
              * @default null
              */
-            images: components["schemas"]["ReviewImageIn"][] | null;
+            rating: number | null;
         };
         /**
          * ReviewReportIn
@@ -4516,17 +4516,10 @@ export interface components {
          */
         ReviewSubmitIn: {
             /**
-             * Rating
-             * @description Likelihood to recommend, 0–100
+             * Experience Context
              * @default null
              */
-            rating: number | null;
-            /**
-             * Opinion
-             * @description Review text (≤1000 chars)
-             * @default null
-             */
-            opinion: string | null;
+            experience_context: string | null;
             /**
              * Images
              * @description Up to 5 images
@@ -4534,20 +4527,11 @@ export interface components {
              */
             images: components["schemas"]["ReviewImageIn"][] | null;
             /**
-             * Nickname
+             * Is Affiliated
+             * @description Affiliation with the hut's operator (flag sent only when true)
              * @default null
              */
-            nickname: string | null;
-            /**
-             * Language
-             * @default null
-             */
-            language: string | null;
-            /**
-             * Experience Context
-             * @default null
-             */
-            experience_context: string | null;
+            is_affiliated: boolean | null;
             /**
              * Is Personal Experience
              * @description Direct personal experience (flag sent only when true)
@@ -4555,24 +4539,48 @@ export interface components {
              */
             is_personal_experience: boolean | null;
             /**
-             * Is Affiliated
-             * @description Affiliation with the hut's operator (flag sent only when true)
+             * Language
              * @default null
              */
-            is_affiliated: boolean | null;
+            language: string | null;
+            /**
+             * Nickname
+             * @default null
+             */
+            nickname: string | null;
+            /**
+             * Opinion
+             * @description Review text (≤1000 chars)
+             * @default null
+             */
+            opinion: string | null;
+            /**
+             * Rating
+             * @description Likelihood to recommend, 0–100
+             * @default null
+             */
+            rating: number | null;
         };
         /**
          * ReviewSummaryOut
          * @description Locally computed aggregate (design D6).
          */
         ReviewSummaryOut: {
-            /** Slug */
-            slug: string;
             /**
              * Count
              * @description Visible reviews
              */
             count: number;
+            /**
+             * Opinion Count
+             * @description Reviews carrying an opinion
+             */
+            opinion_count: number;
+            /**
+             * Positive Count
+             * @description Ratings above 50
+             */
+            positive_count: number;
             /**
              * Rating Count
              * @description Reviews carrying a rating
@@ -4584,16 +4592,8 @@ export interface components {
              * @default null
              */
             rating_mean: number | null;
-            /**
-             * Positive Count
-             * @description Ratings above 50
-             */
-            positive_count: number;
-            /**
-             * Opinion Count
-             * @description Reviews carrying an opinion
-             */
-            opinion_count: number;
+            /** Slug */
+            slug: string;
         };
         /**
          * ReviewerProfileOut
@@ -4601,16 +4601,16 @@ export interface components {
          */
         ReviewerProfileOut: {
             /**
-             * Nickname
-             * @description Public display name in reviews
-             */
-            nickname: string;
-            /**
              * Language
              * @description Default language for reviews (BCP 47)
              * @default null
              */
             language: string | null;
+            /**
+             * Nickname
+             * @description Public display name in reviews
+             */
+            nickname: string;
         };
         /**
          * ReviewerProfilePatchIn
@@ -4618,40 +4618,40 @@ export interface components {
          */
         ReviewerProfilePatchIn: {
             /**
-             * Nickname
-             * @description New display name
-             * @default null
-             */
-            nickname: string | null;
-            /**
              * Language
              * @description Default language (BCP 47)
              * @default null
              */
             language: string | null;
+            /**
+             * Nickname
+             * @description New display name
+             * @default null
+             */
+            nickname: string | null;
         };
         /**
          * ReviewsEnvelope
          * @description Collection envelope with dataset license/attribution.
          */
         ReviewsEnvelope: {
-            /** Data */
-            data: components["schemas"]["ReviewOut"][];
-            /**
-             * Count
-             * @description Total visible reviews (after filters)
-             */
-            count: number;
-            /**
-             * License
-             * @description Dataset license (SPDX)
-             */
-            license: string;
             /**
              * Attribution
              * @description Dataset attribution URL
              */
             attribution: string;
+            /**
+             * Count
+             * @description Total visible reviews (after filters)
+             */
+            count: number;
+            /** Data */
+            data: components["schemas"]["ReviewOut"][];
+            /**
+             * License
+             * @description Dataset license (SPDX)
+             */
+            license: string;
         };
         /**
          * SymbolValue
@@ -4686,6 +4686,13 @@ export interface components {
          * @description Build and runtime version information.
          */
         VersionSchema: {
+            /** @description API contract versions (see the Api-Version header) */
+            api: components["schemas"]["ApiVersionsBlock"];
+            /**
+             * Environment
+             * @description Current environment (development, production)
+             */
+            environment: string;
             /**
              * Hash
              * @description Git commit short hash
@@ -4697,33 +4704,28 @@ export interface components {
              */
             hash_long: string;
             /**
-             * Version
-             * @description Semantic version
-             */
-            version: string;
-            /**
              * Timestamp
              * Format: date-time
              * @description Build timestamp
              */
             timestamp: string;
             /**
-             * Environment
-             * @description Current environment (development, production)
+             * Version
+             * @description Semantic version
              */
-            environment: string;
-            /** @description API contract versions (see the Api-Version header) */
-            api: components["schemas"]["ApiVersionsBlock"];
+            version: string;
         };
         /**
          * WeatherCodeValue
          * @description One weather-code entry (the value in the WMO-keyed dict).
          */
         WeatherCodeValue: {
+            /** @default null */
+            category: components["schemas"]["CategoryValue"] | null;
             /** Code */
             code: number;
-            /** Slug */
-            slug: string;
+            /** @default null */
+            collection: components["schemas"]["CollectionValue"] | null;
             /**
              * Description Day
              * @default null
@@ -4734,14 +4736,12 @@ export interface components {
              * @default null
              */
             description_night: string | null;
+            /** Slug */
+            slug: string;
             /** @default null */
             symbol_day: components["schemas"]["SymbolValue"] | null;
             /** @default null */
             symbol_night: components["schemas"]["SymbolValue"] | null;
-            /** @default null */
-            category: components["schemas"]["CategoryValue"] | null;
-            /** @default null */
-            collection: components["schemas"]["CollectionValue"] | null;
         } & {
             [key: string]: unknown;
         };
