@@ -9,11 +9,13 @@
  */
 import { computed, ref, type Ref } from 'vue';
 import {
+  fetchPlaceDetail,
   stagePrebuiltSeed,
   usePlaceDetail,
   type PlaceError,
   type PlaceErrorKind,
 } from '@composables/usePlaceDetail';
+import { currentLocale } from '@services/locale';
 import { targetKey, type MapTarget } from '@selection/types';
 import {
   accommodationEntry,
@@ -56,4 +58,26 @@ export function usePlace(slug: Ref<string | undefined>) {
   );
 
   return { place, loading, error: error as Ref<PlaceError | null>, refetch };
+}
+
+/**
+ * A place's location for the map view's `/hut/:slug` deep-link centring —
+ * resolved through the SAME accommodation entry fetch and request dedup
+ * the sheet uses, so the source discrimination (geoplace detail first,
+ * huts model only on a 404; boot-prefetch handoff included) lives in one
+ * place and a deep link spends ONE detail request: a sheet request in
+ * flight is joined, and a request started here is joined by the sheet
+ * when its surfaces mount (owner 2026-12: geoplace slugs used to 404 on
+ * the hut endpoint and the map stayed at the default view).
+ *
+ * Resolves to the location, or null when the detail has none. Rejects
+ * with the entry's error (PlaceRequestError) when the lookup fails —
+ * best-effort callers keep their current view.
+ */
+export async function fetchAccommodationLocation(
+  slug: string,
+  lang: string = currentLocale()
+): Promise<{ lat: number; lon: number } | null> {
+  const detail = (await fetchPlaceDetail(accommodationEntry, slug, lang)) as HutDetails;
+  return detail.location ?? null;
 }

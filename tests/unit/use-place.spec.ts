@@ -5,7 +5,7 @@
 // (network rejection while the browser reports online), and the user is
 // offline (navigator.onLine false at failure time).
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { ref, nextTick } from 'vue';
+import { effectScope, ref, nextTick } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
 
 vi.mock('@stores/auth-store', () => ({
@@ -32,7 +32,12 @@ vi.hoisted(() => {
   );
 });
 
-import { usePlace, seedPlaceFromMap } from '@composables/usePlace';
+import { usePlace, seedPlaceFromMap, fetchAccommodationLocation } from '@composables/usePlace';
+import {
+  __resetPlaceDetailEngine,
+  PlaceRequestError,
+  toPlaceError,
+} from '@composables/usePlaceDetail';
 
 // The mock instance openapi-fetch actually captured (stubbed in hoisted).
 const fetchMock = vi.mocked(globalThis.fetch);
@@ -361,5 +366,249 @@ describe('geoplace-first detail fetch (real client, routed transport)', () => {
     await vi.waitFor(() => expect(loading.value).toBe(false));
     expect(error.value).toEqual({ kind: 'http', status: 500 });
     expect(urls.map(url => new URL(url).pathname)).toEqual(['/v1/geo/places/broken']);
+  });
+});
+
+// The map view's `/hut/:slug` deep-link centring looks the place location
+// up through the SAME accommodation entry fetch + request dedup the sheet
+// uses — geoplace detail first, huts model only on a 404 — so a geoplace
+// slug centres (it used to 404 on the hut endpoint and the map stayed at
+// the default view), a hut slug centres as before, a failing lookup
+// yields no centre (the caller keeps its view), and a deep link spends one
+// detail request whichever of map view or sheet asks first.
+describe('fetchAccommodationLocation — map-view deep-link centring lookup', () => {
+  type Route = { status: number; body: unknown } | 'network';
+
+  /** Routed transport over the REAL typed client. Responses arrive on a
+   *  later macrotask (like a network round trip); routes matching a
+   *  `hold` prefix wait for `release()` so concurrent consumers can be
+   *  observed joining ONE pending request. An unrouted URL fails the call. */
+  function routedTransport(
+    routes: Record<string, Route>,
+    hold: string[] = []
+  ): { urls: string[]; release: () => Promise<void> } {
+    const urls: string[] = [];
+    const held: Array<() => void> = [];
+    fetchMock.mockImplementation(async input => {
+      const url = String(input instanceof Request ? input.url : input);
+      urls.push(url);
+      const route = Object.entries(routes).find(([prefix]) => url.includes(prefix))?.[1];
+      if (!route) throw new Error(`no fetch route for ${url}`);
+      const respond = (): Response => {
+        if (route === 'network') throw new TypeError('Failed to fetch');
+        return new Response(JSON.stringify(route.body), {
+          status: route.status,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      };
+      if (!hold.some(prefix => url.includes(prefix))) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        return respond();
+      }
+      return new Promise<Response>((resolve, reject) => {
+        held.push(() => {
+          try {
+            resolve(respond());
+          } catch (err) {
+            reject(err);
+          }
+        });
+      });
+    });
+    return {
+      urls,
+      release: async () => {
+        await vi.waitFor(() => expect(held.length).toBeGreaterThan(0));
+        held.splice(0).forEach(resume => resume());
+      },
+    };
+  }
+
+  /** Detail endpoints only (not availability/images). */
+  const detailPaths = (urls: string[]): string[] =>
+    urls
+      .map(url => new URL(url).pathname)
+      .filter(path => /^\/v1\/(geo\/places|huts)\/[^/]+$/.test(path));
+
+  const LOCATION = { lat: 46.3949826, lon: 7.8897949 };
+
+  /** Shaped like the map view's call site: only the fulfilled branch
+   *  applies a centre. */
+  const settleLikeCallSite = (slug: string) =>
+    fetchAccommodationLocation(slug).then(
+      location => ({ applied: location ?? null, error: undefined as unknown }),
+      (error: unknown) => ({ applied: null, error })
+    );
+
+  beforeEach(() => {
+    __resetPlaceDetailEngine();
+    setActivePinia(createPinia());
+    fetchMock.mockReset();
+    consumePrefetch.mockReset();
+    consumePrefetch.mockReturnValue(null);
+    vi.stubGlobal('navigator', { onLine: true });
+  });
+
+  it('centres a geoplace slug from the geoplace response — one request, none to the huts model', async () => {
+    const { urls } = routedTransport({
+      '/v1/geo/places/': {
+        status: 200,
+        body: {
+          slug: 'baltscsac-6xpt4',
+          name: 'Baltschiederklause SAC',
+          domain: 'amenity',
+          importance: 80,
+          location: LOCATION,
+        },
+      },
+      '/v1/huts/': { status: 200, body: { slug: 'x', location: { lat: 0, lon: 0 } } }, // must not be asked
+    });
+
+    await expect(fetchAccommodationLocation('baltscsac-6xpt4')).resolves.toEqual(LOCATION);
+    expect(detailPaths(urls)).toEqual(['/v1/geo/places/baltscsac-6xpt4']);
+  });
+
+  it('still centres a hut slug via the hut endpoint (geoplace 404 → huts fallback)', async () => {
+    const { urls } = routedTransport({
+      '/v1/geo/places/': { status: 404, body: { code: 'not_found' } },
+      '/v1/huts/': {
+        status: 200,
+        body: { slug: 'baltschiederklause', name: 'Baltschiederklause SAC', location: LOCATION },
+      },
+    });
+
+    await expect(fetchAccommodationLocation('baltschiederklause')).resolves.toEqual(LOCATION);
+    expect(detailPaths(urls)).toEqual([
+      '/v1/geo/places/baltschiederklause',
+      '/v1/huts/baltschiederklause',
+    ]);
+  });
+
+  it('yields no centre when the lookup fails (non-404) — the centre-applying continuation never runs, the huts model is not consulted', async () => {
+    const { urls } = routedTransport({
+      '/v1/geo/places/': { status: 500, body: { code: 'server_error' } },
+      '/v1/huts/': { status: 200, body: { slug: 'broken', location: LOCATION } }, // must not be asked
+    });
+
+    const outcome = await settleLikeCallSite('broken');
+
+    expect(outcome.applied).toBeNull();
+    expect(outcome.error).toBeInstanceOf(PlaceRequestError);
+    expect((outcome.error as PlaceRequestError).placeError).toEqual({ kind: 'http', status: 500 });
+    expect(detailPaths(urls)).toEqual(['/v1/geo/places/broken']);
+  });
+
+  it('yields no centre when the network is down (the default view stays, no crash)', async () => {
+    const { urls } = routedTransport({
+      '/v1/geo/places/': 'network',
+      '/v1/huts/': { status: 200, body: { location: LOCATION } }, // must not be asked
+    });
+
+    const outcome = await settleLikeCallSite('offline');
+
+    expect(outcome.applied).toBeNull();
+    // The entry lets the fetch TypeError propagate; the engine's public
+    // classifier is what reads it as unreachable (offline when navigator says so)
+    expect(toPlaceError(outcome.error)).toEqual({ kind: 'unreachable' });
+    expect(detailPaths(urls)).toEqual(['/v1/geo/places/offline']);
+  });
+
+  it('yields no centre for an unknown slug (both endpoints 404)', async () => {
+    const notFound = { status: 404, body: { code: 'not_found' } };
+    const { urls } = routedTransport({
+      '/v1/geo/places/': notFound,
+      '/v1/huts/': notFound,
+    });
+
+    const outcome = await settleLikeCallSite('nowhere');
+
+    expect(outcome.applied).toBeNull();
+    expect((outcome.error as PlaceRequestError).placeError).toEqual({ kind: 'http', status: 404 });
+    expect(detailPaths(urls)).toEqual(['/v1/geo/places/nowhere', '/v1/huts/nowhere']);
+  });
+
+  it('resolves null (no centre) when the detail carries no location', async () => {
+    routedTransport({
+      '/v1/geo/places/': {
+        status: 200,
+        body: { slug: 'placeless', name: 'No Location', domain: 'amenity', importance: 1 },
+      },
+    });
+
+    await expect(fetchAccommodationLocation('placeless')).resolves.toBeNull();
+  });
+
+  it('shares ONE detail request with the sheet when the sheet asked first (no duplicate)', async () => {
+    const { urls, release } = routedTransport(
+      {
+        '/v1/geo/places/': {
+          status: 200,
+          body: {
+            slug: 'shared-place',
+            name: 'Shared',
+            domain: 'amenity',
+            importance: 1,
+            location: LOCATION,
+          },
+        },
+      },
+      ['/v1/geo/places/']
+    );
+
+    const scope = effectScope();
+    const sheet = scope.run(() => usePlace(ref('shared-place')))!;
+    const lookup = fetchAccommodationLocation('shared-place');
+    await vi.waitFor(() => expect(detailPaths(urls)).toHaveLength(1)); // joined the sheet's pending request
+    await release();
+
+    await vi.waitFor(() => expect(sheet.loading.value).toBe(false));
+    await expect(lookup).resolves.toEqual(LOCATION);
+    expect(sheet.place.value).toMatchObject({ slug: 'shared-place', location: LOCATION });
+    expect(detailPaths(urls)).toHaveLength(1); // still the one request
+    scope.stop();
+  });
+
+  it('shares ONE detail request with the sheet when the map view asked first (the sheet joins)', async () => {
+    const { urls, release } = routedTransport(
+      {
+        '/v1/geo/places/': {
+          status: 200,
+          body: {
+            slug: 'map-first',
+            name: 'Map First',
+            domain: 'amenity',
+            importance: 1,
+            location: LOCATION,
+          },
+        },
+      },
+      ['/v1/geo/places/']
+    );
+
+    const lookup = fetchAccommodationLocation('map-first');
+    const scope = effectScope();
+    const sheet = scope.run(() => usePlace(ref('map-first')))!;
+    await vi.waitFor(() => expect(detailPaths(urls)).toHaveLength(1)); // the sheet joined the lookup's request
+    await release();
+
+    await vi.waitFor(() => expect(sheet.loading.value).toBe(false));
+    await expect(lookup).resolves.toEqual(LOCATION);
+    expect(sheet.place.value).toMatchObject({ slug: 'map-first', location: LOCATION });
+    expect(detailPaths(urls)).toHaveLength(1);
+    scope.stop();
+  });
+
+  it('keeps different places on separate requests', async () => {
+    const { urls } = routedTransport({
+      '/v1/geo/places/': {
+        status: 200,
+        body: { slug: 'a', name: 'A', domain: 'amenity', importance: 1, location: LOCATION },
+      },
+    });
+
+    const lookups = Promise.all([fetchAccommodationLocation('a'), fetchAccommodationLocation('b')]);
+
+    await expect(lookups).resolves.toEqual([LOCATION, LOCATION]);
+    expect(detailPaths(urls)).toEqual(['/v1/geo/places/a', '/v1/geo/places/b']);
   });
 });
