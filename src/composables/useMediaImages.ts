@@ -20,10 +20,13 @@ type ImagesPayload = {
 
 /**
  * Generic image loading options
- * Only ONE of hutSlug, placeName, or coordinates should be provided
+ * Only ONE of hutSlug, placeSlug, placeName, or coordinates should be provided
  */
 export interface MediaImagesOptions {
   hutSlug?: string;
+  /** Geoplace slug — the unified place images endpoint (geoplace-backed
+   * accommodations; hut slugs do not resolve there, and vice versa). */
+  placeSlug?: string;
   placeName?: string;
   lat?: number;
   lon?: number;
@@ -36,10 +39,16 @@ export interface MediaImagesOptions {
  * Generic composable for fetching images from various sources
  * Supports loading by:
  * - Hut slug (fastest, uses specialized endpoint)
+ * - Place slug (unified geoplace endpoint)
  * - Place name (geocoding + nearby images)
  * - Coordinates (nearby images)
+ *
+ * A nullish (ref) value means "no source known yet" — nothing is
+ * fetched and the image list is cleared until a source arrives.
  */
-export function useMediaImages(options?: Ref<MediaImagesOptions> | MediaImagesOptions) {
+export function useMediaImages(
+  options?: Ref<MediaImagesOptions | null | undefined> | MediaImagesOptions | null
+) {
   const images = ref<HutImage[]>([]);
   const loading = ref(false);
   const loadingWodore = ref(false);
@@ -140,6 +149,63 @@ export function useMediaImages(options?: Ref<MediaImagesOptions> | MediaImagesOp
         console.warn('Unexpected error fetching hut images:', err);
         images.value = [];
       }
+    } finally {
+      if (latest.isLatest(token)) {
+        loading.value = false;
+      }
+    }
+  };
+
+  /**
+   * Fetch images by place slug (unified geoplace endpoint) — same
+   * response shape and query as the hut variant.
+   */
+  const fetchByPlaceSlug = async (slug: string, radius = 50, limit = 20) => {
+    if (!slug) return;
+
+    loading.value = true;
+    error.value = null;
+    const token = latest.next();
+
+    try {
+      const { data, error: err } = await clientWodore.GET('/v1/geo/images/place/{place_slug}', {
+        params: {
+          path: {
+            place_slug: slug,
+          },
+          query: {
+            lang: currentLocale(),
+            radius,
+            limit,
+          },
+        },
+      });
+
+      // A newer request superseded this one - do not overwrite its results
+      if (!latest.isLatest(token)) return;
+
+      if (err) {
+        // Silently handle errors - don't console.error network failures
+        const errorMessage = (err as { message?: string }).message || String(err);
+        if (errorMessage !== 'Failed to fetch') {
+          // API error - log but don't crash
+          console.warn('API error fetching place images:', err);
+        }
+        images.value = [];
+      } else if (data) {
+        images.value = transformResponse(data);
+      } else {
+        images.value = [];
+      }
+    } catch (err) {
+      if (!latest.isLatest(token)) return;
+      // Handle unexpected errors silently
+      const errorMessage = (err as { message?: string }).message || String(err);
+      if (errorMessage !== 'Failed to fetch') {
+        // Unexpected error - log but don't crash
+        console.warn('Unexpected error fetching place images:', err);
+      }
+      images.value = [];
     } finally {
       if (latest.isLatest(token)) {
         loading.value = false;
@@ -304,9 +370,11 @@ export function useMediaImages(options?: Ref<MediaImagesOptions> | MediaImagesOp
     // Clear existing images
     images.value = [];
 
-    // Priority: hutSlug > coordinates > placeName
+    // Priority: hutSlug > placeSlug > coordinates > placeName
     if (opts.hutSlug) {
       await fetchByHutSlug(opts.hutSlug, opts.radius, opts.limit);
+    } else if (opts.placeSlug) {
+      await fetchByPlaceSlug(opts.placeSlug, opts.radius, opts.limit);
     } else if (opts.lat !== undefined && opts.lon !== undefined) {
       await fetchByCoordinates(opts.lat, opts.lon, opts.radius, opts.limit, opts.progressive);
     } else if (opts.placeName) {
@@ -344,13 +412,14 @@ export function useMediaImages(options?: Ref<MediaImagesOptions> | MediaImagesOp
       // Validate that only one source is provided
       const sources = [
         opts.hutSlug ? 'hutSlug' : null,
+        opts.placeSlug ? 'placeSlug' : null,
         opts.placeName ? 'placeName' : null,
         opts.lat !== undefined && opts.lon !== undefined ? 'coordinates' : null,
       ].filter(Boolean);
 
       if (sources.length > 1) {
         console.warn(
-          'useMediaImages: Multiple sources provided. Priority: hutSlug > coordinates > placeName'
+          'useMediaImages: Multiple sources provided. Priority: hutSlug > placeSlug > coordinates > placeName'
         );
       }
 

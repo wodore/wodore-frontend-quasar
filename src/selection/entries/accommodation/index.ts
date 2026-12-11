@@ -1,13 +1,22 @@
 /**
  * Accommodation entry (huts) — first-scope custom detail. The fetch and
- * seed are the legacy usePlace behavior, moved here verbatim (D4: keeps
- * `/v1/huts/{slug}` + `HutSchemaDetails`; the huts→geoplace backend swap
+ * seed are the legacy usePlace behavior, moved here (D4: keeps
+ * `HutSchemaDetails` as the sheet payload; the huts→geoplace backend swap
  * is entry-local). Map clicks resolve to this entry via the wd-huts
  * LAYER CLAIM (claim-based resolution — no kind/domain tile props
  * needed); MatchSpec serves search rows and probe payloads.
+ *
+ * GEOPLACE-FIRST (owner 2026-12: geoplaces become the only source for
+ * huts/accommodations — a place must render the same sheet whichever
+ * API can serve it). The fetch reads the unified place detail
+ * `/v1/geo/places/{slug}` and maps everything its contract carries onto
+ * the sheet payload (see ./geoplace.ts); `/v1/huts/{slug}` stays only as
+ * the fallback for slugs the geoplace endpoint does not know (404) while
+ * the huts model still exists, so no hut regresses. The payload's
+ * `source` records which API answered.
  */
 import { definePresentation } from '@selection/types';
-import { consumePrefetchedHut } from '@services/hut-prefetch';
+import { consumePrefetchedHut, type PrefetchedAccommodation } from '@services/hut-prefetch';
 import { clientWodore } from '@clients/index';
 import { PlaceRequestError } from '@composables/usePlaceDetail';
 import {
@@ -18,22 +27,36 @@ import {
   WD_HUTS_CLICK_LAYERS,
 } from '@selection/map-layer-ids';
 import { hutSeedPartial, type HutDetails } from './seed';
+import { hutDetailsFromGeoPlace } from './geoplace';
 
-export type { HutDetails } from './seed';
+export type { HutDetails, AccommodationSource } from './seed';
 export { hutSeedPartial } from './seed';
+export { hutDetailsFromGeoPlace } from './geoplace';
 
-/**
- * Geoplace-accommodation fallback: fetch `/v1/geo/places/{slug}` and map
- * the unified place detail onto the hut details shape (the wrap for
- * `wd-accommodations` features — their slugs are geoplace slugs). The
- * mapping fills only the fields the hut view degrades gracefully
- * without; consumers guard every hut-only block on data presence.
- */
-async function geoplaceAsHutDetails(
+type GeoPlaceDetail = Parameters<typeof hutDetailsFromGeoPlace>[0];
+
+/** A prefetched (raw JSON) detail → sheet payload, branched on the
+ *  endpoint that answered. SAFETY: the hut prefetch payload IS a
+ *  HutSchemaDetails (same endpoint, same shape as the typed GET); the
+ *  geoplace one IS a GeoPlaceDetailSchema. The mapping is partial-safe
+ *  for every nullable member. */
+function fromPrefetched({ source, data }: PrefetchedAccommodation): HutDetails {
+  if (source === 'huts') {
+    return { ...(data as HutDetails), source: 'huts' };
+  }
+  return hutDetailsFromGeoPlace(data as GeoPlaceDetail);
+}
+
+/** The huts-model payload + the source discriminator. */
+function hutDetails(data: HutDetails): HutDetails {
+  return { ...data, source: 'huts' };
+}
+
+async function fetchGeoPlaceDetail(
   slug: string,
   lang: string,
   signal?: AbortSignal
-): Promise<HutDetails> {
+): Promise<{ place: GeoPlaceDetail | null; status: number }> {
   const {
     data,
     error: apiError,
@@ -42,38 +65,35 @@ async function geoplaceAsHutDetails(
     params: { path: { slug }, query: { lang } },
     signal,
   });
+  const status = response?.status ?? 0;
   if (apiError || !data) {
-    throw new PlaceRequestError(
-      { kind: 'http', status: response?.status ?? 0 },
-      `Failed to fetch place "${slug}"`
-    );
+    return { place: null, status };
   }
-  const kind = data.kind;
-  const details: Partial<HutDetails> = {
-    slug: data.slug,
-    name: data.name,
-    elevation: data.elevation,
-    description: data.description,
-    location: data.location,
-    // Geoplaces have no hut availability — set the explicit false so
-    // WdHutAvailabilities' strict `!== false` render guard and `===
-    // false` fetch guard both take the hide path (undefined slips
-    // through both and 404s /v1/huts/{slug}/availability).
-    has_availability: false,
-  };
-  if (kind) {
-    details.type_open = {
-      slug: kind.slug,
-      color: kind.color ?? '',
-      name: kind.name,
-      symbol: kind.symbol,
-    } as HutDetails['type_open'];
+  return { place: data, status };
+}
+
+async function fetchHutDetail(
+  slug: string,
+  lang: string,
+  signal?: AbortSignal
+): Promise<HutDetails> {
+  const {
+    data,
+    error: apiError,
+    response,
+  } = await clientWodore.GET('/v1/huts/{slug}', {
+    params: { path: { slug }, query: { lang } },
+    signal,
+  });
+  const status = response?.status ?? (data ? 200 : 0);
+  if (apiError || !data) {
+    throw new PlaceRequestError({ kind: 'http', status }, `Failed to fetch place "${slug}"`);
   }
-  // SAFETY: partial by design — the hut view guards every optional
-  // member; missing hut-only blocks (capacities, open monthly) render
-  // nothing instead of stale/empty data. Availability is the one
-  // exception that needs the EXPLICIT false (strict-false guards).
-  return details as HutDetails;
+  // SAFETY: the generated HutSchemaDetails IS the payload shape; the
+  // cast only aligns the openapi-fetch response union, which widens
+  // tuple members (country: string[] vs [string, string]) — an invariant
+  // the generated types can't express.
+  return hutDetails(data as HutDetails);
 }
 
 export const accommodationEntry = definePresentation<HutDetails>({
@@ -111,61 +131,35 @@ export const accommodationEntry = definePresentation<HutDetails>({
   ],
   fetch: async (ctx): Promise<HutDetails> => {
     // Deep-link prefetch handoff (perf/hut-fast-first-paint): if the boot
-    // already fired this exact request, await its response — the promise
-    // must be CHAINED (unwrapped into data); a REJECTED prefetch (e.g.
-    // transient boot network error) falls back to a normal GET — a miss
-    // fetches normally.
-    const get = () =>
-      clientWodore.GET('/v1/huts/{slug}', {
-        params: { path: { slug: ctx.id }, query: { lang: ctx.lang } },
-        signal: ctx.signal,
-      });
-
+    // already resolved this exact request, await its response — the
+    // promise must be CHAINED (unwrapped into data); a REJECTED prefetch
+    // (e.g. transient boot network error, or both endpoints 404) falls
+    // back to a normal fetch below. A miss (other slug/lang) fetches
+    // normally. The boot chain is geoplace-first too, so the handoff is
+    // consumed for BOTH sources — never a wasted /v1/huts round trip.
     const prefetched = consumePrefetchedHut(ctx.id, ctx.lang);
-    // SAFETY: the prefetch payload IS a HutDetails (same endpoint, same
-    // shape as the GET); the double cast only aligns it with the
-    // openapi-fetch response union, which widens tuple members
-    // (country: string[] vs [string, string]) — an invariant the
-    // generated types can't express.
-    const result = await (prefetched
-      ? prefetched.then(
-          hutData =>
-            ({
-              data: hutData as HutDetails,
-              error: undefined,
-              response: undefined,
-            }) as unknown as Awaited<ReturnType<typeof get>>,
-          () => get()
-        )
-      : get());
-    const data = result.data as HutDetails | undefined;
-    const { error: apiError, response } = result;
-
-    // Read before the union narrows: past the apiError check, the success
-    // member makes `!data` unreachable for TS and `response` collapses.
-    // Prefetch handoff path has no response object — a sane 200 stand-in
-    // keeps the destructure below total.
-    const status = response?.status ?? 200;
-    if (apiError) {
-      // GEOPLACE WRAP (owner decision 2026-11): the wd-accommodations
-      // overlay serves geoplace accommodations whose slugs do NOT
-      // resolve on /v1/huts (404 — huts are a separate entity family).
-      // Fall back to the unified place detail and map it onto the hut
-      // details shape: the hut details VIEW renders (title, elevation,
-      // weather, location, description); hut-only blocks (availability,
-      // capacities, year stripe) stay hidden for lack of data.
-      if (response?.status === 404) {
-        return geoplaceAsHutDetails(ctx.id, ctx.lang, ctx.signal);
+    if (prefetched) {
+      try {
+        return fromPrefetched(await prefetched);
+      } catch {
+        // rejected prefetch → normal fetch
       }
+    }
+
+    // Geoplace-first: the unified place detail. A 200 maps onto the
+    // sheet payload; a 404 means "not a geoplace slug" (hut-model slugs
+    // while the huts model exists) and falls through to the huts
+    // endpoint below. Any other outcome is a real error — offline is
+    // offline on the huts endpoint too, and a 5xx must not be masked.
+    const { place, status } = await fetchGeoPlaceDetail(ctx.id, ctx.lang, ctx.signal);
+    if (place) return hutDetailsFromGeoPlace(place);
+    if (status !== 404) {
       throw new PlaceRequestError({ kind: 'http', status }, `Failed to fetch place "${ctx.id}"`);
     }
-    if (!data) {
-      throw new PlaceRequestError(
-        { kind: 'http', status },
-        `No data returned for place "${ctx.id}"`
-      );
-    }
-    return data;
+
+    // Huts-model fallback (kept while the model exists — no hut
+    // regresses); its own error contract is unchanged.
+    return fetchHutDetail(ctx.id, ctx.lang, ctx.signal);
   },
   seed: props => hutSeedPartial(props),
 });

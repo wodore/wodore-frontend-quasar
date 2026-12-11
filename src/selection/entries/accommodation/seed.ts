@@ -7,7 +7,26 @@
 import { currentLocale } from '@services/locale';
 import type { schemasWodore } from '@clients/index';
 
-export type HutDetails = schemasWodore['HutSchemaDetails'];
+/**
+ * Which API feeds the sheet. The accommodation entry reads the unified
+ * geoplace detail first (`/v1/geo/places/{slug}`) and falls back to the
+ * huts model (`/v1/huts/{slug}`) while it still exists — the payload
+ * carries the outcome so hut-only affordances can pick their endpoint
+ * (gallery: place vs hut images) and stay hidden where the geoplace
+ * contract has no counterpart (availability, attribution lines).
+ */
+export type AccommodationSource = 'geoplace' | 'huts';
+
+/** The sheet's payload: the hut details shape (what the WdPlace*
+ *  surfaces consume) plus the entry-owned source discriminator.
+ *  Geoplace-backed places map ONLY what the unified contract carries —
+ *  attribution/copyright members (`photos`, `photos_attribution`,
+ *  `description_attribution`) stay absent (owner decision 2026-12). */
+export type HutDetails = schemasWodore['HutSchemaDetails'] & {
+  /** Set by the entry (seed + fetch). Absent only on hand-built
+   *  payloads; consumers treat "absent" like 'huts'. */
+  source?: AccommodationSource;
+};
 
 /** Build the identity partial from tile properties (+ optional
  *  geometry-derived location — present on the explicit
@@ -51,6 +70,10 @@ export function hutSeedPartial(
           ? properties.type_standard_color
           : undefined,
     } as HutDetails['type_open'];
+    // Hut-model tile props: the slug resolves on /v1/huts — the gallery
+    // can go straight to the hut images endpoint (the fetch still tries
+    // the geoplace endpoint first and self-corrects if the tile lies).
+    seed.source = 'huts';
   } else if (typeof properties.category_identifier === 'string') {
     // GEOPLACE WRAP (backend tile-fields PR): the wd-accommodations
     // overlay carries the kind identifier ('accommodation.bhotel') + the
@@ -64,9 +87,11 @@ export function hutSeedPartial(
         slug: kindSlug,
         color: typeof properties.color === 'string' ? properties.color : undefined,
       } as HutDetails['type_open'];
-      // Same wrap rule as geoplaceAsHutDetails: geoplaces carry no hut
-      // availability — explicit false keeps the availability block
-      // hidden during the seed window (strict-false guards).
+      // Geoplace-backed: place images endpoint for the gallery; and
+      // geoplaces carry no hut availability — explicit false keeps the
+      // availability block (and its header status request) hidden during
+      // the seed window (strict-false guards).
+      seed.source = 'geoplace';
       seed.has_availability = false;
     }
   }
