@@ -50,7 +50,6 @@ import { rendererProfile } from '@services/gpu-override';
 import {
   clearMapCatalogCache,
   fetchMapCatalog,
-  fetchMapSlots,
   fetchMapStyle,
   isOpacityCurve,
   loadPersistedLayers,
@@ -62,7 +61,6 @@ import {
   serializeOpacityCurve,
   styleVariantUrl,
   type MapCatalogLayer,
-  type MapCatalogSlot,
   type MapLayerParameter,
   type OpacityCurve,
 } from '@services/map-catalog';
@@ -536,23 +534,6 @@ export const useMapCatalogStore = defineStore('mapCatalog', () => {
    *  it on the next progressive apply. */
   const PLACEHOLDER_STYLE: StyleSpecification = { version: 8, sources: {}, layers: [] };
 
-  /** Slot slugs the backend seed carries (backend #331 `map_seed`) —
-   *  the persisted-snapshot compile's fallback while `/v1/map/slots`
-   *  resolves; the fresh compile always uses the fetched list. */
-  const SEED_SLOT_SLUGS = new Set(['background', 'ways']);
-
-  /** The slot slugs for a compile — fetched list, degraded to the seed
-   *  set when the slots endpoint is unreachable (the anchor-override
-   *  behavior then matches the seed exactly). */
-  async function slotSlugsFor(lang: string): Promise<Set<string>> {
-    try {
-      const slots: MapCatalogSlot[] = await fetchMapSlots(lang);
-      return new Set(slots.map(s => s.slug));
-    } catch {
-      return SEED_SLOT_SLUGS;
-    }
-  }
-
   /**
    * Compile catalog overlay layers into swap items. METADATA-FIRST and
    * PROGRESSIVE: an initial batch of placeholder rows applies as soon as
@@ -574,7 +555,6 @@ export const useMapCatalogStore = defineStore('mapCatalog', () => {
    */
   async function compileCatalogOverlays(
     layers: MapCatalogLayer[],
-    slotSlugs: Set<string>,
     onItems?: (items: OverlaySwitchItem[], meta?: { mapContentChanged: boolean }) => void
   ): Promise<OverlaySwitchItem[]> {
     const overlayLayers = layers.filter(l => l.role === 'overlay');
@@ -585,10 +565,7 @@ export const useMapCatalogStore = defineStore('mapCatalog', () => {
       overlayLayers.map((l, i) => [l.slug, l.order * 1000 + i])
     );
     const placeholders: Record<string, OverlaySwitchItem> = Object.fromEntries(
-      overlayLayers.map(l => [
-        l.slug,
-        mapCatalogOverlay(l, slotSlugs, { style: PLACEHOLDER_STYLE }),
-      ])
+      overlayLayers.map(l => [l.slug, mapCatalogOverlay(l, { style: PLACEHOLDER_STYLE })])
     );
     /** Resolved items by slug; null = skipped (invalid/unfetchable style). */
     const settled: Record<string, OverlaySwitchItem | null> = {};
@@ -698,7 +675,7 @@ export const useMapCatalogStore = defineStore('mapCatalog', () => {
 
     const load = async (layer: MapCatalogLayer, isActive: boolean): Promise<void> => {
       const bundle = await loadStyleBundle(layer);
-      settled[layer.slug] = bundle ? mapCatalogOverlay(layer, slotSlugs, bundle) : null;
+      settled[layer.slug] = bundle ? mapCatalogOverlay(layer, bundle) : null;
       // A user may have toggled a placeholder row ON mid-compile: its
       // arrival is map content too, even though the pre-resolved wave
       // classified it as inactive (reading the live flag at settle time
@@ -763,9 +740,7 @@ export const useMapCatalogStore = defineStore('mapCatalog', () => {
       try {
         // Cache-first render; cached styles apply synchronously, missing
         // entries stream in progressively (see compileCatalogOverlays).
-        // Slots are not persisted — the seed set matches the backend seed
-        // and the fresh compile below switches to the fetched list.
-        await compileCatalogOverlays(cached.data, SEED_SLOT_SLUGS, (items, meta) =>
+        await compileCatalogOverlays(cached.data, (items, meta) =>
           overlayStore.applyCatalogOverlays(items, {
             bumpEpoch: meta?.mapContentChanged ?? true,
           })
@@ -837,10 +812,7 @@ export const useMapCatalogStore = defineStore('mapCatalog', () => {
       // would vanish from the fallback's basemap list — the fallback's
       // raster extraction already gates which default basemaps render.
       const profile = rendererProfile();
-      const [{ data: layers }, slotSlugs] = await Promise.all([
-        fetchMapCatalog(lang, spec, undefined, profile),
-        slotSlugsFor(lang),
-      ]);
+      const { data: layers } = await fetchMapCatalog(lang, spec, undefined, profile);
       persistLayers(layers, lang, profile ?? null);
       // The per-style documents are switcher data, not first-render
       // data — they are already deferred off the first-paint critical
@@ -849,7 +821,7 @@ export const useMapCatalogStore = defineStore('mapCatalog', () => {
       // warms their URLs meanwhile so this mostly reads HTTP-cache hits
       // (perf/fast-first-paint). No additional idle hop here: stacking a
       // second deadline behind the mount gate only delays the styles.
-      await compileCatalogOverlays(layers, slotSlugs, (items, meta) => {
+      await compileCatalogOverlays(layers, (items, meta) => {
         if (!deferApply) {
           overlayStore.applyCatalogOverlays(items, {
             bumpEpoch: meta?.mapContentChanged ?? true,
@@ -892,11 +864,8 @@ export const useMapCatalogStore = defineStore('mapCatalog', () => {
       // Same view as the boot fetch — a fallback session's locale
       // switch must not suddenly load the default rows.
       const profile = rendererProfile();
-      const [{ data: layers }, slotSlugs] = await Promise.all([
-        fetchMapCatalog(lang, spec, undefined, profile),
-        slotSlugsFor(lang),
-      ]);
-      await compileCatalogOverlays(layers, slotSlugs, (items, meta) =>
+      const { data: layers } = await fetchMapCatalog(lang, spec, undefined, profile);
+      await compileCatalogOverlays(layers, (items, meta) =>
         overlayStore.applyCatalogOverlays(items, {
           bumpEpoch: meta?.mapContentChanged ?? true,
         })

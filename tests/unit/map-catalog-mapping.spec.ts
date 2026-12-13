@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 //
 // Catalog → switch-item mapping: overlay/basemap compilation, slug
-// aliases, slot overrides, legend mapping, coverage-driven country
+// aliases, slot mapping, legend mapping, coverage-driven country
 // fallback, sprite pack merge and the factory merge strategy.
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
@@ -70,11 +70,9 @@ describe('mapCatalogOverlay', () => {
   });
 
   it('maps catalog fields onto the switch item', () => {
-    const item = mapCatalogOverlay(
-      layer({ slug: 'mtb', name: 'Mountain bike routes' }),
-      new Set(['background', 'ways']),
-      { style: style() }
-    );
+    const item = mapCatalogOverlay(layer({ slug: 'mtb', name: 'Mountain bike routes' }), {
+      style: style(),
+    });
     expect(item.name).toBe('mtb');
     expect(item.onLayer).toBe('ways');
     expect(item.show).toBe(true);
@@ -93,7 +91,6 @@ describe('mapCatalogOverlay', () => {
           icon_url: '/media/symbols/mono__finance_bb6b02dcb7.svg',
           icon_color: '#065f46',
         }),
-        new Set(['ways']),
         { style: style() }
       );
       expect(item.iconUrl).toBe(
@@ -112,7 +109,6 @@ describe('mapCatalogOverlay', () => {
     try {
       const item = mapCatalogOverlay(
         layer({ slug: 'x', icon_url: 'https://cdn.example.com/glyph.svg', icon_color: null }),
-        new Set(['ways']),
         { style: style() }
       );
       expect(item.iconUrl).toBe('https://cdn.example.com/glyph.svg');
@@ -123,11 +119,9 @@ describe('mapCatalogOverlay', () => {
   });
 
   it('leaves iconUrl undefined when the layer has neither a category nor an override', () => {
-    const item = mapCatalogOverlay(
-      layer({ slug: 'x', icon_url: null, icon_color: null }),
-      new Set(['ways']),
-      { style: style() }
-    );
+    const item = mapCatalogOverlay(layer({ slug: 'x', icon_url: null, icon_color: null }), {
+      style: style(),
+    });
     // The control renders its neutral generic glyph for this — no
     // bundled per-layer asset, no guessed icon-library ref.
     expect(item.iconUrl).toBeUndefined();
@@ -146,7 +140,7 @@ describe('mapCatalogOverlay', () => {
     delete legacy.icon_url;
     // SAFETY: the missing member is exactly the pre-#576 shape the
     // mapping must tolerate — the compile reads `icon_url` as falsy.
-    const item = mapCatalogOverlay(legacy as MapCatalogLayer, new Set(['places']), {
+    const item = mapCatalogOverlay(legacy as MapCatalogLayer, {
       style: style(),
     });
     expect(item.iconUrl).toBeUndefined();
@@ -154,28 +148,29 @@ describe('mapCatalogOverlay', () => {
   });
 
   it('uses the catalog slug as the item identity (no aliases)', () => {
-    const item = mapCatalogOverlay(
-      layer({ slug: 'ch.swisstopo.swisstlm3d-wanderwege' }),
-      new Set(['background', 'ways']),
-      { style: style() }
-    );
+    const item = mapCatalogOverlay(layer({ slug: 'ch.swisstopo.swisstlm3d-wanderwege' }), {
+      style: style(),
+    });
     expect(item.name).toBe('ch.swisstopo.swisstlm3d-wanderwege');
     expect(item.catalogSlug).toBe('ch.swisstopo.swisstlm3d-wanderwege');
   });
 
-  it('moves huts to the places anchor while the seed lacks the slot', () => {
-    const item = mapCatalogOverlay(
-      layer({ slug: 'huts', slot: 'ways' }),
-      new Set(['background', 'ways']),
-      { style: style() }
+  it('maps catalog slots to insertion anchors and falls back to ways for null or unknown slots', () => {
+    expect(
+      mapCatalogOverlay(layer({ slug: 'huts', slot: 'places' }), { style: style() }).onLayer
+    ).toBe('places');
+    expect(
+      mapCatalogOverlay(layer({ slug: 'mtb', slot: 'routes' }), { style: style() }).onLayer
+    ).toBe('routes');
+    expect(
+      mapCatalogOverlay(layer({ slug: 'slopes', slot: 'background' }), { style: style() }).onLayer
+    ).toBe('background');
+    expect(mapCatalogOverlay(layer({ slug: 'x', slot: null }), { style: style() }).onLayer).toBe(
+      'ways'
     );
-    expect(item.onLayer).toBe('places');
-    // Once the catalog defines a places slot, the backend's slot value
-    // is authoritative (the huts row would be re-slotted there)
-    const seeded = mapCatalogOverlay(layer({ slug: 'huts', slot: 'places' }), new Set(['places']), {
-      style: style(),
-    });
-    expect(seeded.onLayer).toBe('places');
+    expect(
+      mapCatalogOverlay(layer({ slug: 'x', slot: 'unknown-slot' }), { style: style() }).onLayer
+    ).toBe('ways');
   });
 
   it('compiles the overlay opacity from the opacity-curve parameter', () => {
@@ -188,7 +183,7 @@ describe('mapCatalogOverlay', () => {
         default: ['interpolate', ['linear'], ['zoom'], 8, 0.6, 16, 0.7],
       },
     ];
-    const item = mapCatalogOverlay(layer({ slug: 'mtb', parameters }), new Set(['ways']), {
+    const item = mapCatalogOverlay(layer({ slug: 'mtb', parameters }), {
       style: style(),
     });
     expect(item.opacity).toEqual(['interpolate', ['linear'], ['zoom'], 8, 0.6, 16, 0.7]);
@@ -197,7 +192,7 @@ describe('mapCatalogOverlay', () => {
   });
 
   it('clamps style layers to the registry min_zoom', () => {
-    const item = mapCatalogOverlay(layer({ slug: 'slopes', min_zoom: 8 }), new Set(['ways']), {
+    const item = mapCatalogOverlay(layer({ slug: 'slopes', min_zoom: 8 }), {
       style: style(),
     });
     expect(item.style.layers[0]!.minzoom).toBe(8);
@@ -241,7 +236,6 @@ describe('mapCatalogOverlay', () => {
           },
         ],
       }),
-      new Set(['ways']),
       { style: style() }
     );
     expect(item.config?.legend?.sections[0]?.items[0]?.color).toBe('#cc1f0c');
@@ -272,22 +266,41 @@ describe('mapCatalogBasemap', () => {
     expect(item.style).toBe('https://hub/v1/map/styles/ch-swisstopo-full.json?spec=high');
   });
 
-  it('keeps the fallback field and merges legacy anchors under catalog anchors', () => {
+  it('keeps the fallback field and uses catalog anchors verbatim for every slot', () => {
     const item = mapCatalogBasemap(
       layer({
         slug: 'wd-outdoor-base-mtk',
         role: 'basemap',
         fallback: 'wd-outdoor-base-ofm',
-        anchors: { ways: { before: null }, background: { before: null } },
+        anchors: {
+          ways: { before: null },
+          background: { before: null },
+          places: { before: 'place_point_label_rank_2' },
+          routes: { before: 'wd-station-label' },
+        },
       }),
       'https://hub/v1/map/styles/wd-outdoor-base-mtk.json?spec=high'
     );
     expect(item.fallback).toBe('wd-outdoor-base-ofm');
-    // Catalog anchors win for their slots…
     expect(item.layers.ways.before).toBeUndefined();
-    // …legacy anchors fill the slots the seed does not carry
+    expect(item.layers.background.before).toBeUndefined();
     expect(item.layers.places?.before).toBe('place_point_label_rank_2');
     expect(item.layers.routes?.before).toBe('wd-station-label');
+  });
+
+  it('defaults ways and background anchors to undefined when the basemap has no catalog anchors', () => {
+    const item = mapCatalogBasemap(
+      layer({
+        slug: 'wd-outdoor-base-mtk',
+        role: 'basemap',
+        anchors: null,
+      }),
+      'https://hub/v1/map/styles/wd-outdoor-base-mtk.json?spec=high'
+    );
+    expect(item.layers).toEqual({
+      ways: { before: undefined },
+      background: { before: undefined },
+    });
   });
 
   it('uses catalog anchors verbatim when they define the slot', () => {
