@@ -184,6 +184,35 @@ export function dedupKey(entryId: string, id: string, lang: string): string {
   return `${entryId}:${id}:${lang}`;
 }
 
+/** Fetch an entry's detail from OUTSIDE a composable scope (the map
+ *  view's deep-link centring) through the SAME dedup map the composable
+ *  uses: a request the sheet already has in flight is joined, and one
+ *  started here is joined by the sheet when its surfaces mount later —
+ *  one detail request per place in either order. Owner accounting is
+ *  the composable's: a joined request is never aborted by one consumer
+ *  leaving, and this caller never aborts at all (fresh signal, no
+ *  teardown). Rejects with the entry's own error (PlaceRequestError for
+ *  HTTP/offline states) — best-effort callers catch and keep their view. */
+export function fetchPlaceDetail(
+  entry: Presentation,
+  id: string,
+  lang: string = currentLocale()
+): Promise<object> {
+  const fetcher = entry.fetch;
+  if (!fetcher) {
+    return Promise.reject(new TypeError(`Entry "${entry.id}" has no fetch`));
+  }
+  const key = dedupKey(entry.id, id, lang);
+  const request = joinPending(
+    key,
+    () => fetcher({ id, lang, signal: new AbortController().signal }) as Promise<object>
+  );
+  request
+    .catch(() => undefined) // the caller observes the rejection
+    .finally(() => releasePending(key));
+  return request;
+}
+
 // ── Composable ──────────────────────────────────────────────────────────
 
 export interface UsePlaceDetailOptions {

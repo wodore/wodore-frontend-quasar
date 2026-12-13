@@ -314,6 +314,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/geoplaces/near": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * near_geoplaces — Places near a point — cluster membership or proximity.
+         * @description Cluster mode (``z`` given) returns the members of the clicked server-side cluster feature — snapped to the tile function's grid cell at that zoom; proximity mode (``z`` absent) returns the nearest places within ``radius`` meters. Response: ``{data: [...], count: <total before limit>}``.
+         */
+        get: operations["near_geoplaces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/huts/availability/{date}.geojson": {
         parameters: {
             query?: never;
@@ -519,6 +539,199 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/huts/{slug}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get_hut_reviews — Get a hut's reviews.
+         * @description Open Mangrove reviews of this hut, newest first, locally
+         *     paginated. Published under CC-BY-4.0 by the Open Reviews
+         *     Association (see `attribution`).
+         */
+        get: operations["get_hut_reviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/huts/{slug}/reviews/merge-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * create_review_merge_request — Request a review merge.
+         * @description Files a merge request (target plus context) for staff review —
+         *     an admin performs the actual subject equivalence later.
+         */
+        post: operations["create_review_merge_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/huts/{slug}/reviews/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * submit_hut_review — Submit a hut review.
+         * @description The review is signed with your Wodore reviewer key and
+         *     published to the open Mangrove dataset (CC-BY-4.0, Open Reviews
+         *     Association terms: https://mangrove.reviews/terms). Rating is
+         *     the likelihood to recommend (0–100).
+         */
+        post: operations["submit_hut_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/huts/{slug}/reviews/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get_hut_reviews_summary — Get a hut's review summary.
+         * @description Count, mean rating and positives computed locally over the
+         *     visible (blacklist-filtered) reviews.
+         */
+        get: operations["get_hut_reviews_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/huts/{slug}/reviews/{signature}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * delete_hut_review — Delete a hut review.
+         * @description Relays a signed Mangrove ``delete`` action (only your own
+         *     reviews); already-deleted targets count as deleted.
+         */
+        post: operations["delete_hut_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/huts/{slug}/reviews/{signature}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * edit_hut_review — Edit a hut review.
+         * @description Relays a signed Mangrove ``edit`` action against the review's
+         *     ``signature`` (only your own reviews).
+         */
+        post: operations["edit_hut_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/huts/{slug}/reviews/{signature}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get_hut_review_replies — List replies to a hut review.
+         * @description Other reviewers' replies and helpfulness ratings of this
+         *     review, newest first.
+         */
+        get: operations["get_hut_review_replies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/huts/{slug}/reviews/{signature}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * reply_hut_review — Reply to a hut review.
+         * @description Signs a Mangrove review whose subject references the parent
+         *     review (``urn:maresi:{signature}``) — a reply plus an optional
+         *     helpfulness rating of the parent.
+         */
+        post: operations["reply_hut_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/huts/{slug}/reviews/{signature}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * report_hut_review — Report an abusive hut review.
+         * @description Relays a signed Mangrove ``report_abuse`` action; the reason is
+         *     required and forwarded to the dataset moderators.
+         */
+        post: operations["report_hut_review"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/icons/": {
         parameters: {
             query?: never;
@@ -531,6 +744,46 @@ export interface paths {
          * @description Ranked icon search (ETag-cached).
          */
         get: operations["get_icons"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/links/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get_external_actions — List open-in actions matching kind/iso (public rows).
+         * @description Open-in actions by app scope
+         */
+        get: operations["get_external_actions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/links/actions/{identifier}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * render_external_action — Render an action's URL with the given template variables.
+         * @description Open-in action URL render
+         */
+        get: operations["render_external_action"];
         put?: never;
         post?: never;
         delete?: never;
@@ -679,6 +932,136 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/my/links/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get_my_external_actions — List the authenticated user's open-in actions.
+         * @description Own open-in actions by app scope
+         */
+        get: operations["get_my_external_actions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/my/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get_my_reviews — List my reviews.
+         * @description Reviews authored by your Wodore reviewer key (including
+         *     foreign-subject ones after a future key import), annotated with
+         *     the Wodore hut slug where resolvable.
+         */
+        get: operations["get_my_reviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/my/reviews/identity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * export_review_identity — Export my review identity as a JWK.
+         * @description Returns the private EC P-256 JWK string (compatible with
+         *     MapComplete and mangrove.reviews import/export). This is the
+         *     user's private review identity — handle with care. Only
+         *     available after the first review submission.
+         */
+        get: operations["export_review_identity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/my/reviews/identity/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * import_review_identity — Import a review identity (JWK).
+         * @description Replaces the caller's current review key with the imported one.
+         *     Reviews signed with the imported key become editable/deletable
+         *     from Wodore. Reviews signed with a previous key become
+         *     unmanageable (re-import the old JWK to manage them).
+         */
+        post: operations["import_review_identity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/my/reviews/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get_reviewer_profile — Get my reviewer profile.
+         * @description The nickname appears on all reviews; the language is the
+         *     default for new reviews without an explicit language.
+         */
+        get: operations["get_reviewer_profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/my/reviews/profile/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * update_reviewer_profile — Update my reviewer profile.
+         * @description Change the display nickname and/or the default language.
+         *     Applies to future reviews; existing reviews are unchanged.
+         */
+        post: operations["update_reviewer_profile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/organizations/": {
         parameters: {
             query?: never;
@@ -705,6 +1088,52 @@ export interface paths {
         };
         /** get_organization — Get a single organization by its slug. */
         get: operations["get_organization"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/reviews/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * upload_review_photos — Upload photos for a review.
+         * @description Relays JPEG/PNG/GIF/WebP images to the Mangrove file server
+         *     (≤5 photos, ≤4.5 MB total). Returns the public
+         *     ``files.mangrove.reviews`` URLs to include in the review's
+         *     ``images[].src``. Wodore stores nothing — photos are
+         *     content-addressed and immutable upstream; unlisted photos are
+         *     deleted after a day.
+         */
+        post: operations["upload_review_photos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/reviews/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * get_reviews_summary_batch — Get review summaries for multiple huts.
+         * @description One locally computed aggregate per slug (≤50, sorted,
+         *     deduplicated) for map badges; zeroed for huts without reviews.
+         */
+        get: operations["get_reviews_summary_batch"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1094,6 +1523,13 @@ export interface components {
         };
         /** BaseModel */
         BaseModel: Record<string, never>;
+        /** BatchSummaryEnvelope */
+        BatchSummaryEnvelope: {
+            /** Count */
+            count: number;
+            /** Data */
+            data: components["schemas"]["ReviewSummaryOut"][];
+        };
         /**
          * CategoryKindRefSchema
          * @description The anchoring kind category of a place (preview-light).
@@ -2619,6 +3055,39 @@ export interface components {
             primitive: string | null;
         };
         /**
+         * IdentityExportOut
+         * @description The user's private JWK — the identity they can import elsewhere.
+         */
+        IdentityExportOut: {
+            /**
+             * Jwk
+             * @description Private EC P-256 JWK as a JSON string (compatible with MapComplete and mangrove.reviews import/export). Handle with care — this is the user's private review identity.
+             */
+            jwk: string;
+            /**
+             * Kid
+             * @description The public key (PEM) — the reviewer's identity on the dataset
+             */
+            kid: string;
+            /**
+             * Nickname
+             * @description The reviewer profile nickname associated with this key
+             * @default null
+             */
+            nickname: string | null;
+        };
+        /**
+         * IdentityImportIn
+         * @description Import an existing JWK to replace the caller's review identity.
+         */
+        IdentityImportIn: {
+            /**
+             * Jwk
+             * @description Private EC P-256 JWK as a JSON string (from MapComplete, mangrove.reviews, or a previous export)
+             */
+            jwk: string;
+        };
+        /**
          * ImageAttributionSchema
          * @description Ready-to-display attribution.
          */
@@ -3223,6 +3692,19 @@ export interface components {
          * @enum {string}
          */
         MediaUrlModeEnum: "no" | "relative" | "absolute";
+        /** MergeRequestOut */
+        MergeRequestOut: {
+            /**
+             * Id
+             * @description Merge request id
+             */
+            id: number;
+            /**
+             * State
+             * @description Review state (new/done/rejected)
+             */
+            state: string;
+        };
         /**
          * MultiLineString
          * @description MultiLineString Model
@@ -3312,6 +3794,145 @@ export interface components {
              * @enum {string}
              */
             type: "MultiPolygon";
+        };
+        /**
+         * MyReviewOut
+         * @description Own review annotated with the Wodore hut (absent for foreign subjects).
+         */
+        MyReviewOut: {
+            /**
+             * Created
+             * @description Issuance time (ISO 8601, UTC)
+             */
+            created: string;
+            /**
+             * Experience Context
+             * @default null
+             */
+            experience_context: string | null;
+            /**
+             * Hut Slug
+             * @description Wodore hut slug, when resolvable
+             * @default null
+             */
+            hut_slug: string | null;
+            /** Images */
+            images?: components["schemas"]["ReviewImageOut"][];
+            /**
+             * Is Affiliated
+             * @default false
+             */
+            is_affiliated: boolean;
+            /**
+             * Is Personal Experience
+             * @default false
+             */
+            is_personal_experience: boolean;
+            /**
+             * Language
+             * @description Language of the opinion (BCP 47)
+             * @default null
+             */
+            language: string | null;
+            /**
+             * License
+             * @description License of this review's content (SPDX / CC label)
+             * @default CC-BY-4.0
+             */
+            license: string;
+            /**
+             * Link
+             * @description Attribution link to the review's source page
+             * @default null
+             */
+            link: string | null;
+            /**
+             * Nickname
+             * @description Reviewer nickname
+             * @default null
+             */
+            nickname: string | null;
+            /**
+             * Opinion
+             * @description Review text
+             * @default null
+             */
+            opinion: string | null;
+            /**
+             * Rating
+             * @description 0–100 likelihood to recommend
+             * @default null
+             */
+            rating: number | null;
+            /**
+             * Signature
+             * @description Review signature (maresi id or provider id)
+             */
+            signature: string;
+            /**
+             * Source
+             * @description Review source (mangrove | refuges.info)
+             * @default mangrove
+             */
+            source: string;
+        };
+        /**
+         * NearMemberSchema
+         * @description One place row — every member is fields-gated (absent = not
+         *     requested, never null-padded).
+         */
+        NearMemberSchema: {
+            /**
+             * Category Identifier
+             * @default null
+             */
+            category_identifier: string | null;
+            /**
+             * Color
+             * @default null
+             */
+            color: string | null;
+            /**
+             * Distance
+             * @default null
+             */
+            distance: number | null;
+            /**
+             * Elevation
+             * @default null
+             */
+            elevation: number | null;
+            /**
+             * Importance
+             * @default null
+             */
+            importance: number | null;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Parent Color
+             * @default null
+             */
+            parent_color: string | null;
+            /**
+             * Slug
+             * @default null
+             */
+            slug: string | null;
+        };
+        /**
+         * NearResponseSchema
+         * @description ``data`` rows plus ``count`` — total matches BEFORE limit, so a
+         *     client knows whether ``show more`` (offset) has anything left.
+         */
+        NearResponseSchema: {
+            /** Count */
+            count: number;
+            /** Data */
+            data: components["schemas"]["NearMemberSchema"][];
         };
         /**
          * OccupancyStatusEnum
@@ -3491,6 +4112,25 @@ export interface components {
             } | null;
         };
         /**
+         * PhotoUploadOut
+         * @description Uploaded photo: the src to include in the review's images[].
+         */
+        PhotoUploadOut: {
+            /**
+             * Src
+             * @description Public URL on files.mangrove.reviews (content-addressed, immutable)
+             */
+            src: string;
+        };
+        /** PhotoUploadResponse */
+        PhotoUploadResponse: {
+            /**
+             * Images
+             * @description Uploaded photos, upload order
+             */
+            images: components["schemas"]["PhotoUploadOut"][];
+        };
+        /**
          * PlaceMetaSchema
          * @description Minimal place metadata for edge meta-tag injection.
          */
@@ -3628,6 +4268,14 @@ export interface components {
             number,
             number
         ];
+        /** ReportOut */
+        ReportOut: {
+            /**
+             * Status
+             * @description Report relay status
+             */
+            status: string;
+        };
         /**
          * ReservationStatusEnum
          * @description Enum with reservation status.
@@ -3643,6 +4291,367 @@ export interface components {
             id: number;
             /** Message */
             message: string;
+        };
+        /**
+         * ReviewEditIn
+         * @description Edit body: at least one of rating/opinion present.
+         */
+        ReviewEditIn: {
+            /**
+             * Experience Context
+             * @default null
+             */
+            experience_context: string | null;
+            /**
+             * Images
+             * @description Up to 5 images
+             * @default null
+             */
+            images: components["schemas"]["ReviewImageIn"][] | null;
+            /**
+             * Is Affiliated
+             * @description Affiliation with the hut's operator (flag sent only when true)
+             * @default null
+             */
+            is_affiliated: boolean | null;
+            /**
+             * Is Personal Experience
+             * @description Direct personal experience (flag sent only when true)
+             * @default null
+             */
+            is_personal_experience: boolean | null;
+            /**
+             * Language
+             * @default null
+             */
+            language: string | null;
+            /**
+             * Nickname
+             * @default null
+             */
+            nickname: string | null;
+            /**
+             * Opinion
+             * @description Review text (≤1000 chars)
+             * @default null
+             */
+            opinion: string | null;
+            /**
+             * Rating
+             * @description Likelihood to recommend, 0–100
+             * @default null
+             */
+            rating: number | null;
+        };
+        /**
+         * ReviewImageIn
+         * @description MaReSt ``images[]`` input item.
+         */
+        ReviewImageIn: {
+            /**
+             * Label
+             * @description Alt text for the image (≤50 chars)
+             * @default null
+             */
+            label: string | null;
+            /**
+             * Src
+             * @description Public https URL of the image
+             */
+            src: string;
+        };
+        /**
+         * ReviewImageOut
+         * @description Served image (allowlist-filtered).
+         */
+        ReviewImageOut: {
+            /**
+             * Label
+             * @description Alt text
+             * @default null
+             */
+            label: string | null;
+            /**
+             * Src
+             * @description Image URL (https, allowlisted host)
+             */
+            src: string;
+        };
+        /**
+         * ReviewMergeRequestIn
+         * @description Merge-request body: a target identifier plus context.
+         */
+        ReviewMergeRequestIn: {
+            /**
+             * Link
+             * @description Supporting link (e.g. the other listing)
+             * @default null
+             */
+            link: string | null;
+            /**
+             * Note
+             * @description Why these reviews belong together
+             * @default
+             */
+            note: string;
+            /**
+             * Target
+             * @description Subject URI, hut slug or URL to merge with
+             */
+            target: string;
+        };
+        /**
+         * ReviewOut
+         * @description One served review (Mangrove or a read-only provider).
+         */
+        ReviewOut: {
+            /**
+             * Created
+             * @description Issuance time (ISO 8601, UTC)
+             */
+            created: string;
+            /**
+             * Experience Context
+             * @default null
+             */
+            experience_context: string | null;
+            /** Images */
+            images?: components["schemas"]["ReviewImageOut"][];
+            /**
+             * Is Affiliated
+             * @default false
+             */
+            is_affiliated: boolean;
+            /**
+             * Is Personal Experience
+             * @default false
+             */
+            is_personal_experience: boolean;
+            /**
+             * Language
+             * @description Language of the opinion (BCP 47)
+             * @default null
+             */
+            language: string | null;
+            /**
+             * License
+             * @description License of this review's content (SPDX / CC label)
+             * @default CC-BY-4.0
+             */
+            license: string;
+            /**
+             * Link
+             * @description Attribution link to the review's source page
+             * @default null
+             */
+            link: string | null;
+            /**
+             * Nickname
+             * @description Reviewer nickname
+             * @default null
+             */
+            nickname: string | null;
+            /**
+             * Opinion
+             * @description Review text
+             * @default null
+             */
+            opinion: string | null;
+            /**
+             * Rating
+             * @description 0–100 likelihood to recommend
+             * @default null
+             */
+            rating: number | null;
+            /**
+             * Signature
+             * @description Review signature (maresi id or provider id)
+             */
+            signature: string;
+            /**
+             * Source
+             * @description Review source (mangrove | refuges.info)
+             * @default mangrove
+             */
+            source: string;
+        };
+        /**
+         * ReviewReplyIn
+         * @description Reply body: rating (helpfulness) and/or opinion (text) + images.
+         */
+        ReviewReplyIn: {
+            /**
+             * Images
+             * @description Up to 5 images (https URLs)
+             * @default null
+             */
+            images: components["schemas"]["ReviewImageIn"][] | null;
+            /**
+             * Opinion
+             * @description Reply text
+             * @default null
+             */
+            opinion: string | null;
+            /**
+             * Rating
+             * @description Helpfulness rating of the parent review
+             * @default null
+             */
+            rating: number | null;
+        };
+        /**
+         * ReviewReportIn
+         * @description Abuse report body: the reason is required.
+         */
+        ReviewReportIn: {
+            /**
+             * Opinion
+             * @description Reason for the report
+             */
+            opinion: string;
+        };
+        /**
+         * ReviewSubmitIn
+         * @description Review submission body (rating and/or opinion; unknown keys 4xx).
+         */
+        ReviewSubmitIn: {
+            /**
+             * Experience Context
+             * @default null
+             */
+            experience_context: string | null;
+            /**
+             * Images
+             * @description Up to 5 images
+             * @default null
+             */
+            images: components["schemas"]["ReviewImageIn"][] | null;
+            /**
+             * Is Affiliated
+             * @description Affiliation with the hut's operator (flag sent only when true)
+             * @default null
+             */
+            is_affiliated: boolean | null;
+            /**
+             * Is Personal Experience
+             * @description Direct personal experience (flag sent only when true)
+             * @default null
+             */
+            is_personal_experience: boolean | null;
+            /**
+             * Language
+             * @default null
+             */
+            language: string | null;
+            /**
+             * Nickname
+             * @default null
+             */
+            nickname: string | null;
+            /**
+             * Opinion
+             * @description Review text (≤1000 chars)
+             * @default null
+             */
+            opinion: string | null;
+            /**
+             * Rating
+             * @description Likelihood to recommend, 0–100
+             * @default null
+             */
+            rating: number | null;
+        };
+        /**
+         * ReviewSummaryOut
+         * @description Locally computed aggregate (design D6).
+         */
+        ReviewSummaryOut: {
+            /**
+             * Count
+             * @description Visible reviews
+             */
+            count: number;
+            /**
+             * Opinion Count
+             * @description Reviews carrying an opinion
+             */
+            opinion_count: number;
+            /**
+             * Positive Count
+             * @description Ratings above 50
+             */
+            positive_count: number;
+            /**
+             * Rating Count
+             * @description Reviews carrying a rating
+             */
+            rating_count: number;
+            /**
+             * Rating Mean
+             * @description Mean rating over rated reviews
+             * @default null
+             */
+            rating_mean: number | null;
+            /** Slug */
+            slug: string;
+        };
+        /**
+         * ReviewerProfileOut
+         * @description The reviewer's profile defaults.
+         */
+        ReviewerProfileOut: {
+            /**
+             * Language
+             * @description Default language for reviews (BCP 47)
+             * @default null
+             */
+            language: string | null;
+            /**
+             * Nickname
+             * @description Public display name in reviews
+             */
+            nickname: string;
+        };
+        /**
+         * ReviewerProfilePatchIn
+         * @description Update the reviewer's profile defaults.
+         */
+        ReviewerProfilePatchIn: {
+            /**
+             * Language
+             * @description Default language (BCP 47)
+             * @default null
+             */
+            language: string | null;
+            /**
+             * Nickname
+             * @description New display name
+             * @default null
+             */
+            nickname: string | null;
+        };
+        /**
+         * ReviewsEnvelope
+         * @description Collection envelope with dataset license/attribution.
+         */
+        ReviewsEnvelope: {
+            /**
+             * Attribution
+             * @description Dataset attribution URL
+             */
+            attribution: string;
+            /**
+             * Count
+             * @description Total visible reviews (after filters)
+             */
+            count: number;
+            /** Data */
+            data: components["schemas"]["ReviewOut"][];
+            /**
+             * License
+             * @description Dataset license (SPDX)
+             */
+            license: string;
         };
         /**
          * SymbolValue
@@ -3905,9 +4914,7 @@ export interface operations {
                     "Cache-Control": string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Found */
             302: {
@@ -3916,9 +4923,7 @@ export interface operations {
                     Location: string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Raised when request components cannot be parsed */
             400: {
@@ -3978,9 +4983,7 @@ export interface operations {
                     "Cache-Control": string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Found */
             302: {
@@ -3989,9 +4992,7 @@ export interface operations {
                     Location: string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Raised when request components cannot be parsed */
             400: {
@@ -4155,14 +5156,26 @@ export interface operations {
             /** @description Raised when throttling rate was hit */
             429: {
                 headers: {
-                    /** @description Indicates how long the user agent should wait before making a follow-up request */
-                    "Retry-After": string;
-                    /** @description The maximum number of requests permitted in the current time window */
-                    "X-RateLimit-Limit": string;
-                    /** @description The number of requests remaining in the current time window */
-                    "X-RateLimit-Remaining": string;
-                    /** @description The number of seconds until the current rate limit window resets */
-                    "X-RateLimit-Reset": string;
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -4401,7 +5414,7 @@ export interface operations {
                 types?: string[] | null;
                 /** @description Filter by parent category slugs (e.g., 'terrain', 'transport') */
                 categories?: string[] | null;
-                /** @description Filter by super-root domain: 'amenity', 'admin' or 'natural' (the place's domain member; a 'map.' prefix is tolerated) */
+                /** @description Filter by super-root domain: 'amenity', 'admin', 'natural' or 'transport' (the place's domain member; a 'map.' prefix is tolerated) */
                 domain?: string[] | null;
                 /** @description Filter by kind category — identifiers ('accommodation.hut') or slugs ('hut') */
                 kind?: string[] | null;
@@ -4519,7 +5532,7 @@ export interface operations {
                 types?: string[] | null;
                 /** @description Filter by parent category slugs (e.g., 'terrain', 'transport') */
                 categories?: string[] | null;
-                /** @description Filter by super-root domain: 'amenity', 'admin' or 'natural' (the place's domain member; a 'map.' prefix is tolerated) */
+                /** @description Filter by super-root domain: 'amenity', 'admin', 'natural' or 'transport' (the place's domain member; a 'map.' prefix is tolerated) */
                 domain?: string[] | null;
                 /** @description Filter by kind category — identifiers ('accommodation.hut') or slugs ('hut') */
                 kind?: string[] | null;
@@ -4714,6 +5727,91 @@ export interface operations {
             };
         };
     };
+    near_geoplaces: {
+        parameters: {
+            query: {
+                /** @description Select language code: de, en, fr, it. */
+                lang?: string;
+                /** @description Latitude of the clicked feature/point */
+                lat: number;
+                /** @description Longitude of the clicked feature/point */
+                lon: number;
+                /** @description CLUSTER MODE: the TILE zoom the clicked feature comes from (integer, not the fractional map zoom). Snap to the tile function's grid at that zoom and return the anchor cell's clustered members. Present z wins over radius. */
+                z?: number | null;
+                /** @description PROXIMITY MODE (when z is absent): search radius in meters, silently capped at 50000. Ignored when z is given. */
+                radius?: number | null;
+                /** @description Category subtree slug(s), comma-separated — the SAME value the tiles URL carries in category_tree= (own/parent/grandparent ancestor match) */
+                category_tree?: string | null;
+                /** @description Exact primary-category identifier of the clicked cluster feature (its category_identifier tile property) — pins the member list to that one cluster when a grid cell holds several categories */
+                category_identifier?: string | null;
+                /** @description EXACT cluster pin: the clicked feature's cell_x tile property. MVT quantization of the anchor (~±10 m at z9) can cross a 50 m floor-cell boundary, so anchor snapping alone cannot reproduce singleton membership at the hybrid floor — passing the emitted cell ids makes the member set exact by construction. Falls back to anchor snapping when absent. */
+                cell_x?: number | null;
+                /** @description EXACT cluster pin: the clicked feature's cell_y tile property (see cell_x). */
+                cell_y?: number | null;
+                /** @description Comma-separated property allowlist (tiles' fields semantics; unknown tokens ignored). Default: category_identifier,color,elevation,importance,name,parent_color,slug. Opt-in extra: distance (meters from lat/lon). */
+                fields?: string | null;
+                /** @description Result ordering, single key: importance (desc — cluster mode default), distance (asc — proximity mode default), name (asc, language-resolved) */
+                order?: ("importance" | "distance" | "name") | null;
+                /** @description Maximum results */
+                limit?: number;
+                /** @description Skip for a light show-more pager */
+                offset?: number;
+                /** @description Tile-parity cluster knob (see the tiles URL); default 6 */
+                cluster_max_zoom?: number | null;
+                /** @description Tile-parity cluster knob; default 2 */
+                cluster_low_zoom_offset?: number | null;
+                /** @description Tile-parity cluster knob; default 5000 */
+                cluster_radius_m?: number | null;
+                /** @description Tile-parity cluster knob; default 8 */
+                cluster_ref_zoom?: number | null;
+                /** @description Tile-parity cluster knob (hybrid-band graduation); default 50 */
+                importance_threshold?: number | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NearResponseSchema"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
     get_hut_availability_geojson: {
         parameters: {
             query?: {
@@ -4788,14 +5886,26 @@ export interface operations {
             /** @description Raised when throttling rate was hit */
             429: {
                 headers: {
-                    /** @description Indicates how long the user agent should wait before making a follow-up request */
-                    "Retry-After": string;
-                    /** @description The maximum number of requests permitted in the current time window */
-                    "X-RateLimit-Limit": string;
-                    /** @description The number of requests remaining in the current time window */
-                    "X-RateLimit-Remaining": string;
-                    /** @description The number of seconds until the current rate limit window resets */
-                    "X-RateLimit-Reset": string;
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -5014,9 +6124,7 @@ export interface operations {
                     "Last-Modified": string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Raised when request components cannot be parsed */
             400: {
@@ -5111,9 +6219,7 @@ export interface operations {
                     "Last-Modified": string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Raised when request components cannot be parsed */
             400: {
@@ -5256,9 +6362,7 @@ export interface operations {
                     "Last-Modified": string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Raised when request components cannot be parsed */
             400: {
@@ -5366,14 +6470,26 @@ export interface operations {
             /** @description Raised when throttling rate was hit */
             429: {
                 headers: {
-                    /** @description Indicates how long the user agent should wait before making a follow-up request */
-                    "Retry-After": string;
-                    /** @description The maximum number of requests permitted in the current time window */
-                    "X-RateLimit-Limit": string;
-                    /** @description The number of requests remaining in the current time window */
-                    "X-RateLimit-Remaining": string;
-                    /** @description The number of seconds until the current rate limit window resets */
-                    "X-RateLimit-Reset": string;
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -5450,14 +6566,26 @@ export interface operations {
             /** @description Raised when throttling rate was hit */
             429: {
                 headers: {
-                    /** @description Indicates how long the user agent should wait before making a follow-up request */
-                    "Retry-After": string;
-                    /** @description The maximum number of requests permitted in the current time window */
-                    "X-RateLimit-Limit": string;
-                    /** @description The number of requests remaining in the current time window */
-                    "X-RateLimit-Remaining": string;
-                    /** @description The number of seconds until the current rate limit window resets */
-                    "X-RateLimit-Reset": string;
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -5529,6 +6657,853 @@ export interface operations {
             };
         };
     };
+    get_hut_reviews: {
+        parameters: {
+            query?: {
+                /** @description Local pagination of the proxied review list. */
+                limit?: number;
+                /** @description Local pagination of the proxied review list. */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewsEnvelope"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when throttling rate was hit */
+            429: {
+                headers: {
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    create_review_merge_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        /** @description Merge-request body: a target identifier plus context. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewMergeRequestIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeRequestOut"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when throttling rate was hit */
+            429: {
+                headers: {
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    submit_hut_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        /** @description Review submission body (rating and/or opinion; unknown keys 4xx). */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewSubmitIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review write quota exceeded (see Retry-After). */
+            429: {
+                headers: {
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_hut_reviews_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewSummaryOut"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when throttling rate was hit */
+            429: {
+                headers: {
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    delete_hut_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+                /** @description Mangrove review signature */
+                signature: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The review belongs to another reviewer. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review write quota exceeded (see Retry-After). */
+            429: {
+                headers: {
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    edit_hut_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+                /** @description Mangrove review signature */
+                signature: string;
+            };
+            cookie?: never;
+        };
+        /** @description Edit body: at least one of rating/opinion present. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewEditIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description The review belongs to another reviewer. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review write quota exceeded (see Retry-After). */
+            429: {
+                headers: {
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_hut_review_replies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+                /** @description Mangrove review signature */
+                signature: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewsEnvelope"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when throttling rate was hit */
+            429: {
+                headers: {
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    reply_hut_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+                /** @description Mangrove review signature */
+                signature: string;
+            };
+            cookie?: never;
+        };
+        /** @description Reply body: rating (helpfulness) and/or opinion (text) + images. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewReplyIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review write quota exceeded (see Retry-After). */
+            429: {
+                headers: {
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    report_hut_review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Hut slug */
+                slug: string;
+                /** @description Mangrove review signature */
+                signature: string;
+            };
+            cookie?: never;
+        };
+        /** @description Abuse report body: the reason is required. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewReportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportOut"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when throttling rate was hit */
+            429: {
+                headers: {
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
     get_icons: {
         parameters: {
             query?: {
@@ -5581,12 +7556,130 @@ export interface operations {
                     "Last-Modified": string;
                     [name: string]: unknown;
                 };
+                content?: never;
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
                 content: {
-                    "application/json": null;
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_external_actions: {
+        parameters: {
+            query?: {
+                /** @description Select language code: de, en, fr, it. */
+                lang?: string;
+                /** @description Shared query params of the action list endpoints. */
+                kind?: string | null;
+                /** @description Shared query params of the action list endpoints. */
+                iso?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
                 };
             };
             /** @description Raised when request components cannot be parsed */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    render_external_action: {
+        parameters: {
+            query?: {
+                /** @description Select language code: de, en, fr, it. */
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Render endpoint path param: the backing link identifier. */
+                identifier: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when path parameters do not match */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5886,9 +7979,7 @@ export interface operations {
                     "Cache-Control": string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Found */
             302: {
@@ -5897,9 +7988,7 @@ export interface operations {
                     Location: string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Raised when request components cannot be parsed */
             400: {
@@ -6070,6 +8159,298 @@ export interface operations {
             };
         };
     };
+    get_my_external_actions: {
+        parameters: {
+            query?: {
+                /** @description Select language code: de, en, fr, it. */
+                lang?: string;
+                /** @description Shared query params of the action list endpoints. */
+                kind?: string | null;
+                /** @description Shared query params of the action list endpoints. */
+                iso?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_my_reviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyReviewOut"][];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    export_review_identity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityExportOut"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    import_review_identity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Import an existing JWK to replace the caller's review identity. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityImportIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityExportOut"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Import refused: current key has accepted reviews, or the JWK belongs to another account with reviews. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_reviewer_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewerProfileOut"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    update_reviewer_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Update the reviewer's profile defaults. */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewerProfilePatchIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewerProfileOut"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
     get_organizations: {
         parameters: {
             query?: {
@@ -6187,6 +8568,171 @@ export interface operations {
             };
             /** @description Raised when returned response does not match the response schema */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    upload_review_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoUploadResponse"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when throttling rate was hit */
+            429: {
+                headers: {
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    get_reviews_summary_batch: {
+        parameters: {
+            query: {
+                /** @description Comma-separated hut slugs (≤50, deduplicated and sorted) */
+                slugs: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchSummaryEnvelope"];
+                };
+            };
+            /** @description Raised when request components cannot be parsed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when provided `Accept` header cannot be satisfied */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when returned response does not match the response schema */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Raised when throttling rate was hit */
+            429: {
+                headers: {
+                    /**
+                     * @description Indicates how long the user agent should wait before making a follow-up request
+                     * @example 60
+                     */
+                    "Retry-After": number;
+                    /**
+                     * @description The maximum number of requests permitted in the current time window
+                     * @example 100
+                     */
+                    "X-RateLimit-Limit": number;
+                    /**
+                     * @description The number of requests remaining in the current time window
+                     * @example 10
+                     */
+                    "X-RateLimit-Remaining": number;
+                    /**
+                     * @description The number of seconds until the current rate limit window resets
+                     * @example 60
+                     */
+                    "X-RateLimit-Reset": number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Review service (Mangrove upstream) unavailable. Retry later. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6487,9 +9033,7 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Found */
             302: {
@@ -6498,9 +9042,7 @@ export interface operations {
                     Location: string;
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": null;
-                };
+                content?: never;
             };
             /** @description Raised when request components cannot be parsed */
             400: {

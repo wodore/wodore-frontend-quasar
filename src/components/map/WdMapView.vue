@@ -50,11 +50,9 @@ import {
 } from '@indoorequal/vue-maplibre-gl';
 
 import mapDraw from '@services/draw';
-import { currentLocale } from '@services/locale';
 import { getEnv } from '@services/runtimeEnv';
 import { storageGet } from '@services/storage';
-import { clientWodore } from '@clients/index';
-import { seedPlaceFromMap } from '@composables/usePlace';
+import { fetchAccommodationLocation, seedPlaceFromMap } from '@composables/usePlace';
 import { setMapBootPending } from '@composables/useRequestProgress';
 import { forcedGpuTier, GPU_TIER_FALLBACK, rendererProfile } from '@services/gpu-override';
 import { MAP_MIN_ZOOM } from '@stores/map/utils/map-constants';
@@ -1754,21 +1752,19 @@ async function selectHutBySlug(slug: string, isInitialLoad: boolean = false): Pr
     );
   }
 
-  // On initial load, always fetch from API to get accurate location
+  // On initial load, always look the location up (geoplace-first, the
+  // same request the sheet uses) to get the accurate position
   // Set initial map center/zoom so map loads at correct position
   if (isInitialLoad) {
-    console.debug(`[selectHutBySlug] Initial load, fetching from API to set initial map position`);
+    console.debug(
+      `[selectHutBySlug] Initial load, looking up location to set initial map position`
+    );
 
     try {
-      const { data } = await clientWodore.GET('/v1/huts/{slug}', {
-        params: {
-          path: { slug },
-          query: { lang: currentLocale() },
-        },
-      });
+      const location = await fetchAccommodationLocation(slug);
 
-      if (data?.location) {
-        const lngLat: LngLatLike = [data.location.lon, data.location.lat];
+      if (location) {
+        const lngLat: LngLatLike = [location.lon, location.lat];
 
         // Set reactive map center and zoom (for initial map render)
         mapCenter.value = lngLat;
@@ -1815,7 +1811,7 @@ async function selectHutBySlug(slug: string, isInitialLoad: boolean = false): Pr
         return;
       }
     } catch (error) {
-      console.error(`[selectHutBySlug] Error fetching hut from API:`, error);
+      console.error(`[selectHutBySlug] Error looking up the place location:`, error);
     }
   }
 
@@ -1853,19 +1849,15 @@ async function selectHutBySlug(slug: string, isInitialLoad: boolean = false): Pr
 
     console.debug(`[selectHutBySlug] Hut found in features, selected`);
   } else {
-    // Hut not in vector tiles, fetch from API
-    console.debug(`[selectHutBySlug] Hut not in features, fetching from API`);
+    // Place not in vector tiles, look its location up (geoplace-first,
+    // shared with the sheet) and fly there
+    console.debug(`[selectHutBySlug] Place not in features, looking up location`);
 
     try {
-      const { data } = await clientWodore.GET('/v1/huts/{slug}', {
-        params: {
-          path: { slug },
-          query: { lang: currentLocale() },
-        },
-      });
+      const location = await fetchAccommodationLocation(slug);
 
-      if (data?.location) {
-        const lngLat: LngLatLike = [data.location.lon, data.location.lat];
+      if (location) {
+        const lngLat: LngLatLike = [location.lon, location.lat];
 
         // Fly to location (which will load tiles and feature)
         smartFlyToHut(mapRef.map, lngLat, false);
@@ -1893,7 +1885,7 @@ async function selectHutBySlug(slug: string, isInitialLoad: boolean = false): Pr
         }, 1500); // Wait for tiles to load
       }
     } catch (error) {
-      console.error(`[selectHutBySlug] Error fetching hut from API:`, error);
+      console.error(`[selectHutBySlug] Error looking up the place location:`, error);
       selectedHutFeature.value = undefined;
     }
   }
@@ -1907,19 +1899,18 @@ watch(
       // Determine if this is initial page load (no previous selection)
       const isInitialLoad = !oldSlug && !selectedHutFeature.value;
 
-      // On initial load, fetch from API BEFORE map loads
+      // On initial load, look the location up BEFORE map loads — through
+      // the accommodation entry (geoplace detail first, huts model only on
+      // a 404), sharing the request with the sheet
       if (isInitialLoad) {
-        console.debug(`[route watch] Initial load, fetching hut location before map loads`);
+        console.debug(`[route watch] Initial load, looking up place location before map loads`);
 
-        // Fetch from API (non-blocking)
-        clientWodore
-          .GET('/v1/huts/{slug}', {
-            params: { path: { slug: newSlug }, query: { lang: currentLocale() } },
-          })
-          .then(({ data }) => {
-            if (!data?.location) return;
+        // Look up (non-blocking)
+        fetchAccommodationLocation(newSlug)
+          .then(location => {
+            if (!location) return;
 
-            const lngLat: LngLatLike = [data.location.lon, data.location.lat];
+            const lngLat: LngLatLike = [location.lon, location.lat];
 
             if (mapRef.map) {
               // Map is already loaded, use smartFlyToHut with padding
@@ -1982,7 +1973,7 @@ watch(
             }, 500);
           })
           .catch(error => {
-            console.error(`[route watch] Error fetching hut:`, error);
+            console.error(`[route watch] Error looking up the place location:`, error);
           });
 
         // Don't call selectHutBySlug for initial load, we handle it above
