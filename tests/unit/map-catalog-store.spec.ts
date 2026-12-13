@@ -289,7 +289,6 @@ const catalogFor = (mtbModified: string | undefined, extraLayer?: Record<string,
 
 const styleFetches: string[] = [];
 const catalogFetch = vi.fn();
-const slotsFetch = vi.fn();
 const styleFetch = vi.fn();
 
 vi.mock('@services/locale', async importOriginal => {
@@ -302,7 +301,6 @@ vi.mock('@services/map-catalog', async importOriginal => {
   return {
     ...actual,
     fetchMapCatalog: (...args: unknown[]) => catalogFetch(...(args as [])),
-    fetchMapSlots: (...args: unknown[]) => slotsFetch(...(args as [])),
     fetchMapStyle: (url: string) => {
       styleFetches.push(url);
       return styleFetch(url);
@@ -338,13 +336,7 @@ describe('map catalog store (layers snapshot + versioned style URLs)', () => {
     bookingsSourceStub = geojsonBookingsStub;
     mapListeners.clear();
     catalogFetch.mockReset();
-    slotsFetch.mockReset();
     styleFetch.mockReset();
-    catalogFetch.mockReset();
-    slotsFetch.mockResolvedValue([
-      { slug: 'background', label: 'Background', order: 0 },
-      { slug: 'ways', label: 'Ways', order: 1 },
-    ]);
     styleFetch.mockImplementation(async (url: string) =>
       url.includes('mode=tokenized')
         ? structuredClone(MTB_TOKENIZED)

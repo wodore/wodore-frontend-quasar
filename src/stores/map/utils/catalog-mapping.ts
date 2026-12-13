@@ -5,10 +5,10 @@
  * mapping: fetching, the persistence cache and version sync live in
  * map-catalog-store / basemap-store.
  *
- * The backend owns the catalog — no factory fallbacks, no slug aliases.
- * Persisted basemap-name renames keep pre-catalog selections resolving
- * (design.md D4), and the slot/anchor tables preserve the render order
- * for anchors the seed does not carry yet (design.md D6).
+ * The backend owns the catalog — no factory fallbacks, no slug aliases,
+ * and slots plus per-slot basemap anchors come straight from the seeded
+ * catalog (wodore-backend #615). Persisted basemap-name renames keep
+ * pre-catalog selections resolving (design.md D4).
  */
 import type { LayerSpecification, StyleSpecification } from 'maplibre-gl';
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
@@ -39,42 +39,18 @@ export const RENAMED_BASEMAP_SLUGS: Record<string, string> = {
   'Satellite Hybrid': 'maptiler-hybrid',
 };
 
-// ── Slot / anchor transition tables (design.md D6) ──────────────────────
+// ── Catalog slots & legacy basemap fallbacks ────────────────────────────
 
 /**
- * Catalog slot → app anchor name. `background`/`ways` are seeded slots;
- * `places` (data overlays under town labels) and `routes` (route lines
- * under all labels) exist client-side until the backend seeds them.
+ * Catalog slot → app insertion anchor name. Slots (background < routes <
+ * places < ways) and per-slot basemap anchors are backend-owned catalog
+ * data since wodore-backend #615.
  */
 const SLOT_TO_ONLAYER: Record<string, LayerNames> = {
   background: 'background',
   ways: 'ways',
   places: 'places',
   routes: 'routes',
-};
-
-/**
- * Layers whose catalog slot differs from the app anchor while the seed
- * lacks the `places` slot (huts renders below rank-2 town labels today).
- * Applied only when the catalog does not define the target slot.
- */
-const SLOT_OVERRIDES: Record<string, LayerNames> = {
-  huts: 'places',
-};
-
-/**
- * Basemap anchors the seed does not carry yet — merged UNDER the
- * catalog's `anchors` (catalog wins per slot). mtk: huts under
- * rank-2 town labels, route lines under every symbol layer.
- */
-export const LEGACY_BASEMAP_ANCHORS: Record<
-  string,
-  Partial<Record<LayerNames, { before: string | undefined }>>
-> = {
-  'wd-outdoor-base-mtk': {
-    places: { before: 'place_point_label_rank_2' },
-    routes: { before: 'wd-station-label' },
-  },
 };
 
 /** Legacy fallback targets for basemaps without a catalog `fallback`. */
@@ -350,12 +326,9 @@ export interface OverlayStyleBundle {
  */
 export function mapCatalogOverlay(
   layer: MapCatalogLayer,
-  slotSlugs: Set<string>,
   styles: OverlayStyleBundle
 ): OverlaySwitchItem {
-  let onLayer: LayerNames = SLOT_TO_ONLAYER[layer.slot ?? 'ways'] ?? 'ways';
-  const override = SLOT_OVERRIDES[layer.slug];
-  if (override && !slotSlugs.has(override)) onLayer = override;
+  const onLayer: LayerNames = SLOT_TO_ONLAYER[layer.slot ?? 'ways'] ?? 'ways';
 
   const values = authoredParameterValues(layer.parameters ?? []);
   // Resolved style: tokens already substituted at fetch time when the
@@ -426,18 +399,10 @@ export function mapCatalogBasemap(
     ways: { before: undefined },
     background: { before: undefined },
   };
-  const legacy = LEGACY_BASEMAP_ANCHORS[layer.slug];
   for (const [slot, opts] of Object.entries(layer.anchors ?? {})) {
     const onLayer = SLOT_TO_ONLAYER[slot];
     if (!onLayer) continue;
     anchors[onLayer] = { before: opts?.before ?? undefined };
-  }
-  if (legacy) {
-    for (const [onLayer, opts] of Object.entries(legacy)) {
-      if (!(onLayer in (layer.anchors ?? {}))) {
-        anchors[onLayer as LayerNames] = opts as { before: string | undefined };
-      }
-    }
   }
   const coverage =
     layer.coverage_bbox && layer.coverage_bbox.length === 4

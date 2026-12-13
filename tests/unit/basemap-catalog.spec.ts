@@ -135,21 +135,34 @@ describe('mapCatalogBasemap (resolved layers entries)', () => {
     expect(item.img).toBe('thumb.png');
   });
 
-  it('merges legacy anchors under catalog anchors for the mtk basemap', () => {
+  it('maps catalog anchors verbatim for the mtk basemap and defaults missing anchors', () => {
     const item = mapCatalogBasemap(
       layer({
         slug: 'wd-outdoor-base-mtk',
         fallback: 'wd-outdoor-base-ofm',
-        anchors: { ways: { before: null }, background: { before: null } },
+        anchors: {
+          ways: { before: null },
+          background: { before: null },
+          places: { before: 'place_point_label_rank_2' },
+          routes: { before: 'wd-station-label' },
+        },
       }),
       '/style'
     );
     expect(item.fallback).toBe('wd-outdoor-base-ofm');
-    // Catalog anchors win for their slots…
     expect(item.layers.ways.before).toBeUndefined();
-    // …legacy anchors fill the slots the seed does not carry
+    expect(item.layers.background.before).toBeUndefined();
     expect(item.layers.places?.before).toBe('place_point_label_rank_2');
     expect(item.layers.routes?.before).toBe('wd-station-label');
+
+    const withoutAnchors = mapCatalogBasemap(
+      layer({ slug: 'wd-outdoor-base-mtk', anchors: null }),
+      '/style'
+    );
+    expect(withoutAnchors.layers).toEqual({
+      ways: { before: undefined },
+      background: { before: undefined },
+    });
   });
 
   it('keeps the legacy auto-switch chain for the hill variants', () => {
