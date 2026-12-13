@@ -49,8 +49,14 @@ const selectedDateISO = computed(() => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 });
 
+// The request starts only once the payload says the place HAS availability
+// (`has_availability === true`, the same gate the availability strip
+// uses): geoplace-backed places carry the explicit false and never spend
+// a /v1/huts/…/availability request (a guaranteed 404 for their slugs).
+// Huts keep their briefing — the tile seed paints the flag on map clicks,
+// so the common path fires as early as before.
 const { status: availStatus } = useHutAvailabilityStatus(
-  computed(() => props.slug),
+  computed(() => (place.value?.has_availability === true ? props.slug : undefined)),
   selectedDateISO
 );
 

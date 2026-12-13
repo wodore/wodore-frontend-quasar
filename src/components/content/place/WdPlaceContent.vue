@@ -3,7 +3,7 @@ import { ref, computed } from 'vue';
 import { copyToClipboard } from 'quasar';
 import { useIntersectionObserver, useOnline } from '@vueuse/core';
 import { usePlace } from '@composables/usePlace';
-import { useHutImages } from '@composables/useHutImages';
+import { useAccommodationImages } from '@composables/useHutImages';
 import { schemasWodore } from '@clients/index';
 import { useHutsStore } from '@stores/huts-store';
 import { storeToRefs } from 'pinia';
@@ -61,8 +61,19 @@ const placeErrorHintKey = computed(() => {
   }
 });
 
-// Fetch images (important for UX, loaded immediately)
-const { images, loading: imagesLoading } = useHutImages(computed(() => props.slug));
+// Fetch images (important for UX, loaded immediately once the source is
+// known): geoplace-backed places read the unified place images endpoint,
+// hut-backed ones keep the hut endpoint — the payload's `source` decides
+// (painted instantly by the tile seed on map clicks; a deep link waits
+// for the detail, the reserved gallery slot shows its skeleton meanwhile).
+// Author credits ride on the images; no copyright/attribution line is
+// derived for geoplace-backed places (owner decision).
+const { images, loading: imagesLoading } = useAccommodationImages(
+  computed(() => {
+    const source = place.value?.source;
+    return source && props.slug ? { slug: props.slug, source } : null;
+  })
+);
 
 // Weather section (lazy loaded when visible)
 const weatherSection = ref<HTMLElement>();

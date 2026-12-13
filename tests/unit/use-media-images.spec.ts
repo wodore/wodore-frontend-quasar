@@ -17,7 +17,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { computed, effectScope, nextTick, ref } from 'vue';
 import { createPinia, setActivePinia } from 'pinia';
-import type { Middleware } from 'openapi-fetch';
+import type { Middleware, MiddlewareCallbackParams } from 'openapi-fetch';
 
 // Minimal auth store stub: the client's auth middleware only reads
 // access_token; a full oidc store is unnecessary here.
@@ -49,17 +49,28 @@ vi.mock('openapi-fetch', () => ({
       fake.middlewares.push(middleware);
     },
     async GET(url: string, opts: { params?: { path?: Record<string, string> } }) {
-      const slug = opts?.params?.path?.hut_slug ?? '';
-      const request = new Request(`https://api.test${url.replace('{hut_slug}', slug)}`);
+      // Substitute every path template ({hut_slug}, {place_slug}, …)
+      const params = opts?.params?.path ?? {};
+      const concrete = url.replace(/\{[^}]+\}/g, name => params[name.slice(1, -1)] ?? '');
+      const request = new Request(`https://api.test${concrete}`);
       fake.getCalls.push(request.url);
+      // What openapi-fetch hands its middlewares (the real ones registered
+      // by the client read request/response only — never `options`).
+      const callbackParams = (): MiddlewareCallbackParams => ({
+        request,
+        schemaPath: url,
+        params: { path: params },
+        id: String(fake.getCalls.length),
+        options: {} as MiddlewareCallbackParams['options'],
+      });
       for (const middleware of fake.middlewares) {
         if (middleware.onRequest) {
-          await middleware.onRequest({ request, url, params: opts?.params });
+          await middleware.onRequest(callbackParams());
         }
       }
       for (const middleware of fake.middlewares) {
         if (middleware.onResponse) {
-          await middleware.onResponse({ request, url, response: new Response(), result: {} });
+          await middleware.onResponse({ ...callbackParams(), response: new Response() });
         }
       }
       return { data: imageCollection(), error: undefined };
@@ -178,6 +189,84 @@ describe('useMediaImages', () => {
     await settle();
     expect(fake.getCalls).toHaveLength(2);
     expect(fake.getCalls[1]).toContain('aarbiwak');
+    scope.stop();
+  });
+});
+
+// The accommodation sheet's gallery: geoplace-backed places read the
+// unified place images endpoint, hut-backed ones the hut endpoint — the
+// payload's `source` decides, and nothing is fetched before it is known
+// (owner 2026-12: geoplaces become the only source for accommodations;
+// the hut endpoint 404s for geoplace slugs and vice versa).
+describe('useAccommodationImages', () => {
+  type Target = { slug: string; source?: 'geoplace' | 'huts' } | null;
+
+  beforeEach(() => {
+    fake.getCalls = [];
+    fake.middlewares = [];
+    setActivePinia(createPinia());
+  });
+
+  it('reads the place images endpoint for geoplace-backed places (never the hut one)', async () => {
+    const { useAccommodationImages } = await import('@composables/useHutImages');
+    const scope = effectScope();
+    const { images, loading } = scope.run(() =>
+      useAccommodationImages(ref<Target>({ slug: 'baltscsac-6xpt4', source: 'geoplace' }))
+    )!;
+
+    await settle();
+
+    expect(fake.getCalls).toHaveLength(1);
+    expect(fake.getCalls[0]).toContain('/geo/images/place/baltscsac-6xpt4');
+    expect(fake.getCalls.some(url => url.includes('/geo/images/hut/'))).toBe(false);
+    expect(images.value).toHaveLength(1);
+    expect(loading.value).toBe(false);
+    scope.stop();
+  });
+
+  it('keeps the hut images endpoint for hut-backed places', async () => {
+    const { useAccommodationImages } = await import('@composables/useHutImages');
+    const scope = effectScope();
+    scope.run(() => useAccommodationImages(ref<Target>({ slug: 'aarbiwak', source: 'huts' })));
+
+    await settle();
+
+    expect(fake.getCalls).toHaveLength(1);
+    expect(fake.getCalls[0]).toContain('/geo/images/hut/aarbiwak');
+    expect(fake.getCalls.some(url => url.includes('/geo/images/place/'))).toBe(false);
+    scope.stop();
+  });
+
+  it('fetches nothing until the source is known, then follows it (deep link without a tile seed)', async () => {
+    const { useAccommodationImages } = await import('@composables/useHutImages');
+    const target = ref<Target>(null);
+    const scope = effectScope();
+    scope.run(() => useAccommodationImages(target));
+
+    await settle();
+    expect(fake.getCalls).toHaveLength(0);
+
+    target.value = { slug: 'baltscsac-6xpt4', source: 'geoplace' };
+    await settle();
+    expect(fake.getCalls).toHaveLength(1);
+    expect(fake.getCalls[0]).toContain('/geo/images/place/baltscsac-6xpt4');
+    scope.stop();
+  });
+
+  it('switches endpoint when the payload corrects the seed (exactly one request per source)', async () => {
+    const { useAccommodationImages } = await import('@composables/useHutImages');
+    const target = ref<Target>({ slug: 'baltscsac-6xpt4', source: 'huts' });
+    const scope = effectScope();
+    scope.run(() => useAccommodationImages(target));
+
+    await settle();
+    expect(fake.getCalls).toHaveLength(1);
+    expect(fake.getCalls[0]).toContain('/geo/images/hut/');
+
+    target.value = { slug: 'baltscsac-6xpt4', source: 'geoplace' };
+    await settle();
+    expect(fake.getCalls).toHaveLength(2);
+    expect(fake.getCalls[1]).toContain('/geo/images/place/baltscsac-6xpt4');
     scope.stop();
   });
 });

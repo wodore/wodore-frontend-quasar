@@ -75,6 +75,9 @@ const HUT_SLUGS = [
   'arben',
   'alp-de-fora',
   'baita-valmaggia',
+  // geoplace-backed (unified place detail; the entries above are
+  // hut-model slugs) — the accommodation sheet renders both the same way
+  'baltscsac-6xpt4',
 ];
 
 export default definePreview({
