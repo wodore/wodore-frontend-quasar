@@ -8,8 +8,6 @@
  *   `{data: [...], count: N}` envelope, ETag + revalidate-always
  *   caching (one online reload is always fresh — no cache-busting
  *   params, the browser revalidates via If-None-Match).
- * * `GET /v1/map/slots?lang=…` — `{data: [{slug, label, order}]}` —
- *   the render-slot list that left the layers payload (#331).
  * * `GET /v1/map/styles/{slug}.json?spec=&mode=` — the style itself:
  *   resolved by default (a plain MapLibre style any client can use),
  *   `?mode=tokenized` keeps `{{param}}` tokens for customizing
@@ -115,12 +113,6 @@ export interface MapCatalogLayer {
     }>;
     links?: Array<{ name: string; url: string }>;
   } | null;
-}
-
-export interface MapCatalogSlot {
-  slug: string;
-  label: string;
-  order: number;
 }
 
 /** `GET /v1/map/layers` response — the generic collection envelope
@@ -256,50 +248,11 @@ export function fetchMapCatalog(
   return promise;
 }
 
-/** In-session slot cache per lang — one request per locale per session. */
-const slotsCache = new Map<string, Promise<MapCatalogSlot[]>>();
-
-/**
- * Fetch the render-slot list (`GET /v1/map/slots`, backend #331) —
- * `{data: [{slug, label, order}]}`. Rejects with
- * MapCatalogUnavailableError; callers degrade to the seeded slot set.
- */
-export function fetchMapSlots(lang?: string): Promise<MapCatalogSlot[]> {
-  const locale = lang ?? currentLocale();
-  const cached = slotsCache.get(locale);
-  if (cached) return cached;
-  const promise = (async () => {
-    let lastError: unknown = 'empty response';
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const { data, error } = await clientWodore.GET('/v1/map/slots', {
-          params: { query: { lang: locale } },
-          signal: AbortSignal.timeout(CATALOG_FETCH_TIMEOUT_MS),
-        });
-        if (!error && data && Array.isArray(data.data)) {
-          // SAFETY: the generated slots response is a loose dict; the
-          // rows carry {slug, label, order} (backend #331 contract).
-          return data.data as unknown as MapCatalogSlot[];
-        }
-        lastError = error ?? 'empty response';
-      } catch (e) {
-        lastError = e;
-      }
-      if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 1500));
-    }
-    throw new MapCatalogUnavailableError(lastError);
-  })();
-  slotsCache.set(locale, promise);
-  promise.catch(() => slotsCache.delete(locale));
-  return promise;
-}
-
 /** Drop cached catalogs (e.g. before a tab-focus revalidation or a
  *  locale round trip) so the next fetch issues a conditional GET (the
  *  browser revalidates the ETag — cheap when unchanged). */
 export function clearMapCatalogCache(): void {
   catalogCache.clear();
-  slotsCache.clear();
 }
 
 // ── Style endpoint ───────────────────────────────────────────────────────
