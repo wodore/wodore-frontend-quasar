@@ -23,6 +23,7 @@ import { useBasemapStore, mapProfileForTier } from '@stores/map/basemap-store';
 import { useOverlayStore } from '@stores/map/overlay-store';
 import { useMapCatalogStore } from '@stores/map/map-catalog-store';
 import { startRevealLoop } from './reveal-scheduler';
+import { createPoiPlate } from './poi-selection-plate';
 
 // Non-WebGL fallback (POC): Leaflet + clustered hut dots, async-loaded
 // so the Leaflet chunk never downloads for WebGL users.
@@ -80,7 +81,7 @@ import {
 import { amenityClusterEntry } from '@selection/entries/amenity-cluster';
 import { fetchWhatsHere } from '@services/cluster-members';
 import { entryForNearPlace, nearPlaceTarget } from '@selection/near-places';
-import { useSelectionStore } from '@stores/map/selection-store';
+import { useSelectionStore, orderFromMapItems } from '@stores/map/selection-store';
 
 // MapLibre v6 resolves its web worker via import.meta.url, which breaks under
 // Vite's dependency optimization: the rewritten worker URL 404s and vector
@@ -716,6 +717,7 @@ function scheduleReveal(map: Map): void {
   revealDisposers.push(() => {
     unregisterMapProjector?.();
     applyFeatureHighlights([]); // engine teardown clears all highlights
+    poiPlate.reset(); // … and the plate's map is gone with it
   });
 }
 
@@ -1167,9 +1169,24 @@ function applyFeatureHighlights(handles: FeatureHandle[]): void {
   appliedHandles = handles;
 }
 
+// The POI selection plate (poi-selection-plate.ts): its ring is
+// feature-state, its icon twin a layer filter naming the selected slug.
+// Declared BEFORE the watcher below that reconciles it — a watcher
+// callback must never touch a `let` declared further down (TDZ the day
+// it becomes `immediate`).
+const poiPlate = createPoiPlate();
+
 // Controller-owned highlights: the store exposes an ARRAY (detail +
 // popup — the hut stays highlighted while its detail route is open,
-// even when a popup opens on top). Apply/clear all handles.
+// even when a popup opens on top). Apply/clear all handles, then align
+// the plate with the SAME truth: it lives exactly as long as a
+// highlight names the plated feature. This is the ONE clear path — a
+// popup toggled closed by a re-tap on the icon, a detail sheet closed
+// (✕ / back), a route left all change the highlights; the adapter never
+// clears the plate on its own (the empty-map tap used to be the only
+// path that reset the twin's filter, so the twin outlived the ring on
+// every other deselect — owner report 2026-12-17: "after deselection I
+// still see the larger and the smaller icon").
 watch(
   () => selectionStore.highlightRef,
   refs => {
@@ -1177,84 +1194,10 @@ watch(
       .map(r => r?.handle ?? null)
       .filter(Boolean) as FeatureHandle[];
     applyFeatureHighlights(handles);
-    // The POI plate follows the same truth. Its ring is feature-state
-    // (cleared above), but its icon twin is a LAYER FILTER naming the
-    // selected slug — reset it once no highlight names the plated
-    // feature: popup toggled closed by a re-tap on the icon, detail
-    // sheet closed (✕ / back), route left. The empty-map tap used to be
-    // the ONLY path that reset the filter, so the twin outlived the
-    // ring (owner report 2026-12-17: "after deselection I still see the
-    // larger and the smaller icon").
-    const plated = selectedPoiState;
     const map = mapRef.map;
-    if (map && plated && !handles.some(h => namesFeature(h, plated))) {
-      clearSelectedPoi(map as never);
-    }
+    if (map) poiPlate.reconcile(map, handles);
   }
 );
-
-// ── POI selection plate (backend `*-selected` circle + `*-selected-icon`
-// twin): the styles read feature-state { selected, color } and the
-// selected-icon layer's filter names the selected slug. One selection
-// at a time, cleared on popup close / new selection / empty tap.
-let selectedPoiState: { source: string; sourceLayer?: string; id: string | number } | null = null;
-
-/** Whether a highlight handle names the plated feature (source + source-layer + id). */
-function namesFeature(
-  handle: FeatureHandle,
-  state: { source: string; sourceLayer?: string; id: string | number }
-): boolean {
-  return (
-    handle.source === state.source &&
-    (handle.sourceLayer ?? undefined) === (state.sourceLayer ?? undefined) &&
-    String(handle.id) === String(state.id)
-  );
-}
-
-function clearSelectedPoi(map: Pick<Map, 'setFeatureState' | 'getLayer' | 'setFilter'>): void {
-  if (!selectedPoiState) return;
-  const prev = selectedPoiState;
-  selectedPoiState = null;
-  try {
-    map.setFeatureState({ ...prev } as never, { selected: false, color: null });
-  } catch {
-    /* source gone (overlay toggled off) */
-  }
-  const prevLayer = `${prev.source}-selected-icon`;
-  if (map.getLayer(prevLayer)) {
-    map.setFilter(prevLayer, ['==', ['get', 'slug'], '']);
-  }
-}
-
-function setSelectedPoi(
-  map: Pick<Map, 'setFeatureState' | 'getLayer' | 'setFilter'>,
-  feature: {
-    source?: string;
-    layer?: { source?: string };
-    sourceLayer?: string;
-    id?: string | number;
-    properties?: Record<string, unknown>;
-  } | null
-): void {
-  clearSelectedPoi(map);
-  if (!feature || feature.id === undefined || feature.id === null) return;
-  const source = String(feature.source ?? feature.layer?.source ?? '');
-  const state = { source, sourceLayer: feature.sourceLayer ?? undefined, id: feature.id };
-  const props = feature.properties ?? {};
-  try {
-    map.setFeatureState({ ...state } as never, {
-      selected: true,
-      color: typeof props.color === 'string' ? props.color : null,
-    });
-  } catch {
-    return;
-  }
-  const layer = `${source}-selected-icon`;
-  if (map.getLayer(layer)) {
-    map.setFilter(layer, ['==', ['get', 'slug'], String(props.slug ?? '')]);
-  }
-  selectedPoiState = state;
-}
 
 /** ONE global click handler — queries the derived claim layers at click
  *  time (safe across catalog epoch bumps; per-layer bindings go stale). */
@@ -1302,13 +1245,15 @@ function onMapClick(e: MapLayerEventType['click']): void {
   }
   if (features.length === 0) {
     // Click on empty map (NOT a drag — MapLibre's click event only fires
-    // on genuine clicks): dismiss an open popup (owner 2026-10-31) and
-    // clear the selection plate. NO what's-here probe on a plain tap
-    // (owner 2026-11): details of places whose layers are not active are
-    // the deliberate gesture — right-click / long-press — and the tap
-    // falls through to focus mode exactly as before the probe existed.
+    // on genuine clicks): dismiss an open popup (owner 2026-10-31). The
+    // selection plate follows the highlight watcher — no explicit clear
+    // here, so a ROUTED detail keeps its plate on an empty tap (owner
+    // 2026-11-01: the hut stays highlighted while its detail is open).
+    // NO what's-here probe on a plain tap (owner 2026-11): details of
+    // places whose layers are not active are the deliberate gesture —
+    // right-click / long-press — and the tap falls through to focus mode
+    // exactly as before the probe existed.
     if (selectionStore.popupTarget) selectionStore.closePopup();
-    clearSelectedPoi(map as never);
     return;
   }
   // SERVER-SIDE CLUSTERS first (amenity overlays): a `count > 1` feature
@@ -1325,8 +1270,9 @@ function onMapClick(e: MapLayerEventType['click']): void {
     // circle (the ±10px box rescued it) — cancel any pending focus-mode
     // timer, same as a resolved target below.
     cancelPendingTap();
-    // Cluster features carry no slug/id — the plate cannot name one.
-    clearSelectedPoi(map as never);
+    // Cluster features carry no slug/id — the plate cannot name one; a
+    // popup the cluster opens changes the highlights, and the watcher
+    // clears a plate those no longer name.
     handleClusterClick(map, clusterFeature);
     return;
   }
@@ -1341,7 +1287,11 @@ function onMapClick(e: MapLayerEventType['click']): void {
     if (selectionStore.popupTarget) selectionStore.closePopup();
     return;
   }
-  const first = items[0];
+  // The item openFromMap WILL open (importance-sorted first — stacked
+  // stops): everything below is derived from that same item, so the
+  // identity seed, the fly-to, the D12 prediction and the plate can
+  // never disagree with the popup that actually opens.
+  const first = orderFromMapItems(items)[0];
 
   // Legacy identity-seed parity (owner 2026-10): tile props + click
   // geometry paint the panel header before the details request resolves.
@@ -1360,9 +1310,11 @@ function onMapClick(e: MapLayerEventType['click']): void {
 
   // A click on the feature whose popup is already open TOGGLES it closed
   // (selection-store `open`, owner 2026-11-01), and so does the D12
-  // re-tap on a routed detail — the plate must follow, not be re-applied
-  // below (its ring was wiped by the highlight watcher while the twin's
-  // filter kept naming the slug).
+  // re-tap on a routed detail. The highlight watcher clears the plate on
+  // both; this guard is defence in depth that costs nothing: it keeps
+  // the popup toggle from setting a plate the watcher clears a microtask
+  // later, and the D12 case from re-plating until the (async) route
+  // commit lands — a deep-link-opened detail has no prior plate to clear.
   const popupWasOpen = selectionStore.popupTarget !== null;
   selectionStore.openFromMap(items);
   const togglesClosed = willToggleClose || (popupWasOpen && selectionStore.popupTarget === null);
@@ -1375,7 +1327,7 @@ function onMapClick(e: MapLayerEventType['click']): void {
         const p = (f.properties ?? {}) as Record<string, unknown>;
         return idProps.some(prop => String(p[prop] ?? '') === String(first.target.id));
       });
-  setSelectedPoi(map as never, (winner ?? null) as never);
+  poiPlate.set(map, winner ?? null);
 }
 
 /** WHAT'S HERE gesture (owner 2026-11): right-click / long-press —

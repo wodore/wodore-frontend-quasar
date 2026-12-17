@@ -10,7 +10,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createApp, nextTick } from 'vue';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import { createRouter, createMemoryHistory, type Router } from 'vue-router';
-import { useSelectionStore } from '@stores/map/selection-store';
+import { useSelectionStore, orderFromMapItems } from '@stores/map/selection-store';
 
 /** Last active highlight (the array holds detail + popup refs). */
 function lastHighlight(store: ReturnType<typeof useSelectionStore>) {
@@ -306,6 +306,38 @@ describe('selection store state machine', () => {
     // The claim-resolved entry travels with the routed target — a
     // props-poor map-click target must NOT be re-resolved via MatchSpec.
     expect(store.routedEntry).toBe(detailOnly);
+  });
+
+  it('openFromMap opens the item orderFromMapItems puts first — the map adapter derives the plate from the same one', async () => {
+    await router.push('/');
+    const store = instantiate(pinia, router);
+    const stop = (id: string, routes: number, name: string) => ({
+      ...target(id),
+      props: {
+        domain: 'amenity',
+        name,
+        stop_name: name,
+        routes: JSON.stringify(Array(routes).fill('x')),
+      },
+    });
+    // render order (topmost first) ≠ importance: a feed duplicate with 2
+    // lines draws on top of Zürich HB's 17
+    const items = [
+      { target: stop('zh-dup', 2, 'Zürich HB'), entry: bothCapable },
+      { target: stop('bern', 17, 'Bern'), entry: bothCapable },
+      { target: stop('zh-hb', 17, 'Zürich HB'), entry: bothCapable },
+    ];
+    expect(orderFromMapItems(items).map(item => item.target.id)).toEqual([
+      'bern',
+      'zh-hb',
+      'zh-dup',
+    ]);
+    expect(items.map(item => item.target.id)).toEqual(['zh-dup', 'bern', 'zh-hb']); // input untouched
+    store.openFromMap(items);
+    expect(store.popupTarget?.id).toBe('bern'); // most routes, then alphabetical
+    expect(store.candidates.map(c => c.target.id)).toEqual(['bern', 'zh-hb', 'zh-dup']);
+    expect(orderFromMapItems([items[0]])).toEqual([items[0]]);
+    expect(orderFromMapItems([])).toEqual([]);
   });
 
   it('openFromMap with several items sets candidates; cycling re-opens', async () => {
