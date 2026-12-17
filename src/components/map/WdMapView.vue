@@ -1177,6 +1177,19 @@ watch(
       .map(r => r?.handle ?? null)
       .filter(Boolean) as FeatureHandle[];
     applyFeatureHighlights(handles);
+    // The POI plate follows the same truth. Its ring is feature-state
+    // (cleared above), but its icon twin is a LAYER FILTER naming the
+    // selected slug — reset it once no highlight names the plated
+    // feature: popup toggled closed by a re-tap on the icon, detail
+    // sheet closed (✕ / back), route left. The empty-map tap used to be
+    // the ONLY path that reset the filter, so the twin outlived the
+    // ring (owner report 2026-12-17: "after deselection I still see the
+    // larger and the smaller icon").
+    const plated = selectedPoiState;
+    const map = mapRef.map;
+    if (map && plated && !handles.some(h => namesFeature(h, plated))) {
+      clearSelectedPoi(map as never);
+    }
   }
 );
 
@@ -1185,6 +1198,18 @@ watch(
 // selected-icon layer's filter names the selected slug. One selection
 // at a time, cleared on popup close / new selection / empty tap.
 let selectedPoiState: { source: string; sourceLayer?: string; id: string | number } | null = null;
+
+/** Whether a highlight handle names the plated feature (source + source-layer + id). */
+function namesFeature(
+  handle: FeatureHandle,
+  state: { source: string; sourceLayer?: string; id: string | number }
+): boolean {
+  return (
+    handle.source === state.source &&
+    (handle.sourceLayer ?? undefined) === (state.sourceLayer ?? undefined) &&
+    String(handle.id) === String(state.id)
+  );
+}
 
 function clearSelectedPoi(map: Pick<Map, 'setFeatureState' | 'getLayer' | 'setFilter'>): void {
   if (!selectedPoiState) return;
@@ -1333,14 +1358,23 @@ function onMapClick(e: MapLayerEventType['click']): void {
     smartFlyToHut(map, [first.target.location.lon, first.target.location.lat]);
   }
 
+  // A click on the feature whose popup is already open TOGGLES it closed
+  // (selection-store `open`, owner 2026-11-01), and so does the D12
+  // re-tap on a routed detail — the plate must follow, not be re-applied
+  // below (its ring was wiped by the highlight watcher while the twin's
+  // filter kept naming the slug).
+  const popupWasOpen = selectionStore.popupTarget !== null;
   selectionStore.openFromMap(items);
+  const togglesClosed = willToggleClose || (popupWasOpen && selectionStore.popupTarget === null);
   // Selection plate: the feature that produced the winning target (ids
   // are unique across the geoplaces sources — match by target id).
   const idProps = ['slug', 'id'];
-  const winner = features.find(f => {
-    const p = (f.properties ?? {}) as Record<string, unknown>;
-    return idProps.some(prop => String(p[prop] ?? '') === String(first.target.id));
-  });
+  const winner = togglesClosed
+    ? undefined
+    : features.find(f => {
+        const p = (f.properties ?? {}) as Record<string, unknown>;
+        return idProps.some(prop => String(p[prop] ?? '') === String(first.target.id));
+      });
   setSelectedPoi(map as never, (winner ?? null) as never);
 }
 
