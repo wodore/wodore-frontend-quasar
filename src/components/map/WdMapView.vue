@@ -17,6 +17,7 @@ import {
   useThrottleFn,
   useEventListener,
   useMediaQuery,
+  defaultWindow,
 } from '@vueuse/core';
 import { useQuasar } from 'quasar';
 import { useBasemapStore, mapProfileForTier } from '@stores/map/basemap-store';
@@ -24,6 +25,7 @@ import { useOverlayStore } from '@stores/map/overlay-store';
 import { useMapCatalogStore } from '@stores/map/map-catalog-store';
 import { startRevealLoop } from './reveal-scheduler';
 import { createPoiPlate } from './poi-selection-plate';
+import { createFeatureHover } from './feature-hover';
 
 // Non-WebGL fallback (POC): Leaflet + clustered hut dots, async-loaded
 // so the Leaflet chunk never downloads for WebGL users.
@@ -60,7 +62,6 @@ import { MAP_MIN_ZOOM } from '@stores/map/utils/map-constants';
 import { isBasemapStyleGone } from '@stores/map/utils/basemap-fallback';
 import {
   derivedClaimedLayers,
-  derivedInteractiveLayers,
   interactiveLayerIsShown,
   tapTargetsInteractiveLayer,
 } from '@stores/map/utils/interactive-layers';
@@ -718,6 +719,7 @@ function scheduleReveal(map: Map): void {
     unregisterMapProjector?.();
     applyFeatureHighlights([]); // engine teardown clears all highlights
     poiPlate.reset(); // … and the plate's map is gone with it
+    featureHover.reset(); // … and nobody is hovered on a fresh engine
   });
 }
 
@@ -801,11 +803,12 @@ function onMapLoad(e: MglEvent<'load'>) {
   // at click time — safe across catalog epoch bumps (per-layer bindings
   // would go stale when applyCatalogOverlays re-adds layers). The focus
   // tap guard consults the same derived list.
-  for (const { id, minZoom } of derivedInteractiveLayers()) {
-    e.map.on('mouseenter', id, ev => onLayerEnter(ev, minZoom));
-    e.map.on('mouseleave', id, ev => onLayerLeave(ev, minZoom));
-  }
   e.map.on('click', onMapClick);
+  // Hover likewise: ONE mousemove/mouseout pair (feature-hover.ts) over
+  // the same derived list — per-layer mouseenter delegates used to race
+  // each other on stacked spots and answered for hidden layers.
+  e.map.on('mousemove', onMapHoverMove);
+  e.map.on('mouseout', onMapHoverOut);
   // WHAT'S HERE is a deliberate gesture (owner 2026-11): MapLibre fires
   // ONE `contextmenu` map event for mouse right-click AND touch
   // long-press — the only paths that probe for places the active layers
@@ -1106,6 +1109,22 @@ const selectionStore = useSelectionStore();
  *  swallowed — see onMapContextMenu / whats-here-gesture.ts). */
 const whatsHereGesture = createWhatsHereGesture();
 
+/** The `hovered` feature-state writer (feature-hover.ts): mouse-only,
+ *  one hover per pointer position, never on a selected feature. */
+const featureHover = createFeatureHover();
+// The pointer KIND is observed at window level, capture phase: a touch
+// that starts on a panel or the sheet counts too — a "ghost tap" (its
+// compatibility mouse events land on the canvas when that element
+// vanishes under the finger) must find the hover gate already shut.
+// Window-level listeners outlive the map div, hence VueUse's
+// scope-disposed useEventListener (SSR-safe through defaultWindow).
+useEventListener<PointerEvent>(
+  defaultWindow,
+  ['pointerdown', 'pointermove'],
+  ev => featureHover.observePointer(ev.pointerType, mapRef.map),
+  { capture: true, passive: true }
+);
+
 /** Single feature-state writer — also clears the legacy deep-link
  *  selection (selectHutBySlug) so the two paths never double-highlight. */
 type FeatureHandle = { source?: string; sourceLayer?: string; id?: unknown };
@@ -1167,6 +1186,8 @@ function applyFeatureHighlights(handles: FeatureHandle[]): void {
     }
   }
   appliedHandles = handles;
+  // Rule 2 of feature-hover.ts: a highlighted feature is never hovered.
+  featureHover.reconcile(map, handles);
 }
 
 // The POI selection plate (poi-selection-plate.ts): its ring is
@@ -1972,58 +1993,20 @@ watch(
   { immediate: true } // Run on component mount
 );
 
-/** Currently hovered feature's state key (source + sourceLayer + id) —
- *  cleared when the pointer leaves the layer or moves to another
- *  feature. The backend style reads ["feature-state", "hovered"] in
- *  its paint expressions for the visual response. */
-let hoveredFeature: {
-  source: string;
-  sourceLayer?: string;
-  id: number | string;
-} | null = null;
-
-function clearHoveredFeature(map: Map): void {
-  if (!hoveredFeature) return;
-  try {
-    map.setFeatureState({ ...hoveredFeature } as never, { hovered: false });
-  } catch {
-    // feature gone (tile unloaded) — nothing to clear
-  }
-  hoveredFeature = null;
+/** Mouse moved over the map: hover the topmost interactive feature under
+ *  the pointer (feature-hover.ts runs the pointer-kind gate, the shown /
+ *  zoom-gated layer list and the selected-wins rule). `appliedHandles`
+ *  are the controller's current selection highlights. */
+function onMapHoverMove(e: MapLayerEventType['mousemove']): void {
+  // A drag-pan fires mousemove with a button held: nothing under a moving
+  // map is worth hovering (it only flickers); the next free move settles it.
+  if ((e.originalEvent as MouseEvent).buttons !== 0) return;
+  featureHover.move(e.target, e.point.x, e.point.y, appliedHandles);
 }
 
-/** Pointer cursor + hovered feature-state while the pointer is over a
- *  registered interactive layer (above its zoom gate). The backend
- *  style's paint expressions branch on ["feature-state", "hovered"]
- *  for the visual enlargement/stroke — the frontend only sets state. */
-function onLayerEnter(e: MapLayerEventType['mouseenter'], minZoom?: number) {
-  if (minZoom === undefined || e.target.getZoom() > minZoom) {
-    e.target.getCanvas().style.cursor = 'pointer';
-
-    // Set hovered feature-state for the paint response
-    const feature = e.features?.[0];
-    if (feature && feature.id !== undefined && feature.id !== null) {
-      clearHoveredFeature(e.target);
-      hoveredFeature = {
-        source: String(feature.source ?? feature.layer?.source ?? ''),
-        sourceLayer: feature.sourceLayer ?? undefined,
-        id: feature.id,
-      };
-      try {
-        e.target.setFeatureState({ ...hoveredFeature } as never, { hovered: true });
-      } catch {
-        // source not ready — skip silently
-      }
-    }
-  }
-}
-
-/** Clear cursor + hovered feature-state when the pointer leaves. */
-function onLayerLeave(e: MapLayerEventType['mouseleave'], minZoom?: number) {
-  if (minZoom === undefined || e.target.getZoom() > minZoom) {
-    e.target.getCanvas().style.cursor = '';
-    clearHoveredFeature(e.target);
-  }
+/** Pointer left the map: clear cursor and hover. */
+function onMapHoverOut(e: MapLayerEventType['mouseout']): void {
+  featureHover.leave(e.target);
 }
 
 // ── Focus mode ─────────────────────────────────────────────────────────

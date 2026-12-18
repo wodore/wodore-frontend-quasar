@@ -100,6 +100,29 @@ export function interactiveLayerIsShown(map: TapQueryMap, id: string): boolean {
 }
 
 /**
+ * The claimed layers that are interactive RIGHT NOW: SHOWN on the map
+ * (exist, not hidden — see interactiveLayerIsShown) and above their zoom
+ * gate. The id list every pointer-time query runs with — the focus-mode
+ * tap guard and the feature hover — so the two can never drift.
+ */
+export function interactiveLayerIdsNow(
+  map: TapQueryMap,
+  layers: readonly InteractiveLayer[] = derivedInteractiveLayers()
+): string[] {
+  const zoom = map.getZoom();
+  const ids: string[] = [];
+  for (const layer of layers) {
+    if (
+      (layer.minZoom === undefined || zoom > layer.minZoom) &&
+      interactiveLayerIsShown(map, layer.id)
+    ) {
+      ids.push(layer.id);
+    }
+  }
+  return ids;
+}
+
+/**
  * Whether any interactive layer claims the tap at this point: a layer
  * above its zoom gate that is SHOWN on the current map (exists, not
  * hidden — see interactiveLayerIsShown) AND renders a feature under the
@@ -112,16 +135,7 @@ export function tapTargetsInteractiveLayer(
   y: number,
   layers: readonly InteractiveLayer[] = derivedInteractiveLayers()
 ): boolean {
-  const zoom = map.getZoom();
-  const ids: string[] = [];
-  for (const layer of layers) {
-    if (
-      (layer.minZoom === undefined || zoom > layer.minZoom) &&
-      interactiveLayerIsShown(map, layer.id)
-    ) {
-      ids.push(layer.id);
-    }
-  }
+  const ids = interactiveLayerIdsNow(map, layers);
   if (ids.length === 0) return false;
   try {
     return map.queryRenderedFeatures([x, y], { layers: ids }).length > 0;
