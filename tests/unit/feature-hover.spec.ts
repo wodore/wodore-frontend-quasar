@@ -77,16 +77,22 @@ describe('pointerCanHover', () => {
 });
 
 describe('hoverTargetOf', () => {
-  it('picks the topmost feature that carries an identity', () => {
+  it('is the TOPMOST feature, when it carries an identity', () => {
     expect(hoverTargetOf([accA, accB])).toEqual({ source: ACC, sourceLayer: 'geoplaces', id: 'a' });
-    // a cluster placeholder (promoteId with an empty slug) is no identity
-    expect(hoverTargetOf([{ source: ACC, sourceLayer: 'geoplaces', id: '' }, accB])).toEqual({
-      source: ACC,
-      sourceLayer: 'geoplaces',
-      id: 'b',
+    expect(hoverTargetOf([{ source: 'wd-huts', sourceLayer: 'huts', id: 7 }])).toEqual({
+      source: 'wd-huts',
+      sourceLayer: 'huts',
+      id: 7,
     });
-    expect(hoverTargetOf([{ source: ACC }, { source: ACC, id: null }])).toBeNull();
     expect(hoverTargetOf([])).toBeNull();
+  });
+
+  it('is nothing when the topmost feature has no identity — an icon beneath a cluster never lights up', () => {
+    // a cluster placeholder (promoteId with an empty slug) on top: the click
+    // pipeline acts on the cluster first, so hover must not skip past it
+    expect(hoverTargetOf([{ source: ACC, sourceLayer: 'geoplaces', id: '' }, accB])).toBeNull();
+    expect(hoverTargetOf([{ source: ACC }, accB])).toBeNull();
+    expect(hoverTargetOf([{ source: ACC, id: null }, accB])).toBeNull();
   });
 });
 
@@ -155,20 +161,33 @@ describe('feature hover', () => {
     expect(writes).toHaveLength(1);
   });
 
-  it('the topmost identity wins when several features are under the pointer', () => {
+  it('the topmost feature is the one hovered — one write, however many layers are stacked', () => {
     // one tap used to fire every layer's mouseenter; the last delegate won
     const stacked = fakeMap({
       layers: ALL_IDS,
-      features: [
-        { source: ACC, sourceLayer: 'geoplaces', id: '' }, // a cluster placeholder
-        { source: 'wd-huts', sourceLayer: 'huts', id: 'trift' },
-        accB,
-      ],
+      features: [{ source: 'wd-huts', sourceLayer: 'huts', id: 'trift' }, accB],
     });
     createFeatureHover(LAYERS).move(stacked.map, 5, 5, []);
     expect(hovered(stacked.writes).map(w => w.target)).toEqual([
       { source: 'wd-huts', sourceLayer: 'huts', id: 'trift' },
     ]);
+  });
+
+  it('a cluster on top hovers nothing (the icon beneath stays plain), cursor still points', () => {
+    const stacked = fakeMap({
+      layers: ALL_IDS,
+      features: [{ source: ACC, sourceLayer: 'geoplaces', id: '' }, accB],
+    });
+    createFeatureHover(LAYERS).move(stacked.map, 5, 5, []);
+    expect(stacked.writes).toEqual([]);
+    expect(stacked.canvas.style.cursor).toBe('pointer');
+  });
+
+  it('without an explicit layer list it reads the registry per move (empty registry → no query)', () => {
+    const { map, queries, canvas } = fakeMap({ layers: ALL_IDS, features: [accA] });
+    createFeatureHover().move(map, 1, 1, []);
+    expect(queries).toEqual([]);
+    expect(canvas.style.cursor).toBe('');
   });
 });
 
@@ -191,6 +210,38 @@ describe('feature hover — only a mouse hovers', () => {
     hover.observePointer('pen');
     hover.move(map, 10, 20, []);
     expect(writes).toEqual([]);
+  });
+
+  it('a finger after a mouse RELEASES the stale hover and the pointer cursor (hybrid devices)', () => {
+    // the mouse last rested on an icon; a tap elsewhere must not leave
+    // that icon recolored — nor a stale `pointer` cursor, which the
+    // focus-mode tap guard consults
+    const { map, writes, canvas } = fakeMap({ layers: ALL_IDS, features: [accA] });
+    const hover = createFeatureHover(LAYERS);
+    hover.move(map, 10, 20, []);
+    expect(canvas.style.cursor).toBe('pointer');
+    hover.observePointer('touch', map);
+    expect(cleared(writes)).toEqual([{ target: handleA, state: { hovered: false } }]);
+    expect(canvas.style.cursor).toBe('');
+    expect(hover.current).toBeNull();
+    // the tap's compatibility mousemove finds the gate shut
+    hover.move(map, 10, 20, []);
+    expect(writes).toHaveLength(2);
+  });
+
+  it('a flip without a map only closes the gate (nothing to release yet)', () => {
+    const hover = createFeatureHover(LAYERS);
+    expect(() => hover.observePointer('touch')).not.toThrow();
+    expect(hover.active).toBe(false);
+  });
+
+  it('a mouseout after a touch leaves nothing behind', () => {
+    const { map, writes, canvas } = fakeMap({ layers: ALL_IDS, features: [accA] });
+    const hover = createFeatureHover(LAYERS);
+    hover.observePointer('touch', map);
+    hover.leave(map);
+    expect(writes).toEqual([]);
+    expect(canvas.style.cursor).toBe('');
   });
 
   it('a real mouse re-enables hover after touch (hybrid devices)', () => {
@@ -226,6 +277,12 @@ describe('feature hover — a selected feature is never hovered', () => {
     hover.reconcile(map, [handleA]);
     expect(cleared(writes)).toEqual([{ target: handleA, state: { hovered: false } }]);
     expect(hover.current).toBeNull();
+  });
+
+  it('a highlight handle without a source or with a placeholder id never blocks the hover', () => {
+    const { map, writes } = fakeMap({ layers: ALL_IDS, features: [accA] });
+    createFeatureHover(LAYERS).move(map, 10, 20, [{ id: 'a' }, { source: ACC, id: '' }]);
+    expect(hovered(writes)).toHaveLength(1);
   });
 
   it('a highlight elsewhere leaves the hover alone; detail + popup highlights both count', () => {

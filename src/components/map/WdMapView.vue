@@ -17,6 +17,7 @@ import {
   useThrottleFn,
   useEventListener,
   useMediaQuery,
+  defaultWindow,
 } from '@vueuse/core';
 import { useQuasar } from 'quasar';
 import { useBasemapStore, mapProfileForTier } from '@stores/map/basemap-store';
@@ -1111,6 +1112,18 @@ const whatsHereGesture = createWhatsHereGesture();
 /** The `hovered` feature-state writer (feature-hover.ts): mouse-only,
  *  one hover per pointer position, never on a selected feature. */
 const featureHover = createFeatureHover();
+// The pointer KIND is observed at window level, capture phase: a touch
+// that starts on a panel or the sheet counts too — a "ghost tap" (its
+// compatibility mouse events land on the canvas when that element
+// vanishes under the finger) must find the hover gate already shut.
+// Window-level listeners outlive the map div, hence VueUse's
+// scope-disposed useEventListener (SSR-safe through defaultWindow).
+useEventListener<PointerEvent>(
+  defaultWindow,
+  ['pointerdown', 'pointermove'],
+  ev => featureHover.observePointer(ev.pointerType, mapRef.map),
+  { capture: true, passive: true }
+);
 
 /** Single feature-state writer — also clears the legacy deep-link
  *  selection (selectHutBySlug) so the two paths never double-highlight. */
@@ -1985,6 +1998,9 @@ watch(
  *  zoom-gated layer list and the selected-wins rule). `appliedHandles`
  *  are the controller's current selection highlights. */
 function onMapHoverMove(e: MapLayerEventType['mousemove']): void {
+  // A drag-pan fires mousemove with a button held: nothing under a moving
+  // map is worth hovering (it only flickers); the next free move settles it.
+  if ((e.originalEvent as MouseEvent).buttons !== 0) return;
   featureHover.move(e.target, e.point.x, e.point.y, appliedHandles);
 }
 
@@ -2055,10 +2071,6 @@ function cancelPendingTap(): void {
 }
 
 function onMapPointerDown(ev: MouseEvent): void {
-  // The REAL pointer type decides whether hover is possible at all
-  // (feature-hover.ts) — observed before anything else, so the gate is
-  // set before a tap's compatibility mouse events reach the hover.
-  featureHover.observePointer((ev as unknown as { pointerType?: string }).pointerType);
   // Any new gesture expires a pending long-press click-swallow first,
   // on EVERY pointer type (desktop mouse included) — a long-press
   // cancelled into a drag never releases its click, and the next click
@@ -2095,7 +2107,6 @@ function onMapPointerDown(ev: MouseEvent): void {
 }
 
 function onMapPointerMove(ev: MouseEvent): void {
-  featureHover.observePointer((ev as unknown as { pointerType?: string }).pointerType);
   if (!tapDown.active) return;
   if (Math.hypot(ev.clientX - tapDown.x, ev.clientY - tapDown.y) > 10) {
     cancelPendingTap(); // it's a pan

@@ -15,9 +15,12 @@
  *     mouseleave, and MapLibre derives its hover events from DOM
  *     `mousemove` with no touch gating — so a tap left the tapped icon
  *     `hovered` until the next tap. Pointer events carry the REAL pointer
- *     type, observed here on pointerdown/pointermove, and no
- *     compatibility mouse event ever comes with a pointer event of type
- *     `mouse`: the gate holds in every browser without sniffing.
+ *     type, observed on EVERY pointerdown/pointermove (the adapter
+ *     listens at window level, so a touch that starts on a panel counts
+ *     too), and no compatibility mouse event ever comes with a pointer
+ *     event of type `mouse`: the gate holds in every browser without
+ *     sniffing. A pointer that stops being able to hover RELEASES the
+ *     current hover and the cursor — nothing lingers on hybrid devices.
  *  2. A SELECTED FEATURE NEVER SHOWS THE HOVER RESPONSE. The highlight
  *     and the hover are the same feature-state channel — the ring wins,
  *     on desktop too (the cursor resting on the selected icon).
@@ -67,24 +70,29 @@ function isIdentity(value: unknown): value is string | number {
 
 /**
  * The feature to hover among the features under the pointer (topmost
- * first, as `queryRenderedFeatures` orders them): the first one that
- * carries an identity.
+ * first, as `queryRenderedFeatures` orders them): the TOPMOST one, and
+ * only if it carries an identity. A cluster placeholder on top of an
+ * individual icon therefore hovers nothing — the click pipeline acts on
+ * the cluster first, so the icon beneath must not light up either.
  */
 export function hoverTargetOf(features: readonly HoverCandidate[]): PlateState | null {
-  for (const feature of features) {
-    if (!isIdentity(feature.id)) continue;
-    return {
-      source: String(feature.source ?? ''),
-      sourceLayer: feature.sourceLayer ?? undefined,
-      id: feature.id,
-    };
-  }
-  return null;
+  const topmost = features[0];
+  if (!topmost || !isIdentity(topmost.id)) return null;
+  return {
+    source: String(topmost.source ?? ''),
+    sourceLayer: topmost.sourceLayer ?? undefined,
+    id: topmost.id,
+  };
 }
 
 export interface FeatureHover {
-  /** A pointer moved or pressed with `pointerType` — remember what can hover. */
-  observePointer(pointerType: string | undefined): void;
+  /**
+   * A pointer moved or pressed with `pointerType` — remember what can
+   * hover. When the pointer STOPS being able to hover (a mouse that last
+   * rested on an icon, then a finger), the current hover and the cursor
+   * are released on `map`, so nothing lingers.
+   */
+  observePointer(pointerType: string | undefined, map?: HoverMap): void;
   /** Whether the current pointer can hover at all (true until a touch/pen is seen). */
   readonly active: boolean;
   /**
@@ -95,9 +103,14 @@ export interface FeatureHover {
    * for a pointer that cannot hover.
    */
   move(map: HoverMap, x: number, y: number, highlighted: readonly PlateHandle[]): void;
-  /** The pointer left the map: clear cursor and hover. */
+  /** The pointer left the map (or can no longer hover): clear cursor and hover. */
   leave(map: HoverMap): void;
-  /** The selection highlights changed: a highlighted feature is never hovered. */
+  /**
+   * The selection highlights changed: a highlighted feature is never
+   * hovered. One-way on purpose: a deselect with the cursor still
+   * resting on the icon leaves it un-hovered until the next mouse move
+   * restores it — do not "fix" that by re-hovering here.
+   */
   reconcile(map: HoverMap, highlighted: readonly PlateHandle[]): void;
   /** Forget the hover without touching a map — engine teardown (a new
    *  engine starts without any feature-state). */
@@ -106,9 +119,7 @@ export interface FeatureHover {
   readonly current: PlateState | null;
 }
 
-export function createFeatureHover(
-  layers: readonly InteractiveLayer[] = derivedInteractiveLayers()
-): FeatureHover {
+export function createFeatureHover(layers?: readonly InteractiveLayer[]): FeatureHover {
   // No pointer seen yet: a mouse event cannot arrive without a pointer
   // event first, so the first real input decides (a mouse keeps this
   // true, a touch flips it before its compatibility events land).
@@ -126,10 +137,21 @@ export function createFeatureHover(
     }
   }
 
+  /** Drop hover and cursor whatever the pointer kind — a touch never
+   *  needs either, and a stale `pointer` cursor would also trip the
+   *  focus-mode tap guard. */
+  function release(map: HoverMap): void {
+    map.getCanvas().style.cursor = '';
+    clear(map);
+  }
+
   function move(map: HoverMap, x: number, y: number, highlighted: readonly PlateHandle[]): void {
     if (!canHover) return;
     let features: HoverCandidate[] = [];
-    const ids = interactiveLayerIdsNow(map, layers);
+    // The registry's claims, read per move (not snapshotted at setup):
+    // the same "safe across catalog epoch bumps" property the click
+    // handler has — and the list only ever changes through the registry.
+    const ids = interactiveLayerIdsNow(map, layers ?? derivedInteractiveLayers());
     if (ids.length > 0) {
       try {
         // SAFETY: the structural map view types the query result as
@@ -139,7 +161,9 @@ export function createFeatureHover(
         /* style not loaded / mid-basemap-switch — nothing under the pointer */
       }
     }
-    map.getCanvas().style.cursor = features.length > 0 ? 'pointer' : '';
+    const canvas = map.getCanvas();
+    const cursor = features.length > 0 ? 'pointer' : '';
+    if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor; // hot path: write on change only
     const target = hoverTargetOf(features);
     // Rule 2: the ring wins — a selected icon keeps its plain halo.
     if (target && highlighted.some(handle => namesFeature(handle, target))) {
@@ -159,9 +183,7 @@ export function createFeatureHover(
   }
 
   function leave(map: HoverMap): void {
-    if (!canHover) return;
-    map.getCanvas().style.cursor = '';
-    clear(map);
+    release(map);
   }
 
   function reconcile(map: HoverMap, highlighted: readonly PlateHandle[]): void {
@@ -174,8 +196,11 @@ export function createFeatureHover(
   }
 
   return {
-    observePointer(pointerType): void {
-      if (pointerType) canHover = pointerCanHover(pointerType);
+    observePointer(pointerType, map): void {
+      if (!pointerType) return; // unknown type: keep what we know
+      const next = pointerCanHover(pointerType);
+      if (!next && canHover && map) release(map); // mouse → finger/pen: nothing lingers
+      canHover = next;
     },
     get active(): boolean {
       return canHover;
