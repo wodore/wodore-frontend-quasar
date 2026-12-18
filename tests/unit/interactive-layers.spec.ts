@@ -3,6 +3,7 @@ import type { StyleLayer } from 'maplibre-gl';
 import {
   derivedClaimedLayers,
   derivedInteractiveLayers,
+  interactiveLayerIdsNow,
   tapTargetsInteractiveLayer,
   type TapQueryMap,
 } from '@stores/map/utils/interactive-layers';
@@ -438,5 +439,36 @@ describe('tapTargetsInteractiveLayer', () => {
       throw new Error('style not loaded');
     });
     expect(tapTargetsInteractiveLayer(map, 5, 5, LAYERS)).toBe(false);
+  });
+});
+
+describe('interactiveLayerIdsNow', () => {
+  const LAYERS = [
+    { id: 'wd-accommodations' }, // no gate
+    { id: 'wd-huts', minZoom: MIN_HUT_CLICK_ZOOM },
+    { id: 'wd-basemap-restaurant-icons', minZoom: 11 },
+  ];
+
+  it('lists the claimed layers that are shown and above their gate, in registry order', () => {
+    const map = stubMap({
+      zoom: 12,
+      layers: ['wd-accommodations', 'wd-huts', 'wd-basemap-restaurant-icons'],
+    });
+    expect(interactiveLayerIdsNow(map, LAYERS)).toEqual([
+      'wd-accommodations',
+      'wd-huts',
+      'wd-basemap-restaurant-icons',
+    ]);
+  });
+
+  it('drops a hidden layer, a gated-out layer and one the style lacks', () => {
+    // restaurant presence: absent from the style AND below its floor at z9;
+    // accommodations: hidden (its overlay is on)
+    const map = stubMap({
+      zoom: 9,
+      layers: ['wd-accommodations', 'wd-huts'],
+      hidden: ['wd-accommodations'],
+    });
+    expect(interactiveLayerIdsNow(map, LAYERS)).toEqual(['wd-huts']);
   });
 });

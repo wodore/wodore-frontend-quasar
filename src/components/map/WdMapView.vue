@@ -24,6 +24,7 @@ import { useOverlayStore } from '@stores/map/overlay-store';
 import { useMapCatalogStore } from '@stores/map/map-catalog-store';
 import { startRevealLoop } from './reveal-scheduler';
 import { createPoiPlate } from './poi-selection-plate';
+import { createFeatureHover } from './feature-hover';
 
 // Non-WebGL fallback (POC): Leaflet + clustered hut dots, async-loaded
 // so the Leaflet chunk never downloads for WebGL users.
@@ -60,7 +61,6 @@ import { MAP_MIN_ZOOM } from '@stores/map/utils/map-constants';
 import { isBasemapStyleGone } from '@stores/map/utils/basemap-fallback';
 import {
   derivedClaimedLayers,
-  derivedInteractiveLayers,
   interactiveLayerIsShown,
   tapTargetsInteractiveLayer,
 } from '@stores/map/utils/interactive-layers';
@@ -718,6 +718,7 @@ function scheduleReveal(map: Map): void {
     unregisterMapProjector?.();
     applyFeatureHighlights([]); // engine teardown clears all highlights
     poiPlate.reset(); // … and the plate's map is gone with it
+    featureHover.reset(); // … and nobody is hovered on a fresh engine
   });
 }
 
@@ -801,11 +802,12 @@ function onMapLoad(e: MglEvent<'load'>) {
   // at click time — safe across catalog epoch bumps (per-layer bindings
   // would go stale when applyCatalogOverlays re-adds layers). The focus
   // tap guard consults the same derived list.
-  for (const { id, minZoom } of derivedInteractiveLayers()) {
-    e.map.on('mouseenter', id, ev => onLayerEnter(ev, minZoom));
-    e.map.on('mouseleave', id, ev => onLayerLeave(ev, minZoom));
-  }
   e.map.on('click', onMapClick);
+  // Hover likewise: ONE mousemove/mouseout pair (feature-hover.ts) over
+  // the same derived list — per-layer mouseenter delegates used to race
+  // each other on stacked spots and answered for hidden layers.
+  e.map.on('mousemove', onMapHoverMove);
+  e.map.on('mouseout', onMapHoverOut);
   // WHAT'S HERE is a deliberate gesture (owner 2026-11): MapLibre fires
   // ONE `contextmenu` map event for mouse right-click AND touch
   // long-press — the only paths that probe for places the active layers
@@ -1106,6 +1108,10 @@ const selectionStore = useSelectionStore();
  *  swallowed — see onMapContextMenu / whats-here-gesture.ts). */
 const whatsHereGesture = createWhatsHereGesture();
 
+/** The `hovered` feature-state writer (feature-hover.ts): mouse-only,
+ *  one hover per pointer position, never on a selected feature. */
+const featureHover = createFeatureHover();
+
 /** Single feature-state writer — also clears the legacy deep-link
  *  selection (selectHutBySlug) so the two paths never double-highlight. */
 type FeatureHandle = { source?: string; sourceLayer?: string; id?: unknown };
@@ -1167,6 +1173,8 @@ function applyFeatureHighlights(handles: FeatureHandle[]): void {
     }
   }
   appliedHandles = handles;
+  // Rule 2 of feature-hover.ts: a highlighted feature is never hovered.
+  featureHover.reconcile(map, handles);
 }
 
 // The POI selection plate (poi-selection-plate.ts): its ring is
@@ -1972,58 +1980,17 @@ watch(
   { immediate: true } // Run on component mount
 );
 
-/** Currently hovered feature's state key (source + sourceLayer + id) —
- *  cleared when the pointer leaves the layer or moves to another
- *  feature. The backend style reads ["feature-state", "hovered"] in
- *  its paint expressions for the visual response. */
-let hoveredFeature: {
-  source: string;
-  sourceLayer?: string;
-  id: number | string;
-} | null = null;
-
-function clearHoveredFeature(map: Map): void {
-  if (!hoveredFeature) return;
-  try {
-    map.setFeatureState({ ...hoveredFeature } as never, { hovered: false });
-  } catch {
-    // feature gone (tile unloaded) — nothing to clear
-  }
-  hoveredFeature = null;
+/** Mouse moved over the map: hover the topmost interactive feature under
+ *  the pointer (feature-hover.ts runs the pointer-kind gate, the shown /
+ *  zoom-gated layer list and the selected-wins rule). `appliedHandles`
+ *  are the controller's current selection highlights. */
+function onMapHoverMove(e: MapLayerEventType['mousemove']): void {
+  featureHover.move(e.target, e.point.x, e.point.y, appliedHandles);
 }
 
-/** Pointer cursor + hovered feature-state while the pointer is over a
- *  registered interactive layer (above its zoom gate). The backend
- *  style's paint expressions branch on ["feature-state", "hovered"]
- *  for the visual enlargement/stroke — the frontend only sets state. */
-function onLayerEnter(e: MapLayerEventType['mouseenter'], minZoom?: number) {
-  if (minZoom === undefined || e.target.getZoom() > minZoom) {
-    e.target.getCanvas().style.cursor = 'pointer';
-
-    // Set hovered feature-state for the paint response
-    const feature = e.features?.[0];
-    if (feature && feature.id !== undefined && feature.id !== null) {
-      clearHoveredFeature(e.target);
-      hoveredFeature = {
-        source: String(feature.source ?? feature.layer?.source ?? ''),
-        sourceLayer: feature.sourceLayer ?? undefined,
-        id: feature.id,
-      };
-      try {
-        e.target.setFeatureState({ ...hoveredFeature } as never, { hovered: true });
-      } catch {
-        // source not ready — skip silently
-      }
-    }
-  }
-}
-
-/** Clear cursor + hovered feature-state when the pointer leaves. */
-function onLayerLeave(e: MapLayerEventType['mouseleave'], minZoom?: number) {
-  if (minZoom === undefined || e.target.getZoom() > minZoom) {
-    e.target.getCanvas().style.cursor = '';
-    clearHoveredFeature(e.target);
-  }
+/** Pointer left the map: clear cursor and hover. */
+function onMapHoverOut(e: MapLayerEventType['mouseout']): void {
+  featureHover.leave(e.target);
 }
 
 // ── Focus mode ─────────────────────────────────────────────────────────
@@ -2088,6 +2055,10 @@ function cancelPendingTap(): void {
 }
 
 function onMapPointerDown(ev: MouseEvent): void {
+  // The REAL pointer type decides whether hover is possible at all
+  // (feature-hover.ts) — observed before anything else, so the gate is
+  // set before a tap's compatibility mouse events reach the hover.
+  featureHover.observePointer((ev as unknown as { pointerType?: string }).pointerType);
   // Any new gesture expires a pending long-press click-swallow first,
   // on EVERY pointer type (desktop mouse included) — a long-press
   // cancelled into a drag never releases its click, and the next click
@@ -2124,6 +2095,7 @@ function onMapPointerDown(ev: MouseEvent): void {
 }
 
 function onMapPointerMove(ev: MouseEvent): void {
+  featureHover.observePointer((ev as unknown as { pointerType?: string }).pointerType);
   if (!tapDown.active) return;
   if (Math.hypot(ev.clientX - tapDown.x, ev.clientY - tapDown.y) > 10) {
     cancelPendingTap(); // it's a pan
