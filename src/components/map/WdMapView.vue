@@ -26,18 +26,30 @@ import { useMapCatalogStore } from '@stores/map/map-catalog-store';
 import { startRevealLoop } from './reveal-scheduler';
 import { createPoiPlate } from './poi-selection-plate';
 import { createFeatureHover } from './feature-hover';
+import {
+  cameraMotion,
+  freeArea,
+  freeAreaCenter,
+  isRevealed,
+  nudgedPoint,
+  routeRevealDecision,
+  revealShift,
+  revealZoom,
+  type Point as ScreenPoint,
+  type RevealFrame,
+} from './map-reveal';
+import { SHEET_TOP_RESERVATION, useMapSurfaceStore } from '@stores/map/surface-store';
 
 // Non-WebGL fallback (POC): Leaflet + clustered hut dots, async-loaded
 // so the Leaflet chunk never downloads for WebGL users.
 const WdFallbackMapView = defineAsyncComponent(() => import('./WdFallbackMapView.vue'));
 import { useLocalPropertiesStore } from '@stores/local-properties-store';
 import { showErrorDialogPersistent, ErrorCode } from '@components/error';
-import type { Map, PaddingOptions } from 'maplibre-gl';
+import type { Map } from 'maplibre-gl';
 import {
   LngLatLike,
   MapGeoJSONFeature,
   MapLayerEventType,
-  Point,
   setMaxParallelImageRequests,
   setWorkerUrl,
 } from 'maplibre-gl';
@@ -96,7 +108,6 @@ setWorkerUrl(maplibreWorkerUrl);
 
 const MOBILE_DANGER_MARGIN = 100;
 const DESKTOP_DANGER_MARGIN = 150;
-const MOBILE_DRAWER_MARGIN = -75;
 // Disable map position hash sync in hash routing mode (previews):
 // vue-maplibre-gl appends &map=zoom/lat/lng to the Vue Router hash,
 // breaking route matching on refresh
@@ -104,14 +115,11 @@ const isHashMode = import.meta.env.QUASAR_VUE_ROUTER_MODE !== 'history';
 const MIN_FLY_ZOOM = 9;
 const FLY_DURATION = 600; // ms
 const INITIAL_ZOOM = 12;
-const MOBILE_DRAWER_DEFAULT_RATIO = 0.5; // 50% of screen height
-const MOBILE_DRAWER_TRACK_THRESHOLD = 100;
-
-// Desktop drawer widths (matches MainLayout.vue desktopDrawerWidth; Quasar
-// md boundary — $breakpoint-sm + 1 = 770px — is where the desktop drawer
-// exists at all)
-const DESKTOP_DRAWER_WIDTH_LARGE = 460;
-const DESKTOP_DRAWER_WIDTH_MEDIUM = 380;
+// Reveal: below this free height (or width) a reveal has nowhere to land
+// — the mobile sheet expanded to its top snap leaves no map at all.
+const MIN_FREE_EXTENT = 140;
+// The sheet snapped up under a selected place: a short, calm re-reveal.
+const SHEET_REVEAL_DURATION = 300; // ms
 
 // DOM that is NOT the map for tap/gesture purposes: MapLibre controls,
 // popups, markers, Quasar sticky chrome, the focus toggle and the
@@ -146,27 +154,6 @@ function isMobileView(): boolean {
 }
 
 /**
- * Helper: Get expected desktop drawer width based on screen size
- * Matches MainLayout.vue desktopDrawerWidth
- * @returns 460px for large screens, 380px for medium
- */
-function getExpectedDesktopDrawerWidth(): number {
-  return $q.screen.gt.md ? DESKTOP_DRAWER_WIDTH_LARGE : DESKTOP_DRAWER_WIDTH_MEDIUM;
-}
-
-/**
- * Helper: Get expected mobile drawer height
- * Uses last remembered height, or defaults to 50% of window height
- * @returns Expected drawer height in pixels
- */
-function getExpectedMobileDrawerHeight(): number {
-  const defaultHeight = import.meta.env.QUASAR_CLIENT
-    ? window.innerHeight * MOBILE_DRAWER_DEFAULT_RATIO
-    : 400;
-  return lastMobileDrawerHeight.value || defaultHeight;
-}
-
-/**
  * Helper: Debug logging wrapper
  * Only logs if DEBUG_MAP_POSITIONING is enabled
  */
@@ -174,14 +161,6 @@ function debugLog(message: string, ...args: unknown[]) {
   if (DEBUG_MAP_POSITIONING) {
     console.debug(message, ...args);
   }
-}
-
-/**
- * Helper: Get danger margin for current platform
- * @returns 100px for mobile, 150px for desktop
- */
-function getDangerMargin(): number {
-  return isMobileView() ? MOBILE_DANGER_MARGIN : DESKTOP_DANGER_MARGIN;
 }
 
 // ============================================================================
@@ -193,6 +172,8 @@ const route = useRoute();
 const basemapStore = useBasemapStore();
 const overlayStore = useOverlayStore();
 const mapRef = useMap();
+// Real geometry of the floating panels (sheet/card) — published by them.
+const surfaces = useMapSurfaceStore();
 const localPropertiesStore = useLocalPropertiesStore();
 // Backend map catalog: swap catalog-compiled overlays in once the
 // catalog answers (factory definitions render until then).
@@ -249,9 +230,6 @@ const right = ref('0');
 const bottom = ref('0');
 const left = ref('0');
 
-// Remember the last opened mobile drawer height for better predictions
-const lastMobileDrawerHeight = ref(0);
-
 if ($layout === undefined) {
   console.error('[WdMapView] MapView needs to be child of QLayout');
 } else {
@@ -266,12 +244,6 @@ if ($layout === undefined) {
     // stops above the bottom-left chrome (scale + attribution), so those
     // stay visible in place (owner 2026-10).
     left.value = `${$layout.left.offset}px`;
-
-    // Track mobile drawer height when it's open (> threshold)
-    const currentBottom = parseInt(bottom.value) || 0;
-    if (isMobileView() && currentBottom > MOBILE_DRAWER_TRACK_THRESHOLD) {
-      lastMobileDrawerHeight.value = currentBottom;
-    }
 
     console.debug(
       '[WdMapView:watch] Layout offsets changed: (top, right, bottom, left): ',
@@ -1318,15 +1290,15 @@ function onMapClick(e: MapLayerEventType['click']): void {
   // geometry paint the panel header before the details request resolves.
   seedPlaceFromMap(first.target.id, first.target.props, first.target.location);
 
-  // Legacy fly-to parity — only when a DETAIL will open (not the D12
-  // toggle-close; popup surfaces get popup-aware padding with the
-  // WdMapPopup spike instead).
+  // Reveal — only when a DETAIL will open (owner 2026-12-18: popups
+  // don't move the map; not on the D12 toggle-close either).
   const caps = first.entry?.capabilities;
   const detailOnly = !caps || (caps.includes('detail') && !caps.includes('popup'));
   const willToggleClose =
     selectionStore.detailOpen && selectionStore.detailSlug === first.target.id;
   if (detailOnly && !willToggleClose && first.target.location) {
-    smartFlyToHut(map, [first.target.location.lon, first.target.location.lat]);
+    revealPlace(map, [first.target.location.lon, first.target.location.lat], 'click');
+    revealedByClick = first.target.id;
   }
 
   // A click on the feature whose popup is already open TOGGLES it closed
@@ -1517,229 +1489,216 @@ watch(
   }
 );
 
-/**
- * Get platform-specific padding for map viewport
- * Returns padding object with safe zone distances from edges
- * @param assumeDrawerOpen - Predict drawer will be open (for user clicks)
- */
-function getMapPadding(assumeDrawerOpen: boolean = false): PaddingOptions {
-  const currentTop = parseInt(top.value) || 50;
-  const currentLeft = parseInt(left.value) || 0;
+// ── Reveal: where a selected place may sit ───────────────────────────────
+// Geometry comes from the panels THEMSELVES (surface-store): the mobile
+// sheet's measured height, the desktop card's measured rect, the
+// topbar/footer insets. Until 2026-12-18 the map assumed them — a
+// full-height 380/460px left column while the card defaults to minimized,
+// "50 % of the window" for a sheet whose peek snap is 330px — and a legacy
+// deep-link watcher re-centred the place in the plain viewport ~100ms
+// after the click's own reveal, cancelling it (owner 2026-12-18: "when I
+// click a POI it sometimes moves to center, but often not how I expect").
+// ONE decision per selection now: the click, or the deep link, reveals —
+// and nothing else moves the map.
+//
+// Desktop keeps the minimal nudge (owner: "keep the only move a bit"):
+// only the axes that violate move, a place over the card steps out to
+// its right. Mobile centres the place in the free area above the sheet —
+// a sheet covers the lower half of a phone, so a nudge to its edge would
+// leave the place under a thumb. Deep links centre on both platforms.
 
+/** The selection target id of the last reveal a map CLICK performed —
+ *  so a detail reached WITHOUT a click reveal (a popup expanded to the
+ *  full sheet) still gets one, exactly once. */
+let revealedByClick: string | null = null;
+
+/** The reveal frame: the viewport, the insets that apply once the detail
+ *  surface is open, the panels covering it, and the danger margin. While
+ *  a panel is open its MEASURED geometry is used; a closed panel is
+ *  predicted from what its next open will cover (`assumeOpen`). */
+function revealFrame(map: Map, assumeOpen: boolean): RevealFrame {
+  const bounds = map.getCanvas().getBoundingClientRect();
+  const viewport = { width: bounds.width, height: bounds.height };
+  const headerTop = parseInt(top.value) || 0;
   if (isMobileView()) {
-    // Mobile: drawer at bottom with dynamic height
-    const currentBottom = parseInt(bottom.value) || 0;
-    const expectedDrawerHeight = assumeDrawerOpen
-      ? Math.max(currentBottom, getExpectedMobileDrawerHeight())
-      : currentBottom;
-
-    // Add margin above drawer so hut doesn't sit directly on it
-    const bottomPadding =
-      expectedDrawerHeight > 0 ? expectedDrawerHeight + MOBILE_DRAWER_MARGIN : 0;
-
-    debugLog(
-      `[getMapPadding] Mobile - assumeDrawerOpen: ${assumeDrawerOpen}, currentBottom: ${currentBottom}, lastHeight: ${lastMobileDrawerHeight.value}, expectedDrawerHeight: ${expectedDrawerHeight}, bottomPadding: ${bottomPadding}`
-    );
-
+    // Measured while open; a FRESH open covers the peek snap.
+    const bottom =
+      surfaces.sheetInset > 0 ? surfaces.sheetInset : assumeOpen ? surfaces.sheetPeekInset : 0;
     return {
-      top: currentTop,
-      bottom: bottomPadding,
-      left: currentLeft,
-      right: parseInt(right.value) || 0,
-    };
-  } else {
-    // Desktop: content drawer docks on the LEFT side (mirrored layout —
-    // menu right, details left, owner 2026-10)
-    const currentLeftInset = parseInt(left.value) || 0;
-    const expectedDrawerWidth = getExpectedDesktopDrawerWidth();
-    const leftPadding = assumeDrawerOpen
-      ? Math.max(currentLeftInset, expectedDrawerWidth)
-      : currentLeftInset;
-
-    debugLog(
-      `[getMapPadding] Desktop - assumeDrawerOpen: ${assumeDrawerOpen}, currentLeft: ${currentLeftInset}, expectedDrawerWidth: ${expectedDrawerWidth}, using: ${leftPadding}`
-    );
-
-    return {
-      top: currentTop,
-      bottom: parseInt(bottom.value) || 31,
-      left: leftPadding,
-      right: parseInt(right.value) || 0,
+      viewport,
+      insets: { top: Math.max(headerTop, SHEET_TOP_RESERVATION), right: 0, bottom, left: 0 },
+      surfaces: [],
+      margin: MOBILE_DANGER_MARGIN,
     };
   }
+  const card = surfaces.card ?? (assumeOpen ? surfaces.cardNextOpen : null);
+  return {
+    viewport,
+    insets: {
+      top: Math.max(headerTop, 50),
+      right: parseInt(right.value) || 0,
+      bottom: parseInt(bottom.value) || 31,
+      left: parseInt(left.value) || 0,
+    },
+    surfaces: card ? [{ rect: card.rect }] : [],
+    margin: DESKTOP_DANGER_MARGIN,
+  };
 }
 
 /**
- * Check if a point is visible in the map viewport with padding
- * Checks all 4 edges for danger zones
- * @param map - MapLibre GL map instance
- * @param lngLat - Longitude and latitude to check
- * @param assumeDrawerOpen - If true, check against expected drawer size (for clicks)
- * @returns true if point is in safe zone (not in any danger zone)
+ * Reveal a place: move the map so the place is not under a surface nor
+ * in an edge's danger zone — only when it is not already.
+ *  - `click`: a map click that opens a detail (desktop nudge, mobile centre-if-needed);
+ *  - `initial`: a deep link / search — centre in the free area;
+ *  - `sheet`: the mobile sheet snapped up under the selected place — centre in what is left.
  */
-function isPointVisibleWithPadding(
-  map: Map,
-  lngLat: LngLatLike,
-  assumeDrawerOpen: boolean = false
-): boolean {
+function revealPlace(map: Map, lngLat: LngLatLike, mode: 'initial' | 'click' | 'sheet'): void {
+  const frame = revealFrame(map, true);
+  const free = freeArea(frame);
+  // A map not laid out yet (0×0 canvas) has no free area either — but it
+  // can still be centred; only a real viewport without room stops us.
+  const laidOut =
+    frame.viewport.width >= MIN_FREE_EXTENT && frame.viewport.height >= MIN_FREE_EXTENT;
+  if (
+    laidOut &&
+    (free.bottom - free.top < MIN_FREE_EXTENT || free.right - free.left < MIN_FREE_EXTENT)
+  ) {
+    debugLog('[reveal] no room to reveal into');
+    return;
+  }
   const point = map.project(lngLat);
-  const bounds = map.getCanvas().getBoundingClientRect();
-  const padding = getMapPadding(assumeDrawerOpen);
-  const dangerMargin = getDangerMargin();
-
-  // Check if point is in safe zone (not too close to any edge)
-  return (
-    point.x >= (padding.left ?? 0) + dangerMargin && // Not too close to left
-    point.x <= bounds.width - (padding.right ?? 0) - dangerMargin && // Not too close to right
-    point.y >= (padding.top ?? 0) + dangerMargin && // Not too close to top
-    point.y <= bounds.height - (padding.bottom ?? 0) - dangerMargin // Not too close to bottom
+  const centred = isMobileView() || mode !== 'click';
+  // A CLICK that finds the place revealed already leaves the map alone —
+  // on mobile too (deep links and the sheet re-reveal always centre).
+  const target = centred
+    ? mode === 'click' && isRevealed(point, frame)
+      ? null
+      : freeAreaCenter(frame)
+    : nudgedPoint(point, frame); // null when revealed already
+  if (!target) {
+    debugLog('[reveal] nothing to do (place is revealed)');
+    return;
+  }
+  moveToReveal(
+    map,
+    lngLat,
+    target,
+    centred,
+    revealZoom(map.getZoom(), MIN_FLY_ZOOM, INITIAL_ZOOM),
+    mode === 'sheet' ? SHEET_REVEAL_DURATION : FLY_DURATION,
+    frame
   );
 }
 
 /**
- * Smart fly to hut location
- * - Only moves as much as necessary to get hut into safe zone plus margin
- * - On initial load: centers hut in safe area using padding
- * - On click: moves hut just inside safe zone (minimal movement)
- * - Only zooms if zoomed out very far (< MIN_FLY_ZOOM)
+ * Move the map so `lngLat` lands on `target` (viewport px).
  *
- * @param map - MapLibre GL map instance
- * @param lngLat - Target longitude and latitude
- * @param isInitialLoad - Whether this is the initial page load from URL
+ *  - CENTRING (mobile, deep links, the sheet re-reveal) and every move
+ *    that changes the zoom go through MapLibre's `padding` option: the
+ *    padding is interpolated over the move and the landing spot is
+ *    zoom-independent. A pixel shift computed at the START zoom would be
+ *    worth 2^Δzoom more at the end zoom (the deep-link reveal used to land
+ *    the place ~600px off that way). MapLibre KEEPS that padding after the
+ *    move — right while the detail is open (the map's centre is the free
+ *    area), restored without moving the content once it closes (below).
+ *  - The desktop nudge keeps the zoom and shifts the projected centre by
+ *    `revealShift` (the sign lives in that one tested helper).
+ *  - An EASE for short moves — a straight slide, no flight arc under a map
+ *    the user is looking at; a FLIGHT for long ones and zoom changes.
  */
-function smartFlyToHut(map: Map, lngLat: LngLatLike, isInitialLoad: boolean = false): void {
-  const currentZoom = map.getZoom();
-  const assumeDrawerOpen = !isInitialLoad;
-  const padding = getMapPadding(assumeDrawerOpen);
-  const isVisible = isPointVisibleWithPadding(map, lngLat, assumeDrawerOpen);
-  const targetZoom = currentZoom < MIN_FLY_ZOOM ? INITIAL_ZOOM : currentZoom;
-  const needsZoom = currentZoom < MIN_FLY_ZOOM;
-
-  // On initial load, center in safe area using padding
-  if (isInitialLoad) {
-    debugLog(`[smartFlyToHut] Initial load, centering in safe area`);
-    debugLog(`[smartFlyToHut] Using padding:`, padding);
-
-    map.flyTo({
-      center: lngLat,
-      padding: padding,
-      zoom: targetZoom,
-      duration: FLY_DURATION,
-      essential: true,
-    });
-    return;
+function moveToReveal(
+  map: Map,
+  lngLat: LngLatLike,
+  target: ScreenPoint,
+  centred: boolean,
+  zoom: number,
+  duration: number,
+  frame: RevealFrame
+): void {
+  const point = map.project(lngLat);
+  const zooms = zoom !== map.getZoom();
+  const withPadding = centred || zooms;
+  const bounds = map.getCanvas().getBoundingClientRect();
+  const motion = zooms
+    ? 'fly'
+    : cameraMotion(point, target, { width: bounds.width, height: bounds.height });
+  let center = lngLat;
+  if (!withPadding) {
+    const centre = map.project(map.getCenter());
+    const shift = revealShift(point, target);
+    center = map.unproject([centre.x + shift.x, centre.y + shift.y]);
   }
+  debugLog(`[reveal] ${motion} ${centred ? 'centred' : 'nudged'} to (${target.x}, ${target.y})`);
+  const options = {
+    center,
+    zoom,
+    duration,
+    essential: true,
+    ...(withPadding ? { padding: frame.insets } : {}),
+  };
+  if (motion === 'fly') map.flyTo(options);
+  else map.easeTo(options);
+}
 
-  // For user clicks: only move if not visible or needs zoom
-  if (!isVisible || needsZoom) {
-    if (isMobileView()) {
-      // Mobile: Use padding-based flyTo (centers hut in safe area)
-      // This handles tall drawers correctly without conflict
-      debugLog(`[smartFlyToHut] Mobile: flying to hut with padding`, padding);
+// Mobile: the sheet snapped UP and now covers the selected place →
+// re-reveal into what is left above it. Only when the sheet GREW: a sheet
+// dragged down reveals the place by itself, and a place merely near the
+// topbar must not jump on every drag. The sheet publishes its SETTLED
+// height only, so this never chases a moving sheet.
+function recheckSheetReveal(): void {
+  const map = mapRef.map;
+  const target = selectionStore.routedTarget;
+  if (!map || !isMobileView() || !target?.location) return;
+  const lngLat: LngLatLike = [target.location.lon, target.location.lat];
+  if (isRevealed(map.project(lngLat), revealFrame(map, true))) return;
+  revealPlace(map, lngLat, 'sheet');
+}
 
-      map.flyTo({
-        center: lngLat,
-        padding: padding,
-        zoom: targetZoom,
-        duration: FLY_DURATION,
-        essential: true,
+let lastSheetInset = surfaces.sheetInset;
+let sheetRetryArmed = false;
+watch(
+  () => surfaces.sheetInset,
+  inset => {
+    const grew = inset > lastSheetInset;
+    lastSheetInset = inset;
+    const map = mapRef.map;
+    if (!grew || !map || !isMobileView()) return;
+    // Never while the map is moving: a reveal still in flight (the click's
+    // own, aimed at the predicted sheet) or a user drag owns the camera —
+    // re-check once it stops, so a snap-up during a flight is not lost.
+    if (map.isMoving()) {
+      if (sheetRetryArmed) return;
+      sheetRetryArmed = true;
+      map.once('moveend', () => {
+        sheetRetryArmed = false;
+        recheckSheetReveal();
       });
       return;
     }
-
-    // Desktop: Manual positioning (minimal movement to safe zone)
-    flyToDesktopMinimal(map, lngLat, padding, targetZoom, needsZoom);
-  } else {
-    debugLog(`[smartFlyToHut] No movement needed (hut is in safe zone)`);
+    recheckSheetReveal();
   }
-}
+);
 
-/**
- * Desktop-specific flyTo with minimal movement
- * Moves hut just inside safe zone with 150px margin from edges
- * @param map - MapLibre GL map instance
- * @param lngLat - Target longitude and latitude
- * @param padding - Current map padding
- * @param targetZoom - Target zoom level
- * @param needsZoom - Whether zoom adjustment is needed
- */
-function flyToDesktopMinimal(
-  map: Map,
-  lngLat: LngLatLike,
-  padding: PaddingOptions,
-  targetZoom: number,
-  needsZoom: boolean
-): void {
-  const bounds = map.getCanvas().getBoundingClientRect();
-  const point = map.project(lngLat);
-  const dangerMargin = DESKTOP_DANGER_MARGIN;
-
-  // Get padding values with defaults
-  const paddingTop = padding.top ?? 0;
-  const paddingRight = padding.right ?? 0;
-  const paddingBottom = padding.bottom ?? 0;
-  const paddingLeft = padding.left ?? 0;
-
-  // Calculate target position (check all 4 edges)
-  let targetX = point.x;
-  let targetY = point.y;
-  let needsMove = false;
-
-  // Check top edge
-  if (point.y < paddingTop + dangerMargin) {
-    targetY = paddingTop + dangerMargin;
-    needsMove = true;
-    debugLog(`[smartFlyToHut] Top danger zone: moving hut from y=${point.y} to y=${targetY}`);
-  }
-
-  // Check right edge
-  if (point.x > bounds.width - paddingRight - dangerMargin) {
-    targetX = bounds.width - paddingRight - dangerMargin;
-    needsMove = true;
-    debugLog(`[smartFlyToHut] Right danger zone: moving hut from x=${point.x} to x=${targetX}`);
-  }
-
-  // Check bottom edge
-  if (point.y > bounds.height - paddingBottom - dangerMargin) {
-    targetY = bounds.height - paddingBottom - dangerMargin;
-    needsMove = true;
-    debugLog(`[smartFlyToHut] Bottom danger zone: moving hut from y=${point.y} to y=${targetY}`);
-  }
-
-  // Check left edge
-  if (point.x < paddingLeft + dangerMargin) {
-    targetX = paddingLeft + dangerMargin;
-    needsMove = true;
-    debugLog(`[smartFlyToHut] Left danger zone: moving hut from x=${point.x} to x=${targetX}`);
-  }
-
-  if (needsMove || needsZoom) {
-    // Calculate offset from current position to target position
-    const offsetX = point.x - targetX;
-    const offsetY = point.y - targetY;
-
-    // Get current map center and apply offset
-    const currentCenter = map.getCenter();
-    const currentCenterPoint = map.project(currentCenter);
-    const newCenterPoint = new Point(
-      currentCenterPoint.x + offsetX,
-      currentCenterPoint.y + offsetY
-    );
-    const targetCenter = map.unproject(newCenterPoint);
-
-    debugLog(
-      `[smartFlyToHut] Desktop: Moving hut from (${point.x}, ${point.y}) to (${targetX}, ${targetY})`
-    );
-    debugLog(`[smartFlyToHut] Desktop: Offset: (${offsetX}, ${offsetY}), needsZoom: ${needsZoom}`);
-
-    map.flyTo({
-      center: targetCenter,
-      zoom: targetZoom,
-      duration: FLY_DURATION,
+// The base padding returns when the detail closes — WITHOUT moving the
+// content: ease to the location currently at the canvas centre with zero
+// padding. (A bare setPadding would jump by half the padding; a leftover
+// would offset every later flyTo, the saved location and the `#map=` hash.)
+watch(
+  () => selectionStore.mode,
+  (mode, was) => {
+    const map = mapRef.map;
+    if (was !== 'detail' || mode === 'detail' || !map) return;
+    const padding = map.getPadding();
+    if (!padding.top && !padding.right && !padding.bottom && !padding.left) return;
+    const bounds = map.getCanvas().getBoundingClientRect();
+    map.easeTo({
+      center: map.unproject([bounds.width / 2, bounds.height / 2]),
+      padding: { top: 0, right: 0, bottom: 0, left: 0 },
+      duration: SHEET_REVEAL_DURATION,
       essential: true,
     });
   }
-}
+);
 
 /**
  * Select a hut on the map by slug
@@ -1851,7 +1810,7 @@ async function selectHutBySlug(slug: string, isInitialLoad: boolean = false): Pr
     // Smart fly to hut location (only for user interactions, not initial load)
     if (!isInitialLoad && feature.geometry.type === 'Point') {
       const coordinates = feature.geometry.coordinates as [number, number];
-      smartFlyToHut(mapRef.map, coordinates, false);
+      revealPlace(mapRef.map, coordinates, 'click');
     }
 
     console.debug(`[selectHutBySlug] Hut found in features, selected`);
@@ -1867,7 +1826,7 @@ async function selectHutBySlug(slug: string, isInitialLoad: boolean = false): Pr
         const lngLat: LngLatLike = [location.lon, location.lat];
 
         // Fly to location (which will load tiles and feature)
-        smartFlyToHut(mapRef.map, lngLat, false);
+        revealPlace(mapRef.map, lngLat, 'click');
 
         // Wait for tiles to load, then select the feature
         // We'll retry after a short delay
@@ -1903,6 +1862,26 @@ watch(
   () => route.params.slug as string | undefined,
   (newSlug, oldSlug) => {
     if (newSlug) {
+      // Opened FROM THE MAP — a click, or a popup expanded to the full
+      // sheet: the selection framework owns camera and highlight. The
+      // legacy deep-link handling below used to run here as well: its
+      // `isInitialLoad` was true for every FIRST click coming from the
+      // bare map route (the framework never sets `selectedHutFeature`),
+      // and its re-centre landed ~100ms after the click's reveal and
+      // cancelled it (owner 2026-12-18).
+      // The selection store's own route watcher (created before this one)
+      // has already adopted or cleared the routed target; the decision
+      // still matches the slug, so a stale target can never pull the map.
+      const decision = routeRevealDecision(selectionStore.routedTarget, newSlug, revealedByClick);
+      if (decision !== 'legacy') {
+        const routed = selectionStore.routedTarget;
+        // (reached by a click on the map, so the map is up — guard anyway)
+        if (decision === 'reveal' && mapRef.map && routed?.location) {
+          revealPlace(mapRef.map, [routed.location.lon, routed.location.lat], 'click');
+          revealedByClick = routed.id;
+        }
+        return;
+      }
       // Determine if this is initial page load (no previous selection)
       const isInitialLoad = !oldSlug && !selectedHutFeature.value;
 
@@ -1920,8 +1899,8 @@ watch(
             const lngLat: LngLatLike = [location.lon, location.lat];
 
             if (mapRef.map) {
-              // Map is already loaded, use smartFlyToHut with padding
-              smartFlyToHut(mapRef.map, lngLat, true);
+              // Map is already loaded: centre the deep-linked place in the free area
+              revealPlace(mapRef.map, lngLat, 'initial');
               console.debug(`[route watch] Map loaded, flying to hut with padding`);
             } else {
               // Map not loaded yet, set reactive values
@@ -1988,6 +1967,9 @@ watch(
       }
 
       selectHutBySlug(newSlug, isInitialLoad);
+    } else if (oldSlug) {
+      // The detail closed: a later open of the same place reveals again.
+      revealedByClick = null;
     }
   },
   { immediate: true } // Run on component mount
