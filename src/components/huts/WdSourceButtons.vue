@@ -25,6 +25,19 @@ const props = withDefaults(defineProps<Props>(), {
 function trackSource(slug: string) {
   track('hut-source-' + props.hut?.slug, { slug: slug });
 }
+
+/** A source row's name for the tooltip and the button's accessible
+ *  name: the organization's fullname, else its name, else its slug —
+ *  geoplace-backed rows may carry neither fullname nor name (hut rows
+ *  always carry both), and a button must never be nameless. */
+function sourceLabel(ref: schemasWodore['OrganizationBaseSchema']): string {
+  return ref.fullname || ref.name || ref.slug;
+}
+/** Row identity: one organization can be listed twice with different
+ *  source ids (place-backed rows may also carry no name). */
+function sourceKey(ref: schemasWodore['OrganizationBaseSchema']): string {
+  return `${ref.slug}:${ref.source_id ?? ''}`;
+}
 </script>
 <style lang="scss" scoped>
 .content {
@@ -40,11 +53,13 @@ function trackSource(slug: string) {
 <template>
   <!-- <div v-if="hut" class="justify-start row" :class="{ content: background }"> -->
   <div v-if="hut" class="" :class="{ content: background }">
-    <!-- Keyed by slug: place-backed rows may carry no name (null), names
-         would collide as keys -->
-    <span :key="ref.slug" v-for="ref in props.hut?.sources" class="col">
+    <!-- Keyed by organization + source id: one organization can be listed
+         twice with different source ids; place-backed rows may carry no
+         name, so names would collide as keys -->
+    <span :key="sourceKey(ref)" v-for="ref in props.hut?.sources" class="col">
       <q-btn
         :href="ref.link"
+        :aria-label="sourceLabel(ref)"
         @click="trackSource(ref.slug)"
         @click.middle="trackSource(ref.slug)"
         :target="props.target"
@@ -65,7 +80,7 @@ function trackSource(slug: string) {
              legible instead of a broken image -->
         <q-icon v-else name="wd-browser" size="24px" />
         <q-tooltip :hide-delay="150" :delay="150">
-          <span>{{ ref.fullname }}</span
+          <span>{{ sourceLabel(ref) }}</span
           ><br />
           <b>{{ ref.source_id }}</b>
           <!-- <br /> -->

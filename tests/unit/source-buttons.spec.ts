@@ -6,9 +6,10 @@
 // `sources[]` onto the same rows, where `logo`/`name` may be absent.
 // The component must render the one set exactly like the other: one
 // button per linked source, non-public rows for admins only, the
-// tooltip naming the organization and its source id.
+// tooltip naming the organization and its source id, and an accessible
+// name on every button.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createApp, h, type FunctionalComponent } from 'vue';
+import { createApp, h, nextTick, ref, type FunctionalComponent } from 'vue';
 import WdSourceButtons from '@components/huts/WdSourceButtons.vue';
 
 const state = vi.hoisted(() => ({ admin: false }));
@@ -24,20 +25,34 @@ vi.mock('@services/imageService', () => ({ default: getImageUrl }));
 vi.mock('@services/analytics', () => ({ default: vi.fn() }));
 
 type Row = Record<string, unknown>;
+type Hut = { sources?: Row[] | null } | null;
 
-/** Mount with Quasar stubs (functional components — no runtime
- *  template compiler): q-btn → an anchor carrying href/target,
+/** Quasar stubs (functional components — no runtime template
+ *  compiler): q-btn → an anchor carrying href/target/aria-label,
  *  q-tooltip → the tooltip text inline, q-icon → a marker with the
  *  glyph name. */
-const QBtn: FunctionalComponent<{ href?: string; target?: string }> = (props, { slots }) =>
-  h('a', { class: 'q-btn', href: props.href, target: props.target }, slots.default?.());
+const QBtn: FunctionalComponent<{ href?: string; target?: string; 'aria-label'?: string }> = (
+  props,
+  { slots }
+) =>
+  h(
+    'a',
+    {
+      class: 'q-btn',
+      href: props.href,
+      target: props.target,
+      'aria-label': props['aria-label'],
+    },
+    slots.default?.()
+  );
 const QTooltip: FunctionalComponent = (_props, { slots }) =>
   h('span', { class: 'q-tooltip' }, slots.default?.());
 const QIcon: FunctionalComponent<{ name?: string }> = props =>
   h('i', { class: 'q-icon', 'data-name': props.name });
 
-function render(hut: { sources?: Row[] | null } | null): string {
-  const app = createApp({ render: () => h(WdSourceButtons, { hut }) });
+/** Mount around a reactive payload (re-render on `hut.value = …`). */
+function mount(hut: { value: Hut }) {
+  const app = createApp({ render: () => h(WdSourceButtons, { hut: hut.value }) });
   // SAFETY: the component reads `$q.platform.is.mobile` only (img
   // height); the full Quasar `$q` object is irrelevant to the contract.
   app.config.globalProperties.$q = {
@@ -49,23 +64,38 @@ function render(hut: { sources?: Row[] | null } | null): string {
   const el = document.createElement('div');
   document.body.appendChild(el);
   app.mount(el);
-  const html = el.innerHTML;
-  app.unmount();
-  el.remove();
+  return {
+    html: () => el.innerHTML,
+    unmount: () => {
+      app.unmount();
+      el.remove();
+    },
+  };
+}
+
+function render(hut: Hut): string {
+  const mounted = mount(ref(hut));
+  const html = mounted.html();
+  mounted.unmount();
   return html;
 }
 
-const parser = () => new DOMParser();
+type Anchor = { href: string; aria: string; img?: string; icon?: string; tip: string };
 
-function anchors(html: string): Array<{ href: string; img?: string; icon?: string; tip: string }> {
-  const doc = parser().parseFromString(html, 'text/html');
+function anchors(html: string): Anchor[] {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
   return Array.from(doc.querySelectorAll('a.q-btn')).map(anchor => ({
     href: anchor.getAttribute('href') ?? '',
+    aria: anchor.getAttribute('aria-label') ?? '',
     img: anchor.querySelector('img')?.getAttribute('src') ?? undefined,
     icon: anchor.querySelector('i.q-icon')?.getAttribute('data-name') ?? undefined,
     tip: anchor.querySelector('.q-tooltip')?.textContent ?? '',
   }));
 }
+
+const HRS_LINK = 'https://www.alpsonline.org/reservation/calendar?hut_id=349&lang=en';
+const SAC_LINK = 'https://www.sac-cas.ch/en/huts/2712';
+const OSM_LINK = 'https://www.openstreetmap.org/node/4812';
 
 /** A geoplace-backed payload as the accommodation entry maps it
  *  (hutDetailsFromGeoPlace): rows with only real values — `logo`,
@@ -75,7 +105,7 @@ const GEOPLACE_ROWS: Row[] = [
     slug: 'hrs',
     name: 'Alpsonline',
     fullname: 'Alpsonline',
-    link: 'https://www.alpsonline.org/reservation/calendar?hut_id=349&lang=en',
+    link: HRS_LINK,
     logo: 'https://hub.test/media/orgs/hrs.png',
     public: true,
     source_id: '349',
@@ -84,7 +114,7 @@ const GEOPLACE_ROWS: Row[] = [
     slug: 'sac',
     name: 'SAC',
     fullname: 'SAC',
-    link: 'https://www.sac-cas.ch/en/huts/2712',
+    link: SAC_LINK,
     logo: 'https://hub.test/media/orgs/sac.png',
     public: false,
     source_id: '2712',
@@ -93,7 +123,7 @@ const GEOPLACE_ROWS: Row[] = [
     slug: 'osm',
     name: 'OSM',
     fullname: 'OpenStreetMap',
-    link: 'https://www.openstreetmap.org/node/4812',
+    link: OSM_LINK,
     public: true,
     source_id: '4812',
   },
@@ -127,18 +157,20 @@ beforeEach(() => {
 });
 
 describe('WdSourceButtons — geoplace-backed rows', () => {
-  it('renders one logo button per public linked source, with the fullname/source_id tooltip', () => {
+  it('renders one logo button per public linked source, with the fullname/source_id tooltip and an accessible name', () => {
     const rows = anchors(render({ sources: GEOPLACE_ROWS }));
 
     expect(rows).toEqual([
       {
-        href: 'https://www.alpsonline.org/reservation/calendar?hut_id=349&lang=en',
+        href: HRS_LINK,
+        aria: 'Alpsonline',
         img: 'https://img.test/https://hub.test/media/orgs/hrs.png',
         icon: undefined,
         tip: 'Alpsonline349',
       },
       {
-        href: 'https://www.openstreetmap.org/node/4812',
+        href: OSM_LINK,
+        aria: 'OpenStreetMap',
         img: undefined,
         icon: 'wd-browser',
         tip: 'OpenStreetMap4812',
@@ -153,15 +185,15 @@ describe('WdSourceButtons — geoplace-backed rows', () => {
 
   it('keeps non-public sources out of sight for non-admins, shows them for admins', () => {
     expect(anchors(render({ sources: GEOPLACE_ROWS })).map(row => row.href)).toEqual([
-      'https://www.alpsonline.org/reservation/calendar?hut_id=349&lang=en',
-      'https://www.openstreetmap.org/node/4812',
+      HRS_LINK,
+      OSM_LINK,
     ]);
 
     state.admin = true;
     expect(anchors(render({ sources: GEOPLACE_ROWS })).map(row => row.href)).toEqual([
-      'https://www.alpsonline.org/reservation/calendar?hut_id=349&lang=en',
-      'https://www.sac-cas.ch/en/huts/2712',
-      'https://www.openstreetmap.org/node/4812',
+      HRS_LINK,
+      SAC_LINK,
+      OSM_LINK,
     ]);
   });
 
@@ -171,6 +203,27 @@ describe('WdSourceButtons — geoplace-backed rows', () => {
     expect(osm.icon).toBe('wd-browser');
     expect(osm.img).toBeUndefined();
     expect(getImageUrl).not.toHaveBeenCalled();
+  });
+
+  it('names a button by fullname, else name, else slug — tooltip and accessible name alike, never blank', () => {
+    const rows = anchors(
+      render({
+        sources: [
+          {
+            slug: 'refuges',
+            name: 'Refuges',
+            link: 'https://www.refuges.info/point/3',
+            public: true,
+          },
+          { slug: 'bare', link: 'https://x.test/bare', public: true, source_id: '7' },
+        ],
+      })
+    );
+
+    expect(rows.map(row => [row.aria, row.tip])).toEqual([
+      ['Refuges', 'Refuges'],
+      ['bare', 'bare7'],
+    ]);
   });
 
   it('renders nothing when the payload has no sources', () => {
@@ -183,6 +236,67 @@ describe('WdSourceButtons — geoplace-backed rows', () => {
   });
 });
 
+describe('WdSourceButtons — row identity across re-renders', () => {
+  it('keys rows by organization + source id: a listed-twice organization re-renders cleanly after a reorder', async () => {
+    // Vue reports duplicate keys only in the keyed diff's middle step,
+    // i.e. on an UPDATE that reorders (a plain mount never checks) —
+    // so the payload is mutated after mount: reorder plus the same
+    // organization again under another source id (same name!). Admin, so
+    // the non-public row takes part in the reorder too.
+    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    state.admin = true;
+    const hrs = GEOPLACE_ROWS[0];
+    const sac = GEOPLACE_ROWS[1];
+    const osm = GEOPLACE_ROWS[2];
+    const hrsAgain = {
+      ...hrs,
+      source_id: '350',
+      link: 'https://www.alpsonline.org/reservation/calendar?hut_id=350&lang=en',
+    };
+    const hut = ref<Hut>({ sources: [hrs, sac, osm] });
+    const mounted = mount(hut);
+    expect(anchors(mounted.html()).map(row => row.href)).toEqual([HRS_LINK, SAC_LINK, OSM_LINK]);
+
+    hut.value = { sources: [osm, hrs, hrsAgain, sac] };
+    await nextTick();
+
+    // every row renders its own link and tooltip — nothing crossed over
+    expect(anchors(mounted.html())).toEqual([
+      {
+        href: OSM_LINK,
+        aria: 'OpenStreetMap',
+        img: undefined,
+        icon: 'wd-browser',
+        tip: 'OpenStreetMap4812',
+      },
+      {
+        href: HRS_LINK,
+        aria: 'Alpsonline',
+        img: 'https://img.test/https://hub.test/media/orgs/hrs.png',
+        icon: undefined,
+        tip: 'Alpsonline349',
+      },
+      {
+        href: 'https://www.alpsonline.org/reservation/calendar?hut_id=350&lang=en',
+        aria: 'Alpsonline',
+        img: 'https://img.test/https://hub.test/media/orgs/hrs.png',
+        icon: undefined,
+        tip: 'Alpsonline350',
+      },
+      {
+        href: SAC_LINK,
+        aria: 'SAC',
+        img: 'https://img.test/https://hub.test/media/orgs/sac.png',
+        icon: undefined,
+        tip: 'SAC2712',
+      },
+    ]);
+    expect(consoleWarn.mock.calls.flat().join(' ')).not.toMatch(/duplicate key/i);
+    consoleWarn.mockRestore();
+    mounted.unmount();
+  });
+});
+
 describe('WdSourceButtons — hut-backed rows (unchanged)', () => {
   it('renders every public row with its logo through the imagor URL builder', () => {
     const rows = anchors(render({ sources: HUT_ROWS }));
@@ -190,6 +304,7 @@ describe('WdSourceButtons — hut-backed rows (unchanged)', () => {
     expect(rows).toEqual([
       {
         href: 'https://www.openstreetmap.org/node/1',
+        aria: 'Open Street Map',
         img: 'https://img.test/media/orgs/osm.png',
         icon: undefined,
         tip: 'Open Street Map1',
@@ -204,17 +319,5 @@ describe('WdSourceButtons — hut-backed rows (unchanged)', () => {
       'https://www.openstreetmap.org/node/1',
       'https://www.refuges.info/point/2',
     ]);
-  });
-
-  it('keys rows by slug — two nameless rows do not collide', () => {
-    const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    render({
-      sources: [
-        { slug: 'a', link: 'https://a.test', public: true },
-        { slug: 'b', link: 'https://b.test', public: true },
-      ],
-    });
-    expect(consoleWarn.mock.calls.flat().join(' ')).not.toMatch(/duplicate key/i);
-    consoleWarn.mockRestore();
   });
 });

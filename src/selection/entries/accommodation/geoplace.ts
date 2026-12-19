@@ -135,8 +135,11 @@ function toPlaceSourceEntry(raw: unknown): PlaceSourceEntry | undefined {
  *  http(s) link are dropped (nothing to open — the `wodore` identity
  *  source, the slug-only variant); `public` passes through untouched so
  *  the sheet hides non-public sources from non-admins exactly as on
- *  huts. Only real values are set: `fullname` falls back to `name`, a
- *  missing `logo`/`source_id` stays omitted. */
+ *  huts — an absent `public` is fail-closed (hidden for non-admins: the
+ *  buttons' `ref.public || isAdmin()` guard), matching the backend,
+ *  which always sends the boolean when the organization row has
+ *  `is_public`. Only real values are set: `fullname` falls back to
+ *  `name`, a missing `logo`/`source_id` stays omitted. */
 function sourcesFromPlaceSources(
   sources: GeoPlaceDetail['sources']
 ): HutDetails['sources'] | undefined {
