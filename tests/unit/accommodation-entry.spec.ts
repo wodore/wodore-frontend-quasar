@@ -564,11 +564,12 @@ describe('hutDetailsFromGeoPlace — the parity mapping', () => {
   });
 });
 
-/** The place `sources[]` wire shape once backend #628 is deployed
- *  (`OrganizationSourceIdDetailSchema`): the organization under `source`
+/** The place `sources[]` wire shape (backend #628,
+ *  `OrganizationSourceIdDetailSchema`): the organization under `source`
  *  with its unset optionals ABSENT, `source_id` and the per-place `link`
- *  — absent for the `wodore` identity row. The generated union cannot
- *  express the absent optionals yet, hence the cast at every use. */
+ *  — absent for the `wodore` identity row. The generated types spell the
+ *  unset optionals as nullable members while the wire omits the keys,
+ *  hence the cast at every use. */
 const PLACE_SOURCES: Record<string, unknown>[] = [
   {
     source: {

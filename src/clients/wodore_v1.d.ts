@@ -4019,6 +4019,12 @@ export interface components {
          */
         OrganizationSearchSchema: {
             /**
+             * Fullname
+             * @description Full organization name (absent when not set).
+             * @default null
+             */
+            fullname: string | null;
+            /**
              * Logo
              * @default null
              */
@@ -4028,6 +4034,12 @@ export interface components {
              * @default null
              */
             name: string | null;
+            /**
+             * Public
+             * @description Whether the organization is shown to everyone (hut-source semantics: false → admins only).
+             * @default null
+             */
+            public: boolean | null;
             /** Slug */
             slug: string;
         };
@@ -4036,6 +4048,12 @@ export interface components {
          * @description Schema for organization with source ID - full details version.
          */
         OrganizationSourceIdDetailSchema: {
+            /**
+             * Link
+             * @description The organization's link to this place — its link pattern rendered for the source id in the request language. Absent when the organization has no pattern, the entry no id, or the pattern does not depend on them (the organization's general page).
+             * @default null
+             */
+            link: string | null;
             source: components["schemas"]["OrganizationSearchSchema"];
             /**
              * Source Id
