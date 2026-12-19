@@ -40,7 +40,9 @@ function trackSource(slug: string) {
 <template>
   <!-- <div v-if="hut" class="justify-start row" :class="{ content: background }"> -->
   <div v-if="hut" class="" :class="{ content: background }">
-    <span :key="ref.name" v-for="ref in props.hut?.sources" class="col">
+    <!-- Keyed by slug: place-backed rows may carry no name (null), names
+         would collide as keys -->
+    <span :key="ref.slug" v-for="ref in props.hut?.sources" class="col">
       <q-btn
         :href="ref.link"
         @click="trackSource(ref.slug)"
@@ -54,9 +56,14 @@ function trackSource(slug: string) {
       >
         <!--{{ ref.slug }}-->
         <img
+          v-if="ref.logo"
           :style="{ height: $q.platform.is.mobile ? '24px' : '24px' }"
           :src="getImageUrl(ref.logo, { fit: true, size: '48x48', quality: 90 })"
         />
+        <!-- geoplace-backed places: the contract omits an unset logo
+             (hut rows always carry one) — a glyph keeps the link
+             legible instead of a broken image -->
+        <q-icon v-else name="wd-browser" size="24px" />
         <q-tooltip :hide-delay="150" :delay="150">
           <span>{{ ref.fullname }}</span
           ><br />
