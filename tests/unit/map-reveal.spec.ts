@@ -20,18 +20,20 @@ import {
   type RevealFrame,
 } from '@components/map/map-reveal';
 
-/** Desktop, 1280×900, the content card MINIMIZED (top-anchored, 460 wide, ~350 tall). */
-const DESKTOP_MINIMIZED: RevealFrame = {
+/** Desktop, 1280×900 — the card's WHOLE column as a left inset (its right edge at 392), whatever the card's current height (owner 2026-12-19: places move right of the column, never down into it — maximizing the card would cover them). */
+const DESKTOP: RevealFrame = {
+  viewport: { width: 1280, height: 900 },
+  insets: { top: 50, right: 0, bottom: 31, left: 392 },
+  surfaces: [],
+  margin: 150,
+};
+
+/** The same viewport with a card as a free-floating panel (the pure functions still model panels — used by neither platform today). */
+const PANEL_FRAME: RevealFrame = {
   viewport: { width: 1280, height: 900 },
   insets: { top: 50, right: 0, bottom: 31, left: 0 },
   surfaces: [{ rect: { left: 12, top: 12, right: 472, bottom: 362 } }],
   margin: 150,
-};
-
-/** Desktop with the card EXPANDED (nearly the full left column). */
-const DESKTOP_EXPANDED: RevealFrame = {
-  ...DESKTOP_MINIMIZED,
-  surfaces: [{ rect: { left: 12, top: 12, right: 472, bottom: 832 } }],
 };
 
 /** Mobile, 390×844, the sheet at its peek snap (330 px). */
@@ -45,7 +47,7 @@ const MOBILE_PEEK: RevealFrame = {
 describe('freeArea', () => {
   it('is the viewport minus the insets', () => {
     expect(freeArea(MOBILE_PEEK)).toEqual({ left: 0, top: 76, right: 390, bottom: 514 });
-    expect(freeArea(DESKTOP_MINIMIZED)).toEqual({ left: 0, top: 50, right: 1280, bottom: 869 });
+    expect(freeArea(DESKTOP)).toEqual({ left: 392, top: 50, right: 1280, bottom: 869 });
   });
 
   it('collapses (never inverts) when an inset exceeds the viewport', () => {
@@ -58,27 +60,20 @@ describe('freeArea', () => {
 });
 
 describe('isRevealed', () => {
-  it('desktop, card minimized: a place BELOW the card in the left column is revealed', () => {
-    // the old math assumed a full-height left column and nudged this to x = 610
-    expect(isRevealed({ x: 300, y: 600 }, DESKTOP_MINIMIZED)).toBe(true);
-  });
-
-  it('desktop, card minimized: a place ON the card, or in its margin, is not', () => {
-    expect(isRevealed({ x: 300, y: 300 }, DESKTOP_MINIMIZED)).toBe(false);
-    expect(isRevealed({ x: 560, y: 300 }, DESKTOP_MINIMIZED)).toBe(false); // within 150px right of it
-    expect(isRevealed({ x: 300, y: 450 }, DESKTOP_MINIMIZED)).toBe(false); // within 150px below it
-  });
-
-  it('desktop, card expanded: the whole left column counts as covered', () => {
-    expect(isRevealed({ x: 300, y: 600 }, DESKTOP_EXPANDED)).toBe(false);
+  it('desktop: the card’s whole column is off limits — minimized or not, top to bottom', () => {
+    // below a minimized card the map is visible, but maximizing the card would cover it
+    expect(isRevealed({ x: 300, y: 600 }, DESKTOP)).toBe(false);
+    expect(isRevealed({ x: 300, y: 300 }, DESKTOP)).toBe(false);
+    expect(isRevealed({ x: 500, y: 300 }, DESKTOP)).toBe(false); // within 150px right of the column
+    expect(isRevealed({ x: 542, y: 300 }, DESKTOP)).toBe(true);
+    expect(isRevealed({ x: 700, y: 500 }, DESKTOP)).toBe(true);
   });
 
   it('edges: a place inside the danger margin of an inset is not revealed', () => {
-    expect(isRevealed({ x: 100, y: 700 }, DESKTOP_MINIMIZED)).toBe(false); // x < 150
-    expect(isRevealed({ x: 1200, y: 700 }, DESKTOP_MINIMIZED)).toBe(false); // x > 1280 − 150
-    expect(isRevealed({ x: 700, y: 100 }, DESKTOP_MINIMIZED)).toBe(false); // y < 50 + 150
-    expect(isRevealed({ x: 700, y: 800 }, DESKTOP_MINIMIZED)).toBe(false); // y > 869 − 150
-    expect(isRevealed({ x: 700, y: 500 }, DESKTOP_MINIMIZED)).toBe(true);
+    expect(isRevealed({ x: 1200, y: 700 }, DESKTOP)).toBe(false); // x > 1280 − 150
+    expect(isRevealed({ x: 700, y: 100 }, DESKTOP)).toBe(false); // y < 50 + 150
+    expect(isRevealed({ x: 700, y: 800 }, DESKTOP)).toBe(false); // y > 869 − 150
+    expect(isRevealed({ x: 700, y: 500 }, DESKTOP)).toBe(true);
   });
 
   it('mobile, peek snap: the band above the sheet, minus the thumb margin', () => {
@@ -108,60 +103,69 @@ describe('axisMargin', () => {
 
 describe('nudgedPoint — the desktop move, only as far as needed', () => {
   it('is null when the place is revealed already', () => {
-    expect(nudgedPoint({ x: 300, y: 600 }, DESKTOP_MINIMIZED)).toBeNull();
-    expect(nudgedPoint({ x: 700, y: 500 }, DESKTOP_MINIMIZED)).toBeNull();
+    expect(nudgedPoint({ x: 700, y: 500 }, DESKTOP)).toBeNull();
+  });
+
+  it('a place in the card column moves RIGHT of it, never down — whatever its height', () => {
+    // owner 2026-12-19: maximizing the card would cover anything below a minimized one
+    expect(nudgedPoint({ x: 300, y: 300 }, DESKTOP)).toEqual({ x: 542, y: 300 });
+    expect(nudgedPoint({ x: 300, y: 600 }, DESKTOP)).toEqual({ x: 542, y: 600 });
+    expect(nudgedPoint({ x: 500, y: 300 }, DESKTOP)).toEqual({ x: 542, y: 300 }); // in the column's margin
   });
 
   it('moves only the axis that violates an edge', () => {
-    expect(nudgedPoint({ x: 100, y: 700 }, DESKTOP_MINIMIZED)).toEqual({ x: 150, y: 700 });
-    expect(nudgedPoint({ x: 700, y: 100 }, DESKTOP_MINIMIZED)).toEqual({ x: 700, y: 200 });
+    expect(nudgedPoint({ x: 700, y: 100 }, DESKTOP)).toEqual({ x: 700, y: 200 });
+    expect(nudgedPoint({ x: 1250, y: 500 }, DESKTOP)).toEqual({ x: 1130, y: 500 });
+    // both axes when both violate
+    expect(nudgedPoint({ x: 300, y: 80 }, DESKTOP)).toEqual({ x: 542, y: 200 });
   });
 
-  it('takes the NEAREST way out of the card — below it when that is closer, right of it otherwise', () => {
-    // mid-card: below (212px) beats right (322px)
-    expect(nudgedPoint({ x: 300, y: 300 }, DESKTOP_MINIMIZED)).toEqual({ x: 300, y: 512 });
-    // in the card's bottom margin band, 60px under the card: a step down, not a 500px sideways pan
-    expect(nudgedPoint({ x: 100, y: 500 }, DESKTOP_MINIMIZED)).toEqual({ x: 150, y: 512 });
-    // near the card's right edge at mid height: right is closer than below
-    expect(nudgedPoint({ x: 500, y: 300 }, DESKTOP_MINIMIZED)).toEqual({ x: 622, y: 300 });
-    // low on the card (below would be far): right
-    expect(nudgedPoint({ x: 300, y: 330 }, DESKTOP_MINIMIZED)).toEqual({ x: 300, y: 512 });
+  it('a band narrower than twice the margin yields its margin instead of snapping to the middle', () => {
+    // 200px of free width, 150px margin: the affordable margin is a quarter (50px)
+    const frame: RevealFrame = {
+      ...PANEL_FRAME,
+      viewport: { width: 200, height: 900 },
+      surfaces: [],
+    };
+    expect(nudgedPoint({ x: 20, y: 500 }, frame)).toEqual({ x: 50, y: 500 });
   });
 
-  it('an EXPANDED card leaves only the way to its right', () => {
-    expect(nudgedPoint({ x: 300, y: 300 }, DESKTOP_EXPANDED)).toEqual({ x: 622, y: 300 });
-    expect(nudgedPoint({ x: 300, y: 600 }, DESKTOP_EXPANDED)).toEqual({ x: 622, y: 600 });
+  it('no free width at all (the column wider than the viewport): the middle of nothing', () => {
+    const frame: RevealFrame = { ...DESKTOP, viewport: { width: 200, height: 900 } };
+    expect(nudgedPoint({ x: 20, y: 500 }, frame)).toEqual({ x: 392, y: 500 });
+  });
+});
+
+describe('nudgedPoint with free-floating panels (the pure model — not what the platforms feed today)', () => {
+  it('is null when the place is revealed already', () => {
+    expect(nudgedPoint({ x: 300, y: 600 }, PANEL_FRAME)).toBeNull();
+  });
+
+  it('takes the NEAREST way out of a panel — below it when that is closer, right of it otherwise', () => {
+    expect(nudgedPoint({ x: 300, y: 300 }, PANEL_FRAME)).toEqual({ x: 300, y: 512 });
+    expect(nudgedPoint({ x: 100, y: 500 }, PANEL_FRAME)).toEqual({ x: 150, y: 512 });
+    expect(nudgedPoint({ x: 500, y: 300 }, PANEL_FRAME)).toEqual({ x: 622, y: 300 });
+  });
+
+  it('an EXPANDED panel leaves only the way to its right', () => {
+    const frame: RevealFrame = {
+      ...PANEL_FRAME,
+      surfaces: [{ rect: { left: 12, top: 12, right: 472, bottom: 832 } }],
+    };
+    expect(nudgedPoint({ x: 300, y: 300 }, frame)).toEqual({ x: 622, y: 300 });
+    expect(nudgedPoint({ x: 300, y: 600 }, frame)).toEqual({ x: 622, y: 600 });
   });
 
   it('a narrow viewport clamps the exit into the free area (best effort, inside the margin)', () => {
-    // 1024px wide, the right menu open (right inset 150): the way right of the
-    // card (542) fits, but a wider menu would clamp it against the free area
     const frame: RevealFrame = {
-      ...DESKTOP_MINIMIZED,
+      ...PANEL_FRAME,
       viewport: { width: 1024, height: 900 },
-      insets: { ...DESKTOP_MINIMIZED.insets, right: 150 },
+      insets: { ...PANEL_FRAME.insets, right: 150 },
     };
     const exit = nudgedPoint({ x: 300, y: 100 }, frame);
     expect(exit).not.toBeNull();
     expect(exit!.x).toBeLessThanOrEqual(1024 - 150 - 150 + 0.001);
     expect(exit!.x).toBeGreaterThan(472); // clear of the card itself
-  });
-
-  it('a place below the card in the left column is NOT nudged out of it', () => {
-    // the card defaults to minimized — the column below it is free map
-    expect(nudgedPoint({ x: 100, y: 700 }, DESKTOP_MINIMIZED)).toEqual({ x: 150, y: 700 });
-    // …while the expanded card does claim the column
-    expect(nudgedPoint({ x: 300, y: 600 }, DESKTOP_EXPANDED)).toEqual({ x: 622, y: 600 });
-  });
-
-  it('a band narrower than twice the margin yields its margin instead of snapping to the middle', () => {
-    // 200px wide, 150px margin: the affordable margin is a quarter (50px)
-    const frame: RevealFrame = {
-      ...DESKTOP_MINIMIZED,
-      viewport: { width: 200, height: 900 },
-      surfaces: [],
-    };
-    expect(nudgedPoint({ x: 20, y: 500 }, frame)).toEqual({ x: 50, y: 500 });
   });
 });
 

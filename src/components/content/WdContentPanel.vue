@@ -55,7 +55,7 @@ export function openContentPanelMaximized(): void {
 import { ref, computed, watch, nextTick, provide, type Ref } from 'vue';
 import { useEventListener, useResizeObserver, useWindowSize } from '@vueuse/core';
 import { onBeforeUnmount } from 'vue';
-import { useMapSurfaceStore } from '@stores/map/surface-store';
+import { useMapSurfaceStore, type SurfaceRect } from '@stores/map/surface-store';
 import { usePlace } from '@composables/usePlace';
 import { useWeatherPossible } from '@composables/useWeatherPossible';
 import { useI18n } from 'vue-i18n';
@@ -241,24 +241,34 @@ function panelWidthFallback(): number {
   return Number.isFinite(px) && px > 0 ? px : 380;
 }
 
-function publishCard(): void {
+/**
+ * The card's box from its COMPUTED style, not its rendered rect: the
+ * enter transition translates the element (a rect read mid-slide reports
+ * left 4px instead of 12px — an 8px wobble in where a clicked place
+ * lands). The height is the choreographed target (`appliedH`), i.e. what
+ * the card is about to cover.
+ */
+function cardRect(): SurfaceRect | null {
   const el = panelEl.value;
-  if (!props.modelValue || !el) {
-    surfaces.card = null;
-    return;
-  }
-  const r = el.getBoundingClientRect();
-  surfaces.card = {
-    rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
-    minimized: minimized.value,
-  };
+  if (!el) return null;
+  const cs = window.getComputedStyle(el);
+  const left = parseFloat(cs.left);
+  const top = parseFloat(cs.top);
+  const width = parseFloat(cs.width);
+  if (!Number.isFinite(left) || !Number.isFinite(top) || !Number.isFinite(width)) return null;
+  return { left, top, right: left + width, bottom: top + appliedH.value };
+}
+
+function publishCard(): void {
+  const rect = props.modelValue ? cardRect() : null;
+  surfaces.card = rect ? { rect, minimized: minimized.value } : null;
 }
 
 function publishNextOpen(): void {
-  const r = panelEl.value?.getBoundingClientRect();
-  const left = r?.left ?? CARD_OFFSET;
-  const top = r?.top ?? CARD_OFFSET;
-  const width = r?.width ?? panelWidthFallback();
+  const rect = cardRect();
+  const left = rect?.left ?? CARD_OFFSET;
+  const top = rect?.top ?? CARD_OFFSET;
+  const width = rect ? rect.right - rect.left : panelWidthFallback();
   const height = sessionMinimized.value ? minimizedH.value : expandedH.value;
   surfaces.cardNextOpen = {
     rect: { left, top, right: left + width, bottom: top + height },

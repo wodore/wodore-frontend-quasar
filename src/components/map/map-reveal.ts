@@ -9,8 +9,10 @@
  * Two reveal styles, both "only when needed":
  *
  *  - DESKTOP nudges (owner 2026-12-18: "keep the only move a bit"): the
- *    nearest position that is revealed — only the axes that violate move,
- *    a point over the card steps out to its right.
+ *    nearest position that is revealed — only the axes that violate move.
+ *    The card's column is a left INSET there (its whole height counts,
+ *    whatever the card's current size: maximizing it later would cover
+ *    anything placed below it), so a place in it moves right, never down.
  *  - MOBILE centres the place in the free area above the sheet (and so do
  *    deep links on both platforms): a sheet covers the lower half of a
  *    phone, so a nudge to its edge would leave the place under a thumb.

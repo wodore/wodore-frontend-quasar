@@ -1502,8 +1502,9 @@ watch(
 // and nothing else moves the map.
 //
 // Desktop keeps the minimal nudge (owner: "keep the only move a bit"):
-// only the axes that violate move, a place over the card steps out to
-// its right. Mobile centres the place in the free area above the sheet —
+// only the axes that violate move — and a place in the card's column
+// moves right of it, never down (maximizing the card would cover it).
+// Mobile centres the place in the free area above the sheet —
 // a sheet covers the lower half of a phone, so a nudge to its edge would
 // leave the place under a thumb. Deep links centre on both platforms.
 
@@ -1531,6 +1532,11 @@ function revealFrame(map: Map, assumeOpen: boolean): RevealFrame {
       margin: MOBILE_DANGER_MARGIN,
     };
   }
+  // Desktop: the card's WHOLE column is off limits, from the top of the
+  // viewport to the bottom — measured (its right edge) but never its
+  // minimized height. A place nudged below a minimized card would be
+  // covered the moment the card is maximized, so places move RIGHT of
+  // the column, never down into it (owner 2026-12-19).
   const card = surfaces.card ?? (assumeOpen ? surfaces.cardNextOpen : null);
   return {
     viewport,
@@ -1538,9 +1544,9 @@ function revealFrame(map: Map, assumeOpen: boolean): RevealFrame {
       top: Math.max(headerTop, 50),
       right: parseInt(right.value) || 0,
       bottom: parseInt(bottom.value) || 31,
-      left: parseInt(left.value) || 0,
+      left: Math.max(parseInt(left.value) || 0, card ? card.rect.right : 0),
     },
-    surfaces: card ? [{ rect: card.rect }] : [],
+    surfaces: [],
     margin: DESKTOP_DANGER_MARGIN,
   };
 }
