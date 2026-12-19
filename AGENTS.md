@@ -660,8 +660,10 @@ https://stats.wodore.com` (repeat it in any HTML location that adds
   assumes panel sizes — the old "full-height left column" / "50 % of the
   window" math is what made clicked places jump.
 - `src/components/map/map-reveal.ts` (pure, unit-tested) decides where a
-  place may sit: desktop nudges minimally (nearest exit from the card),
-  mobile centres in the free area above the REAL sheet and re-reveals when
+  place may sit: desktop nudges minimally, with the card's whole column
+  as a left inset (a place in it moves right, never down — maximizing the
+  card would cover it); mobile centres in the free area above the REAL
+  sheet and re-reveals when
   the sheet snaps up under the place; short moves ease, long moves and
   zoom changes fly. Centring goes through MapLibre's `padding` option
   (zoom-independent; MapLibre keeps it, so it is restored — without moving
