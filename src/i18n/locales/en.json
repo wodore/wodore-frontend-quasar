@@ -581,7 +581,10 @@
   "place": {
     "popup": {
       "close": "Close",
-      "expand": "Details"
+      "expand": "Details",
+      "placesHere": "{count} places here",
+      "allPlaces": "All {count} places",
+      "transportStop": "Public transport"
     },
     "cluster": {
       "count": "{n} places",
