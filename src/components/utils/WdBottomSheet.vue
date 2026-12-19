@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, watch, nextTick, computed, useTemplateRef } from 'vue';
+import { ref, watch, nextTick, computed, useTemplateRef, onBeforeUnmount } from 'vue';
 import { VBottomSheet } from 'pure-web-bottom-sheet/vue';
 import type { BottomSheet } from 'pure-web-bottom-sheet';
+import { SHEET_TOP_RESERVATION, useMapSurfaceStore } from '@stores/map/surface-store';
 
 interface Props {
   modelValue: boolean;
@@ -15,21 +16,9 @@ const emit = defineEmits<{
 
 const internalOpen = ref(false);
 
-// Topbar pill geometry — the floating search/date/menu pill the sheet
-// must stop BELOW (see src/css/map-controls/_topbar.scss): 10px top
-// offset + 52px pill height = the pill's bottom edge sits 62px below
-// the top of the viewport (plus the safe-area inset). Keep in sync.
-const topbarPillTop = 10;
-const topbarPillHeight = 52;
-
-// Deliberate breathing room between the pill's bottom edge and the
-// sheet's top edge at the expanded snap (owner decision + UX consult,
-// 2026-10-18): the expanded sheet reads as a layered floating card
-// under the pill instead of a failed zero-gap tuck (subpixel and
-// safe-area rounding made the old tuck render as an accidental
-// sliver). 14px clears the pill's soft shadow and optically matches
-// the pill's lateral edge insets.
-const topbarGap = 14;
+// Topbar pill geometry (the pill the sheet must stop below) lives in ONE
+// place now — SHEET_TOP_RESERVATION (surface-store), shared with the map's
+// mobile top inset. See src/css/map-controls/_topbar.scss for the pill.
 
 // Safe area insets (native app: bottom nav bar, status bar). In the PWA
 // these evaluate to 0 and all snap points reduce to their base values.
@@ -55,7 +44,7 @@ const defaultSnap = `calc(330px + ${safeBottom})`;
 // 52px height, so subtracting the same inset here keeps the gap
 // constant regardless of notch/status-bar size — in the PWA the inset
 // is 0 and the behavior is unchanged.
-const maxSnap = `calc(100dvh - ${topbarPillTop + topbarPillHeight + topbarGap}px - var(--q-safe-area-inset-top, env(safe-area-inset-top, 0px)))`;
+const maxSnap = `calc(100dvh - ${SHEET_TOP_RESERVATION}px - var(--q-safe-area-inset-top, env(safe-area-inset-top, 0px)))`;
 
 // Sync with v-model
 watch(
@@ -101,6 +90,9 @@ function handleSnapPositionChange(event: { detail: { sheetState: string; snapInd
     return;
   }
   reachedSnapAfterOpen.value = true;
+  // No publish here: the event comes from an IntersectionObserver while the
+  // sheet is still travelling; the settle (scrollend / quiet scroll /
+  // pointer lift) publishes.
 }
 
 // Force re-render when modelValue changes from false -> true
@@ -112,6 +104,66 @@ const sheetKey = computed(() => (props.modelValue ? 'open' : 'closed'));
 // Underlying <bottom-sheet> web component. VBottomSheet is a functional
 // component, so the template ref binds to its rendered root element.
 const sheetElement = useTemplateRef<BottomSheet>('sheetElement');
+
+// ── Real geometry for the map (surface-store) ──────────────────────────
+// The sheet's VISIBLE height is the host's scroll position — measured:
+// 330 at the peek snap, ~70vh, the full max height at the top snap (the
+// host is a scroll-snap container whose scroll IS the snap). The map's
+// reveal logic used to ASSUME "50 % of the window" (fed from a Quasar
+// footer offset that never changes — the sheet lives outside QLayout);
+// now it reads what is actually on screen and re-reveals a selected
+// place a snap-up would cover. Published SETTLED only: scroll events
+// stream during a drag, and the map must not chase a moving sheet.
+const surfaces = useMapSurfaceStore();
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
+// A finger holding the sheet still between two snaps is not a settle:
+// scroll events stop, but the drag is still going.
+let pointerDown = false;
+
+/** Publish the sheet's visible height: the host's scroll position. */
+function publishInset(): void {
+  settleTimer = null;
+  const sheet = sheetElement.value;
+  if (!sheet || !internalOpen.value || pointerDown) return;
+  surfaces.sheetInset = Math.round(sheet.scrollTop);
+}
+
+/**
+ * The peek height — what a FRESH open will cover — read off the initial
+ * snap point itself, never off a scroll position: a finger pausing at
+ * 420px between snaps must not become "the peek". The snap points are 1px
+ * markers whose position in the scroll content (offsetTop + height) IS
+ * the snap's scroll position — `calc(330px + safe-area)` resolved to px.
+ */
+function measurePeekInset(sheet: BottomSheet): void {
+  const snap = sheet.querySelector<HTMLElement>('[slot="snap"].initial');
+  if (!snap) return;
+  const px = Math.round(snap.offsetTop + snap.offsetHeight);
+  if (px > 0) surfaces.sheetPeekInset = px;
+}
+
+/** Fallback where `scrollend` is missing: the scroll has been quiet for 120ms. */
+function publishInsetWhenSettled(): void {
+  if (settleTimer !== null) clearTimeout(settleTimer);
+  settleTimer = setTimeout(publishInset, 120);
+}
+
+function onHostScroll(): void {
+  publishInsetWhenSettled();
+}
+
+function onHostPointerDown(): void {
+  pointerDown = true;
+  if (settleTimer !== null) {
+    clearTimeout(settleTimer);
+    settleTimer = null;
+  }
+}
+
+function onHostPointerUp(): void {
+  pointerDown = false;
+  publishInset();
+}
 
 // Shadow state for the header slot: elevated once the content is scrolled
 const contentScrolled = ref(false);
@@ -146,8 +198,32 @@ function attachContentScrollListener(sheet: BottomSheet): void {
   // (nested-scroll mode) or the slotted scroller only.
   const targets = [element, slottedScroller].filter(Boolean) as HTMLElement[];
   for (const t of targets) t.addEventListener('scroll', onContentScroll, { passive: true });
+  // The host's own scroll is the snap position — the map's geometry feed.
+  // `scrollend` is the true settle (as the library itself uses); the quiet-
+  // scroll debounce is the fallback where it does not exist yet.
+  measurePeekInset(sheet);
+  const hasScrollEnd = 'onscrollend' in sheet;
+  // CAPTURE phase: the real scroller lives in the sheet's shadow DOM and
+  // `scroll` does not bubble — a bubble-phase listener on the host never
+  // fires (measured); the capture phase sees the composed event.
+  const listen = { passive: true, capture: true } as const;
+  sheet.addEventListener('scroll', onHostScroll, listen);
+  const onScrollEnd = (): void => publishInset();
+  if (hasScrollEnd) sheet.addEventListener('scrollend', onScrollEnd, listen);
+  sheet.addEventListener('pointerdown', onHostPointerDown, listen);
+  sheet.addEventListener('pointerup', onHostPointerUp, listen);
+  sheet.addEventListener('pointercancel', onHostPointerUp, listen);
+  // The library's own first snap may have scrolled the host BEFORE these
+  // listeners existed (its shadow DOM builds asynchronously) — no event
+  // would ever arrive. Publish what is there now.
+  publishInset();
   detachContentScroll = () => {
     for (const t of targets) t.removeEventListener('scroll', onContentScroll);
+    sheet.removeEventListener('scroll', onHostScroll, listen);
+    if (hasScrollEnd) sheet.removeEventListener('scrollend', onScrollEnd, listen);
+    sheet.removeEventListener('pointerdown', onHostPointerDown, listen);
+    sheet.removeEventListener('pointerup', onHostPointerUp, listen);
+    sheet.removeEventListener('pointercancel', onHostPointerUp, listen);
   };
   sheet.toggleAttribute(
     'data-content-scrolled',
@@ -194,6 +270,10 @@ function detachContentScrollListener(): void {
     clearTimeout(armTimer);
     armTimer = null;
   }
+  if (settleTimer !== null) {
+    clearTimeout(settleTimer);
+    settleTimer = null;
+  }
   detachContentScroll?.();
   detachContentScroll = null;
 }
@@ -206,6 +286,7 @@ watch(
       armFreshSheet();
     } else {
       detachContentScrollListener();
+      surfaces.sheetInset = 0; // gone from the screen
     }
   },
   { flush: 'post' }
@@ -226,6 +307,15 @@ function onContentChanged() {
   sheet.shadowRoot?.querySelector('.sheet-content')?.scrollTo({ top: 0 });
 }
 defineExpose({ onContentChanged });
+
+// The sheet unmounts while open when the viewport crosses the mobile
+// breakpoint (MainLayout mounts it with v-if): the store must not keep
+// an inset for a sheet that is gone.
+onBeforeUnmount(() => {
+  pointerDown = false;
+  detachContentScrollListener();
+  surfaces.sheetInset = 0;
+});
 </script>
 
 <style scoped>

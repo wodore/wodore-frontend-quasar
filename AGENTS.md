@@ -649,6 +649,26 @@ https://stats.wodore.com` (repeat it in any HTML location that adds
 - Reactivity discipline is normative: targets are `markRaw` +
   `shallowRef` wire data — never cloned, never deep-proxied
   (`featureRef` holds LIVE engine objects).
+
+### Map reveal (selected places vs. the floating panels)
+
+- The panels publish their **measured** geometry through
+  `surface-store` (`src/stores/map/surface-store.ts`): the mobile sheet its
+  settled visible height (its host's scroll position) and its peek height,
+  the desktop card its rect while open and the predicted rect of its next
+  open (the sticky minimized state decides the height). Map code never
+  assumes panel sizes — the old "full-height left column" / "50 % of the
+  window" math is what made clicked places jump.
+- `src/components/map/map-reveal.ts` (pure, unit-tested) decides where a
+  place may sit: desktop nudges minimally (nearest exit from the card),
+  mobile centres in the free area above the REAL sheet and re-reveals when
+  the sheet snaps up under the place; short moves ease, long moves and
+  zoom changes fly. Centring goes through MapLibre's `padding` option
+  (zoom-independent; MapLibre keeps it, so it is restored — without moving
+  the content — when the detail closes).
+- ONE camera decision per selection: the click (or the deep link) reveals;
+  the legacy deep-link watchers defer to map-opened details
+  (`routeRevealDecision`). Details only — popups never move the map.
 - `useActiveDetailEntry` feeds the panel shells' three zone slots
   (title/body/actions); never flatten the zones, never resolve async
   components inside a `computed`.
