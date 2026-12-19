@@ -14,6 +14,13 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 
+/**
+ * What the mobile sheet keeps free at the top: the topbar pill (10px top
+ * offset + 52px height) plus the 14px gap under it. The sheet's max snap
+ * and the map's mobile top inset are the same reservation — ONE number.
+ */
+export const SHEET_TOP_RESERVATION = 10 + 52 + 14;
+
 /** A viewport-px rectangle a panel covers (`right`/`bottom` exclusive). */
 export interface SurfaceRect {
   left: number;

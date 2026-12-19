@@ -32,12 +32,13 @@ import {
   freeAreaCenter,
   isRevealed,
   nudgedPoint,
+  routeRevealDecision,
   revealShift,
   revealZoom,
   type Point as ScreenPoint,
   type RevealFrame,
 } from './map-reveal';
-import { useMapSurfaceStore } from '@stores/map/surface-store';
+import { SHEET_TOP_RESERVATION, useMapSurfaceStore } from '@stores/map/surface-store';
 
 // Non-WebGL fallback (POC): Leaflet + clustered hut dots, async-loaded
 // so the Leaflet chunk never downloads for WebGL users.
@@ -119,9 +120,6 @@ const INITIAL_ZOOM = 12;
 const MIN_FREE_EXTENT = 140;
 // The sheet snapped up under a selected place: a short, calm re-reveal.
 const SHEET_REVEAL_DURATION = 300; // ms
-// Mobile top inset: the topbar pill (10px + 52px) plus its gap to the
-// sheet — the sheet's own max-snap reservation (WdBottomSheet).
-const MOBILE_TOPBAR_INSET = 76;
 
 // DOM that is NOT the map for tap/gesture purposes: MapLibre controls,
 // popups, markers, Quasar sticky chrome, the focus toggle and the
@@ -1528,7 +1526,7 @@ function revealFrame(map: Map, assumeOpen: boolean): RevealFrame {
       surfaces.sheetInset > 0 ? surfaces.sheetInset : assumeOpen ? surfaces.sheetPeekInset : 0;
     return {
       viewport,
-      insets: { top: Math.max(headerTop, MOBILE_TOPBAR_INSET), right: 0, bottom, left: 0 },
+      insets: { top: Math.max(headerTop, SHEET_TOP_RESERVATION), right: 0, bottom, left: 0 },
       surfaces: [],
       margin: MOBILE_DANGER_MARGIN,
     };
@@ -1596,11 +1594,13 @@ function revealPlace(map: Map, lngLat: LngLatLike, mode: 'initial' | 'click' | '
  * Move the map so `lngLat` lands on `target` (viewport px).
  *
  *  - CENTRING (mobile, deep links, the sheet re-reveal) and every move
- *    that changes the zoom go through MapLibre's `padding` option: it is
- *    applied when the move ends, so the landing spot is zoom-independent.
- *    A pixel shift computed at the START zoom would be worth 2^Δzoom more
- *    at the end zoom (the deep-link reveal used to land the place ~600px
- *    off that way).
+ *    that changes the zoom go through MapLibre's `padding` option: the
+ *    padding is interpolated over the move and the landing spot is
+ *    zoom-independent. A pixel shift computed at the START zoom would be
+ *    worth 2^Δzoom more at the end zoom (the deep-link reveal used to land
+ *    the place ~600px off that way). MapLibre KEEPS that padding after the
+ *    move — right while the detail is open (the map's centre is the free
+ *    area), restored without moving the content once it closes (below).
  *  - The desktop nudge keeps the zoom and shifts the projected centre by
  *    `revealShift` (the sign lives in that one tested helper).
  *  - An EASE for short moves — a straight slide, no flight arc under a map
@@ -1645,20 +1645,58 @@ function moveToReveal(
 // dragged down reveals the place by itself, and a place merely near the
 // topbar must not jump on every drag. The sheet publishes its SETTLED
 // height only, so this never chases a moving sheet.
+function recheckSheetReveal(): void {
+  const map = mapRef.map;
+  const target = selectionStore.routedTarget;
+  if (!map || !isMobileView() || !target?.location) return;
+  const lngLat: LngLatLike = [target.location.lon, target.location.lat];
+  if (isRevealed(map.project(lngLat), revealFrame(map, true))) return;
+  revealPlace(map, lngLat, 'sheet');
+}
+
 let lastSheetInset = surfaces.sheetInset;
+let sheetRetryArmed = false;
 watch(
   () => surfaces.sheetInset,
   inset => {
     const grew = inset > lastSheetInset;
     lastSheetInset = inset;
     const map = mapRef.map;
-    const target = selectionStore.routedTarget;
+    if (!grew || !map || !isMobileView()) return;
     // Never while the map is moving: a reveal still in flight (the click's
-    // own, aimed at the predicted sheet) or a user drag owns the camera.
-    if (!grew || !map || !isMobileView() || !target?.location || map.isMoving()) return;
-    const lngLat: LngLatLike = [target.location.lon, target.location.lat];
-    if (isRevealed(map.project(lngLat), revealFrame(map, true))) return;
-    revealPlace(map, lngLat, 'sheet');
+    // own, aimed at the predicted sheet) or a user drag owns the camera —
+    // re-check once it stops, so a snap-up during a flight is not lost.
+    if (map.isMoving()) {
+      if (sheetRetryArmed) return;
+      sheetRetryArmed = true;
+      map.once('moveend', () => {
+        sheetRetryArmed = false;
+        recheckSheetReveal();
+      });
+      return;
+    }
+    recheckSheetReveal();
+  }
+);
+
+// The base padding returns when the detail closes — WITHOUT moving the
+// content: ease to the location currently at the canvas centre with zero
+// padding. (A bare setPadding would jump by half the padding; a leftover
+// would offset every later flyTo, the saved location and the `#map=` hash.)
+watch(
+  () => selectionStore.mode,
+  (mode, was) => {
+    const map = mapRef.map;
+    if (was !== 'detail' || mode === 'detail' || !map) return;
+    const padding = map.getPadding();
+    if (!padding.top && !padding.right && !padding.bottom && !padding.left) return;
+    const bounds = map.getCanvas().getBoundingClientRect();
+    map.easeTo({
+      center: map.unproject([bounds.width / 2, bounds.height / 2]),
+      padding: { top: 0, right: 0, bottom: 0, left: 0 },
+      duration: SHEET_REVEAL_DURATION,
+      essential: true,
+    });
   }
 );
 
@@ -1831,10 +1869,14 @@ watch(
       // bare map route (the framework never sets `selectedHutFeature`),
       // and its re-centre landed ~100ms after the click's reveal and
       // cancelled it (owner 2026-12-18).
-      const routed = selectionStore.routedTarget;
-      if (routed?.featureRef) {
+      // The selection store's own route watcher (created before this one)
+      // has already adopted or cleared the routed target; the decision
+      // still matches the slug, so a stale target can never pull the map.
+      const decision = routeRevealDecision(selectionStore.routedTarget, newSlug, revealedByClick);
+      if (decision !== 'legacy') {
+        const routed = selectionStore.routedTarget;
         // (reached by a click on the map, so the map is up — guard anyway)
-        if (mapRef.map && routed.id !== revealedByClick && routed.location) {
+        if (decision === 'reveal' && mapRef.map && routed?.location) {
           revealPlace(mapRef.map, [routed.location.lon, routed.location.lat], 'click');
           revealedByClick = routed.id;
         }
@@ -1925,6 +1967,9 @@ watch(
       }
 
       selectHutBySlug(newSlug, isInitialLoad);
+    } else if (oldSlug) {
+      // The detail closed: a later open of the same place reveals again.
+      revealedByClick = null;
     }
   },
   { immediate: true } // Run on component mount

@@ -71,15 +71,26 @@ function near(point: Point, rect: Rect, margin: number): boolean {
   );
 }
 
-/** Whether the point sits at least `margin` away from every inset edge and panel. */
+/**
+ * The margin an axis can afford: the full one, or a quarter of the band
+ * when the band is narrow — the mobile sheet at 70vh leaves ~177px, and a
+ * 100px margin on each side would leave nothing that counts as revealed.
+ */
+export function axisMargin(extent: number, margin: number): number {
+  return Math.max(0, Math.min(margin, Math.floor(extent / 4)));
+}
+
+/** Whether the point sits at least the affordable margin away from every inset edge, and `margin` from every panel. */
 export function isRevealed(point: Point, frame: RevealFrame): boolean {
   const free = freeArea(frame);
   const { margin } = frame;
+  const mx = axisMargin(free.right - free.left, margin);
+  const my = axisMargin(free.bottom - free.top, margin);
   if (
-    point.x < free.left + margin ||
-    point.x > free.right - margin ||
-    point.y < free.top + margin ||
-    point.y > free.bottom - margin
+    point.x < free.left + mx ||
+    point.x > free.right - mx ||
+    point.y < free.top + my ||
+    point.y > free.bottom - my
   ) {
     return false;
   }
@@ -93,23 +104,40 @@ function clampAxis(value: number, low: number, high: number): number {
 
 /**
  * The nearest REVEALED position for the point — the desktop nudge. Only
- * the axes that violate move; a point over a panel steps out to the
- * panel's right (the card docks left). Null when the point is revealed
- * already: nothing to do.
+ * the axes that violate move; a point over (or in the margin of) a panel
+ * takes the NEAREST way out — below it, above it, or to its right — so a
+ * place just under a minimized card steps down instead of panning
+ * hundreds of pixels sideways. Null when the point is revealed already.
  */
 export function nudgedPoint(point: Point, frame: RevealFrame): Point | null {
   if (isRevealed(point, frame)) return null;
   const free = freeArea(frame);
   const { margin } = frame;
-  let x = clampAxis(point.x, free.left + margin, free.right - margin);
-  const y = clampAxis(point.y, free.top + margin, free.bottom - margin);
-  for (const { rect } of frame.surfaces) {
-    if (near({ x, y }, rect, margin)) {
-      // out of the card's band, to its right — clamped to the free area
-      x = clampAxis(rect.right + margin, free.left + margin, free.right - margin);
-    }
+  const mx = axisMargin(free.right - free.left, margin);
+  const my = axisMargin(free.bottom - free.top, margin);
+  const base = {
+    x: clampAxis(point.x, free.left + mx, free.right - mx),
+    y: clampAxis(point.y, free.top + my, free.bottom - my),
+  };
+  const blocking = frame.surfaces.filter(({ rect }) => near(base, rect, margin));
+  if (blocking.length === 0) return { x: base.x, y: base.y };
+  const exits: Point[] = [];
+  for (const { rect } of blocking) {
+    exits.push(
+      { x: clampAxis(rect.right + margin, free.left + mx, free.right - mx), y: base.y },
+      { x: base.x, y: clampAxis(rect.bottom + margin, free.top + my, free.bottom - my) },
+      { x: base.x, y: clampAxis(rect.top - margin, free.top + my, free.bottom - my) }
+    );
   }
-  return { x, y };
+  // Prefer the exits that really are revealed (a narrow viewport may clamp
+  // every candidate into a margin — then the nearest is the best there is).
+  const good = exits.filter(exit => isRevealed(exit, frame));
+  const pool = good.length > 0 ? good : exits;
+  return pool.reduce((best, exit) =>
+    Math.hypot(exit.x - point.x, exit.y - point.y) < Math.hypot(best.x - point.x, best.y - point.y)
+      ? exit
+      : best
+  );
 }
 
 /** The centre of the free area — the mobile / deep-link landing spot. */
@@ -147,6 +175,26 @@ export function cameraMotion(
  */
 export function revealShift(point: Point, target: Point): Point {
   return { x: point.x - target.x, y: point.y - target.y };
+}
+
+export type RouteReveal = 'legacy' | 'none' | 'reveal';
+
+/**
+ * What the route watcher does when the content slug changes. A detail
+ * opened FROM THE MAP — its routed target carries a highlight handle and
+ * matches the slug — leaves camera and highlight to the click pipeline,
+ * except one reached without a click reveal (a popup expanded to the full
+ * sheet), which reveals exactly once. Anything else is a deep link or a
+ * history step: the legacy path (lookup, centre, highlight). The slug
+ * check matters: a stale target must never pull the map to its place.
+ */
+export function routeRevealDecision(
+  routed: { id: string; featureRef?: unknown; location?: unknown } | null | undefined,
+  slug: string | undefined,
+  revealedByClick: string | null
+): RouteReveal {
+  if (!routed?.featureRef || routed.id !== slug) return 'legacy';
+  return routed.id !== revealedByClick && routed.location ? 'reveal' : 'none';
 }
 
 /** The zoom a reveal keeps: the user's, unless it is below the floor. */

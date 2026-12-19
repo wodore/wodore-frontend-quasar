@@ -54,6 +54,7 @@ export function openContentPanelMaximized(): void {
  */
 import { ref, computed, watch, nextTick, provide, type Ref } from 'vue';
 import { useEventListener, useResizeObserver, useWindowSize } from '@vueuse/core';
+import { onBeforeUnmount } from 'vue';
 import { useMapSurfaceStore } from '@stores/map/surface-store';
 import { usePlace } from '@composables/usePlace';
 import { useWeatherPossible } from '@composables/useWeatherPossible';
@@ -270,6 +271,11 @@ useResizeObserver(panelEl, publishCard);
 watch([sessionMinimized, minimizedH, expandedH, winH], publishNextOpen, {
   immediate: true,
   flush: 'post',
+});
+// Unmounted while open (the viewport crosses the mobile breakpoint): no
+// card, no rect.
+onBeforeUnmount(() => {
+  surfaces.card = null;
 });
 
 // ── Scroll: header shadow + auto-maximize + scroll-up-to-minimize ───

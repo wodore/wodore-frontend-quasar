@@ -8,11 +8,13 @@
 import { describe, it, expect } from 'vitest';
 import {
   LONG_MOVE_FRACTION,
+  axisMargin,
   cameraMotion,
   freeArea,
   freeAreaCenter,
   isRevealed,
   nudgedPoint,
+  routeRevealDecision,
   revealShift,
   revealZoom,
   type RevealFrame,
@@ -84,6 +86,24 @@ describe('isRevealed', () => {
     expect(isRevealed({ x: 195, y: 447 }, MOBILE_PEEK)).toBe(false); // 33px above the sheet — under a thumb
     expect(isRevealed({ x: 195, y: 120 }, MOBILE_PEEK)).toBe(false); // under the topbar pill's margin
   });
+
+  it('mobile, the 70vh snap: a narrow band still has a revealed middle (the margin yields)', () => {
+    // ~177px of map above the sheet: a 100px margin on each side would leave nothing
+    const frame: RevealFrame = { ...MOBILE_PEEK, insets: { ...MOBILE_PEEK.insets, bottom: 591 } };
+    expect(axisMargin(177, 100)).toBe(44);
+    expect(isRevealed({ x: 195, y: 164.5 }, frame)).toBe(true); // the free-area centre
+    expect(isRevealed({ x: 195, y: 100 }, frame)).toBe(false); // still too close to the topbar
+    expect(isRevealed({ x: 195, y: 245 }, frame)).toBe(false); // still too close to the sheet
+  });
+});
+
+describe('axisMargin', () => {
+  it('is the full margin while the band can afford it, a quarter of the band otherwise', () => {
+    expect(axisMargin(438, 100)).toBe(100);
+    expect(axisMargin(390, 100)).toBe(97);
+    expect(axisMargin(177, 100)).toBe(44);
+    expect(axisMargin(50, 100)).toBe(12);
+  });
 });
 
 describe('nudgedPoint — the desktop move, only as far as needed', () => {
@@ -97,10 +117,34 @@ describe('nudgedPoint — the desktop move, only as far as needed', () => {
     expect(nudgedPoint({ x: 700, y: 100 }, DESKTOP_MINIMIZED)).toEqual({ x: 700, y: 200 });
   });
 
-  it('steps out to the right of the card, keeping its height', () => {
-    expect(nudgedPoint({ x: 300, y: 300 }, DESKTOP_MINIMIZED)).toEqual({ x: 622, y: 300 });
-    // in the card's bottom margin band: x steps right, y stays (still revealed vertically)
-    expect(nudgedPoint({ x: 100, y: 500 }, DESKTOP_MINIMIZED)).toEqual({ x: 622, y: 500 });
+  it('takes the NEAREST way out of the card — below it when that is closer, right of it otherwise', () => {
+    // mid-card: below (212px) beats right (322px)
+    expect(nudgedPoint({ x: 300, y: 300 }, DESKTOP_MINIMIZED)).toEqual({ x: 300, y: 512 });
+    // in the card's bottom margin band, 60px under the card: a step down, not a 500px sideways pan
+    expect(nudgedPoint({ x: 100, y: 500 }, DESKTOP_MINIMIZED)).toEqual({ x: 150, y: 512 });
+    // near the card's right edge at mid height: right is closer than below
+    expect(nudgedPoint({ x: 500, y: 300 }, DESKTOP_MINIMIZED)).toEqual({ x: 622, y: 300 });
+    // low on the card (below would be far): right
+    expect(nudgedPoint({ x: 300, y: 330 }, DESKTOP_MINIMIZED)).toEqual({ x: 300, y: 512 });
+  });
+
+  it('an EXPANDED card leaves only the way to its right', () => {
+    expect(nudgedPoint({ x: 300, y: 300 }, DESKTOP_EXPANDED)).toEqual({ x: 622, y: 300 });
+    expect(nudgedPoint({ x: 300, y: 600 }, DESKTOP_EXPANDED)).toEqual({ x: 622, y: 600 });
+  });
+
+  it('a narrow viewport clamps the exit into the free area (best effort, inside the margin)', () => {
+    // 1024px wide, the right menu open (right inset 150): the way right of the
+    // card (542) fits, but a wider menu would clamp it against the free area
+    const frame: RevealFrame = {
+      ...DESKTOP_MINIMIZED,
+      viewport: { width: 1024, height: 900 },
+      insets: { ...DESKTOP_MINIMIZED.insets, right: 150 },
+    };
+    const exit = nudgedPoint({ x: 300, y: 100 }, frame);
+    expect(exit).not.toBeNull();
+    expect(exit!.x).toBeLessThanOrEqual(1024 - 150 - 150 + 0.001);
+    expect(exit!.x).toBeGreaterThan(472); // clear of the card itself
   });
 
   it('a place below the card in the left column is NOT nudged out of it', () => {
@@ -110,13 +154,14 @@ describe('nudgedPoint — the desktop move, only as far as needed', () => {
     expect(nudgedPoint({ x: 300, y: 600 }, DESKTOP_EXPANDED)).toEqual({ x: 622, y: 600 });
   });
 
-  it('a degenerate band lands on its middle', () => {
+  it('a band narrower than twice the margin yields its margin instead of snapping to the middle', () => {
+    // 200px wide, 150px margin: the affordable margin is a quarter (50px)
     const frame: RevealFrame = {
       ...DESKTOP_MINIMIZED,
-      viewport: { width: 200, height: 900 }, // 200 < 2 × 150: no revealed x exists
+      viewport: { width: 200, height: 900 },
       surfaces: [],
     };
-    expect(nudgedPoint({ x: 20, y: 500 }, frame)).toEqual({ x: 100, y: 500 });
+    expect(nudgedPoint({ x: 20, y: 500 }, frame)).toEqual({ x: 50, y: 500 });
   });
 });
 
@@ -164,5 +209,32 @@ describe('revealShift — the screen vector to add to the projected centre', () 
     // the place must step right of the card → the centre is taken from the left
     expect(revealShift({ x: 300, y: 300 }, { x: 622, y: 300 })).toEqual({ x: -322, y: 0 });
     expect(revealShift({ x: 10, y: 10 }, { x: 10, y: 10 })).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe('routeRevealDecision — who moves the map when the content slug changes', () => {
+  const target = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    featureRef: { engine: 'maplibre' },
+    location: { lon: 7.72, lat: 46.03 },
+    ...extra,
+  });
+
+  it('a detail opened from the map that the click already revealed: nothing to do', () => {
+    expect(routeRevealDecision(target('a'), 'a', 'a')).toBe('none');
+  });
+
+  it('reached without a click reveal (a popup expanded to the full sheet): reveal once', () => {
+    expect(routeRevealDecision(target('a'), 'a', null)).toBe('reveal');
+    expect(routeRevealDecision(target('a'), 'a', 'b')).toBe('reveal');
+    // …but not without a location
+    expect(routeRevealDecision(target('a', { location: undefined }), 'a', null)).toBe('none');
+  });
+
+  it('a stale target (another slug), or one without a highlight handle, is a deep link / history step', () => {
+    expect(routeRevealDecision(target('a'), 'b', null)).toBe('legacy');
+    expect(routeRevealDecision(target('a', { featureRef: undefined }), 'a', null)).toBe('legacy');
+    expect(routeRevealDecision(null, 'a', null)).toBe('legacy');
+    expect(routeRevealDecision(target('a'), undefined, null)).toBe('legacy');
   });
 });
