@@ -287,17 +287,16 @@ onScopeDispose(() => {
     >
       <div class="wd-map-popup__stem" aria-hidden="true" />
 
-      <!-- Accessible close: visually hidden, keyboard-focusable.
-             Dismissal is by map click (the natural gesture for ephemeral
-             map popups); this exists for screen readers and keyboard
-             users only (owner 2026-11-01: "drop the close button"). -->
+      <!-- Close: floats at the card's top-right corner (owner 2026-12-19:
+             needed again — a map tap also dismisses). The first row of
+             every content clears it via padding-right. -->
       <button
         type="button"
-        class="wd-map-popup__sr-close"
+        class="wd-map-popup__close"
         :aria-label="$t('place.popup.close')"
         @click.stop="selection.closePopup()"
       >
-        {{ $t('place.popup.close') }}
+        <q-icon name="wd-close" size="16px" />
       </button>
 
       <!-- Stacked places: the chooser — nothing picked yet, a row per place -->
@@ -420,34 +419,41 @@ onScopeDispose(() => {
 // ── Accessible close: visually hidden (sr-only) ────────────────────────
 // Standard screen-reader-only pattern: off-screen until keyboard-focused,
 // then visible for sighted keyboard users.
-.wd-map-popup__sr-close {
+.wd-map-popup__close {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  top: 2px;
+  right: 2px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
   padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
   background: none;
-  color: var(--wd-ink);
-  font-size: 12px;
+  border: none;
+  border-radius: 50%;
+  color: var(--wd-ink-soft);
   cursor: pointer;
 
-  &:focus {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    width: auto;
-    height: auto;
-    padding: 4px 8px;
-    margin: 0;
-    clip: auto;
-    border-radius: 4px;
+  &:hover,
+  &:focus-visible {
     background: var(--wd-wash);
-    z-index: 1;
+    color: var(--wd-ink);
   }
+
+  &:focus-visible {
+    outline: 2px solid var(--wd-ink);
+    outline-offset: -2px;
+  }
+}
+
+// Entry popups that own their title: their text column clears the close.
+.wd-map-popup :deep(.wd-am-popup__col),
+.wd-map-popup :deep(.wd-tp__col) {
+  padding-right: 32px;
+}
+
+.wd-map-popup :deep(.wd-gp-popup) {
+  padding-right: 32px;
 }
 
 // ── Title strip (entries with name; transport uses content component) ──
@@ -456,7 +462,7 @@ onScopeDispose(() => {
   font-size: 14px;
   font-weight: 600;
   color: var(--wd-ink);
-  padding-right: 24px; // clear the close button
+  padding-right: 36px; // clear the close button
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -466,7 +472,7 @@ onScopeDispose(() => {
 // ── Stacked places: chooser (nothing picked) + the way back ──────────────
 .wd-map-popup__choose-head {
   // the popup family's eyebrow grammar: small, uppercase, muted
-  padding: 2px 0 2px;
+  padding: 2px 36px 2px 0; // clears the close button
   color: var(--wd-ink-soft);
   font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif;
   font-size: 11px;
@@ -479,8 +485,16 @@ onScopeDispose(() => {
   list-style: none;
   margin: 0 -6px; // rows bleed into the card's padding so their wash reads as a row
   padding: 0;
-  max-height: 232px; // ~5 rows, then scrolls
+  // Room for a whole stack (~7 rows) before it scrolls; the native
+  // scrollbar stays hidden like in every other chrome list of the app —
+  // a desktop scrollbar inside a 232px card eats a sixth of its width.
+  max-height: min(60dvh, 400px);
   overflow-y: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 .wd-map-popup__choose-row {

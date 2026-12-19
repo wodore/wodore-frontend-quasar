@@ -116,6 +116,15 @@ export const useSelectionStore = defineStore('selection', () => {
   const highlightRef = computed(
     () => [detailHighlightRef.value, popupHighlightRef.value].filter(Boolean) as FeatureRef[]
   );
+  /** The HIGHLIGHTED targets themselves (same order): the map's selection
+   *  plate reads the place's props off them — the plate follows the
+   *  highlights and nothing else (a stacked-places chooser highlights
+   *  nothing until a row is picked, owner 2026-12-19). */
+  const detailHighlightTarget = shallowRef<MapTarget | null>(null);
+  const popupHighlightTarget = shallowRef<MapTarget | null>(null);
+  const highlightTargets = computed(
+    () => [detailHighlightTarget.value, popupHighlightTarget.value].filter(Boolean) as MapTarget[]
+  );
 
   // ── Routed detail state ─────────────────────────────────────────────
   /** The target whose detail is routed (null on cold deep links — the
@@ -148,10 +157,12 @@ export const useSelectionStore = defineStore('selection', () => {
 
   function applyDetailHighlight(target: MapTarget | null): void {
     detailHighlightRef.value = (target?.featureRef as FeatureRef | undefined) ?? null;
+    detailHighlightTarget.value = target ? (markRaw(target) as MapTarget) : null;
   }
 
   function applyPopupHighlight(target: MapTarget | null): void {
     popupHighlightRef.value = (target?.featureRef as FeatureRef | undefined) ?? null;
+    popupHighlightTarget.value = target ? (markRaw(target) as MapTarget) : null;
   }
 
   // ── Choke point: ONE route watcher clears ephemeral state ───────────
@@ -174,6 +185,8 @@ export const useSelectionStore = defineStore('selection', () => {
         setTarget(routedTarget, null);
         detailHighlightRef.value = null;
         popupHighlightRef.value = null;
+        detailHighlightTarget.value = null;
+        popupHighlightTarget.value = null;
         return;
       }
       // Content route active.
@@ -213,7 +226,7 @@ export const useSelectionStore = defineStore('selection', () => {
    *  targets: map toggles closed (D12), search/link re-anchor. */
   async function open(
     target: MapTarget,
-    opts: { via?: OpenVia; entry?: Presentation } = {}
+    opts: { via?: OpenVia; entry?: Presentation; highlight?: boolean } = {}
   ): Promise<void> {
     const via: OpenVia = opts.via ?? 'map';
     const entry = opts.entry ?? defaultRegistry().resolve(target);
@@ -249,7 +262,9 @@ export const useSelectionStore = defineStore('selection', () => {
     if (wantsPopup) {
       setTarget(popupTarget, target);
       popupEntry.value = markRaw(entry);
-      applyPopupHighlight(target);
+      // `highlight: false` — the stacked-places chooser opens on the first
+      // candidate WITHOUT picking it: nothing is highlighted until a row is.
+      applyPopupHighlight(opts.highlight === false ? null : target);
       return;
     }
 
@@ -271,7 +286,11 @@ export const useSelectionStore = defineStore('selection', () => {
       candidates.value = [];
       candidateIndex.value = 0;
     }
-    void open(sorted[0].target, { via: 'map', entry: sorted[0].entry });
+    void open(sorted[0].target, {
+      via: 'map',
+      entry: sorted[0].entry,
+      highlight: sorted.length === 1,
+    });
   }
 
   /** Cycle the disambiguation switcher to the next candidate (wraps).
@@ -291,10 +310,13 @@ export const useSelectionStore = defineStore('selection', () => {
   async function selectCandidate(i: number): Promise<void> {
     const list = candidates.value;
     if (i < 0 || i >= list.length) return;
-    if (i === candidateIndex.value && popupTarget.value?.key === list[i].target.key) return;
+    if (i === candidateIndex.value && popupTarget.value?.key === list[i].target.key) {
+      applyPopupHighlight(list[i].target); // the chooser's pick of the row it opened on
+      return;
+    }
     candidateIndex.value = i;
     const item = list[i];
-    await open(item.target, { via: 'map', entry: item.entry });
+    await open(item.target, { via: 'map', entry: item.entry, highlight: true });
   }
 
   /** Route the detail for a target (surface rule resolved by caller).
@@ -352,10 +374,14 @@ export const useSelectionStore = defineStore('selection', () => {
     popupEntry.value = null;
     candidates.value = [];
     popupHighlightRef.value = null;
+    popupHighlightTarget.value = null;
     // The DETAIL highlight persists while the detail route is active
     // (owner: hut stays highlighted); clear it too when no detail is
     // open (there's nothing to persist).
-    if (!detailOpen.value) detailHighlightRef.value = null;
+    if (!detailOpen.value) {
+      detailHighlightRef.value = null;
+      detailHighlightTarget.value = null;
+    }
   }
 
   return {
@@ -368,6 +394,7 @@ export const useSelectionStore = defineStore('selection', () => {
     detailHighlightRef,
     popupHighlightRef,
     highlightRef,
+    highlightTargets,
     // Routed
     routedTarget,
     routedEntry,

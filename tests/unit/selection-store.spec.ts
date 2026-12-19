@@ -378,4 +378,44 @@ describe('selection store state machine', () => {
     await store.selectCandidate(1);
     expect(store.mode).toBe('popup'); // again the current one: no toggle
   });
+
+  it('a stacked-places chooser highlights NOTHING until a row is picked (owner 2026-12-19)', async () => {
+    await router.push('/');
+    const store = instantiate(pinia, router);
+    const withHandle = (id: string) =>
+      target(id, { featureRef: { engine: 'maplibre', handle: { source: 's', id } } });
+    store.openFromMap([
+      { target: withHandle('a'), entry: popupOnly },
+      { target: withHandle('b'), entry: popupOnly },
+    ]);
+    // the popup is open on the first candidate, but nothing is picked: no
+    // highlight — hence no ring, no selection plate (they follow it)
+    expect(store.mode).toBe('popup');
+    expect(store.highlightRef).toEqual([]);
+    expect(store.highlightTargets).toEqual([]);
+    // picking the row it opened on highlights that place
+    await store.selectCandidate(0);
+    expect(store.highlightTargets.map(t => t.id)).toEqual(['a']);
+    // picking another row moves the highlight
+    await store.selectCandidate(1);
+    expect(store.highlightTargets.map(t => t.id)).toEqual(['b']);
+    expect(store.highlightRef).toHaveLength(1);
+    // closing drops it
+    store.closePopup();
+    expect(store.highlightTargets).toEqual([]);
+  });
+
+  it('a single-place popup is highlighted from the start', async () => {
+    await router.push('/');
+    const store = instantiate(pinia, router);
+    store.openFromMap([
+      {
+        target: target('solo', {
+          featureRef: { engine: 'maplibre', handle: { source: 's', id: 'solo' } },
+        }),
+        entry: popupOnly,
+      },
+    ]);
+    expect(store.highlightTargets.map(t => t.id)).toEqual(['solo']);
+  });
 });
