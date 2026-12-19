@@ -15,13 +15,16 @@
  * - year stripe ← `amenity.opening_months` (same month-status vocabulary
  *   as the hut `open_monthly`).
  * - external link ← `links[]` of the `uri.website` kind.
+ * - source buttons ← `sources[]` (backend #628): one hut-shape row per
+ *   organization that has a link to this place — the hut sheet's
+ *   `WdSourceButtons` renders them unchanged.
  *
  * What the contract does NOT carry stays ABSENT — consumers guard every
  * block on data presence, so nothing renders empty or stale: no
  * availability (`has_availability: false` keeps the calendar and its
- * header request hidden), no source buttons (`sources[]` carry no
- * link/logo), no attribution or copyright lines (owner decision: render
- * nothing, never invent data).
+ * header request hidden), no source button for an organization without
+ * a per-place link (the `wodore` identity source), no attribution or
+ * copyright lines (owner decision: render nothing, never invent data).
  *
  * Pure module — no client, no stores (selection-entry boundary).
  */
@@ -31,6 +34,9 @@ import type { HutDetails } from './seed';
 type GeoPlaceDetail = schemasWodore['GeoPlaceDetailSchema'];
 type CategoryPlaceType = schemasWodore['CategoryPlaceTypeSchema'];
 type HutType = NonNullable<HutDetails['type_open']>;
+/** The hut-shape source row (`OrganizationBaseSchema`) — every member is
+ *  declared required there; the place mapping sets only real values. */
+type HutSource = schemasWodore['OrganizationBaseSchema'];
 
 /** Operation-mode classifiers on accommodation associations. */
 const MODE_STANDARD = 'mode.standard';
@@ -72,6 +78,25 @@ interface CategoryEntry {
   extra?: Record<string, unknown> | null;
 }
 
+/** One place `sources[]` entry as the detail endpoint emits it (backend
+ *  #628, `OrganizationSourceIdDetailSchema`): the organization under
+ *  `source` — `slug` always, `name`/`public` possibly null, `fullname`
+ *  and `logo` ABSENT when unset — plus `source_id` and the
+ *  organization's `link` to this place, rendered in the request language
+ *  and absent when the organization has no per-object link. Read
+ *  structurally with every member validated at runtime: the generated
+ *  union also admits the slug-only variant (`source: string`, list
+ *  endpoints) and cannot express absent-vs-null optionals. */
+interface PlaceSourceEntry {
+  slug: string;
+  name?: string;
+  fullname?: string;
+  logo?: string;
+  public?: boolean;
+  source_id?: string;
+  link?: string;
+}
+
 function toAnswer(value: unknown): schemasWodore['AnswerEnum'] {
   return typeof value === 'string' && ANSWERS.has(value)
     ? (value as schemasWodore['AnswerEnum'])
@@ -80,6 +105,62 @@ function toAnswer(value: unknown): schemasWodore['AnswerEnum'] {
 
 function isHttpUrl(url: string | null | undefined): url is string {
   return typeof url === 'string' && /^https?:\/\//i.test(url);
+}
+
+/** A `sources[]` member as the structural entry, or undefined when it is
+ *  not one (the slug-only variant, a malformed row). Only strings and
+ *  booleans of the right type are taken — anything else reads as unset. */
+function toPlaceSourceEntry(raw: unknown): PlaceSourceEntry | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const entry = raw as Record<string, unknown>;
+  if (typeof entry.source !== 'object' || entry.source === null) return undefined;
+  const organization = entry.source as Record<string, unknown>;
+  const slug = organization.slug;
+  if (typeof slug !== 'string' || !slug) return undefined;
+  const text = (value: unknown): string | undefined =>
+    typeof value === 'string' && value ? value : undefined;
+  return {
+    slug,
+    name: text(organization.name),
+    fullname: text(organization.fullname),
+    logo: text(organization.logo),
+    public: typeof organization.public === 'boolean' ? organization.public : undefined,
+    source_id: text(entry.source_id),
+    link: text(entry.link),
+  };
+}
+
+/** Source buttons ← `sources[]`: one hut-shape row per organization that
+ *  has a link to this place, in the API's order. Entries without an
+ *  http(s) link are dropped (nothing to open — the `wodore` identity
+ *  source, the slug-only variant); `public` passes through untouched so
+ *  the sheet hides non-public sources from non-admins exactly as on
+ *  huts — an absent `public` is fail-closed (hidden for non-admins: the
+ *  buttons' `ref.public || isAdmin()` guard), matching the backend,
+ *  which always sends the boolean when the organization row has
+ *  `is_public`. Only real values are set: `fullname` falls back to
+ *  `name`, a missing `logo`/`source_id` stays omitted. */
+function sourcesFromPlaceSources(
+  sources: GeoPlaceDetail['sources']
+): HutDetails['sources'] | undefined {
+  const rows: Partial<HutSource>[] = [];
+  for (const raw of sources ?? []) {
+    const entry = toPlaceSourceEntry(raw);
+    if (!entry || !isHttpUrl(entry.link)) continue;
+    const row: Partial<HutSource> = { slug: entry.slug, link: entry.link };
+    if (entry.name) row.name = entry.name;
+    const fullname = entry.fullname ?? entry.name;
+    if (fullname) row.fullname = fullname;
+    if (entry.logo) row.logo = entry.logo;
+    if (entry.public !== undefined) row.public = entry.public;
+    if (entry.source_id) row.source_id = entry.source_id;
+    rows.push(row);
+  }
+  // SAFETY: absent members are omitted keys by design — the source
+  // buttons guard on `logo` (a glyph stands in) and the tooltip prints
+  // `fullname`/`source_id` as-is; the hut rows never omit them, so huts
+  // render exactly as before.
+  return rows.length ? (rows as HutSource[]) : undefined;
 }
 
 /** Bed capacity of one mode association (`extra.capacity`, a
@@ -231,8 +312,10 @@ export function hutDetailsFromGeoPlace(geo: GeoPlaceDetail): HutDetails {
   if (url) details.url = url;
   const openMonthly = openMonthlyFromAmenity(geo.amenity);
   if (openMonthly) details.open_monthly = openMonthly;
+  const sources = sourcesFromPlaceSources(geo.sources);
+  if (sources) details.sources = sources;
   // SAFETY: partial by design — the hut view guards every optional
-  // member; missing hut-only blocks (sources, attribution lines,
-  // availability) render nothing instead of stale/empty data.
+  // member; missing hut-only blocks (attribution lines, availability)
+  // render nothing instead of stale/empty data.
   return details as HutDetails;
 }

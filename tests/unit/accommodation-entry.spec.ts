@@ -117,9 +117,9 @@ const GEOPLACE_DETAIL: GeoPlaceDetail = {
   },
   location: { lat: 46.3949826, lon: 7.8897949 },
   categories: CATEGORIES,
-  // Typed per the generated union (the detail variant carries `logo`);
-  //  the mapping never reads sources — they carry no link/logo for the
-  //  source buttons.
+  // The identity source (no per-place link → no button); the mapping
+  // and its link-carrying siblings are covered in the source-buttons
+  // block below.
   sources: [
     { source: { slug: 'wodore', name: 'Wodore', logo: null }, source_id: 'baltschiederklause' },
   ],
@@ -291,6 +291,29 @@ describe('accommodation entry — geoplace-first fetch', () => {
     await fetchEntry('baltscsac-6xpt4', 'de');
     expect(fake.calls).toEqual(['/v1/geo/places/baltscsac-6xpt4']);
   });
+
+  it("carries the place's linked sources on the payload (geoplace-backed source buttons)", async () => {
+    route('/v1/geo/places/baltscsac-6xpt4', 200, GEOPLACE_WITH_SOURCES);
+
+    const details = await fetchEntry('baltscsac-6xpt4');
+
+    expect(fake.calls).toEqual(['/v1/geo/places/baltscsac-6xpt4']);
+    expect(details.source).toBe('geoplace');
+    expect((details.sources as Array<{ slug: string; link: string }>).map(s => s.slug)).toEqual([
+      'hrs',
+      'sac',
+      'osm',
+    ]);
+  });
+
+  it('leaves a hut-backed payload exactly as the huts API returns it (sources untouched)', async () => {
+    route('/v1/geo/places/baltschiederklause', 404, NOT_FOUND);
+    route('/v1/huts/baltschiederklause', 200, HUT_DETAIL);
+
+    const details = await fetchEntry('baltschiederklause');
+
+    expect(details).toEqual({ ...HUT_DETAIL, source: 'huts' });
+  });
 });
 
 describe('accommodation entry — deep-link prefetch handoff', () => {
@@ -321,6 +344,20 @@ describe('accommodation entry — deep-link prefetch handoff', () => {
 
     expect(fake.calls).toEqual(['/v1/geo/places/baltscsac-6xpt4']);
     expect(details).toMatchObject({ source: 'geoplace', slug: 'baltscsac-6xpt4' });
+  });
+
+  it("maps a prefetched geoplace detail's sources too (deep link → source buttons)", async () => {
+    consumePrefetch.mockReturnValue(
+      Promise.resolve({ source: 'geoplace', data: GEOPLACE_WITH_SOURCES })
+    );
+
+    const details = await fetchEntry('baltscsac-6xpt4');
+
+    expect(fake.calls).toEqual([]);
+    expect((details.sources as Array<{ slug: string; link: string }>)[0]).toMatchObject({
+      slug: 'hrs',
+      link: 'https://www.alpsonline.org/reservation/calendar?hut_id=349&lang=en',
+    });
   });
 });
 
@@ -374,12 +411,13 @@ describe('hutDetailsFromGeoPlace — the parity mapping', () => {
     });
   });
 
-  it('never invents attribution, copyright, source buttons or edit links', () => {
+  it('never invents attribution, copyright or edit links — nor a source button for a link-less source', () => {
     const details = hutDetailsFromGeoPlace(GEOPLACE_DETAIL) as Record<string, unknown>;
 
     expect(details).not.toHaveProperty('description_attribution');
     expect(details).not.toHaveProperty('photos');
     expect(details).not.toHaveProperty('photos_attribution');
+    // the only source is the `wodore` identity row: no link, no button
     expect(details).not.toHaveProperty('sources');
     expect(details).not.toHaveProperty('edit_link');
     expect(details).not.toHaveProperty('availability_source');
@@ -523,6 +561,142 @@ describe('hutDetailsFromGeoPlace — the parity mapping', () => {
       has_availability: false,
       slug: 'baltscsac-6xpt4',
     });
+  });
+});
+
+/** The place `sources[]` wire shape once backend #628 is deployed
+ *  (`OrganizationSourceIdDetailSchema`): the organization under `source`
+ *  with its unset optionals ABSENT, `source_id` and the per-place `link`
+ *  — absent for the `wodore` identity row. The generated union cannot
+ *  express the absent optionals yet, hence the cast at every use. */
+const PLACE_SOURCES: Record<string, unknown>[] = [
+  {
+    source: {
+      slug: 'hrs',
+      name: 'Alpsonline',
+      fullname: 'Alpsonline',
+      logo: 'https://hub.test/media/orgs/hrs.png',
+      public: true,
+    },
+    source_id: '349',
+    link: 'https://www.alpsonline.org/reservation/calendar?hut_id=349&lang=en',
+  },
+  {
+    // no fullname → falls back to the name; non-public → admins only
+    source: {
+      slug: 'sac',
+      name: 'SAC',
+      logo: 'https://hub.test/media/orgs/sac.png',
+      public: false,
+    },
+    source_id: '2712',
+    link: 'https://www.sac-cas.ch/en/huts/2712',
+  },
+  {
+    // no logo → omitted (the button falls back to a glyph)
+    source: { slug: 'osm', name: 'OSM', fullname: 'OpenStreetMap', public: true },
+    source_id: '4812',
+    link: 'https://www.openstreetmap.org/node/4812',
+  },
+  {
+    // the identity row: no link → no button
+    source: { slug: 'wodore', name: 'Wodore', public: true },
+    source_id: 'baltschiederklause',
+  },
+];
+
+/** The fixture (or any raw rows) as the generated `sources` member. */
+const placeSources = (entries: Record<string, unknown>[]) =>
+  entries as unknown as GeoPlaceDetail['sources'];
+
+/** The staging place detail carrying its listing organizations. */
+const GEOPLACE_WITH_SOURCES = {
+  ...GEOPLACE_DETAIL,
+  sources: placeSources(PLACE_SOURCES),
+};
+
+describe('hutDetailsFromGeoPlace — source buttons (place sources[] → hut rows)', () => {
+  it('maps one hut-shape row per linked source, in order, with only real values', () => {
+    const details = hutDetailsFromGeoPlace({
+      ...GEOPLACE_DETAIL,
+      sources: placeSources(PLACE_SOURCES),
+    }) as Record<string, unknown>;
+
+    expect(details.sources).toEqual([
+      {
+        slug: 'hrs',
+        name: 'Alpsonline',
+        fullname: 'Alpsonline',
+        link: 'https://www.alpsonline.org/reservation/calendar?hut_id=349&lang=en',
+        logo: 'https://hub.test/media/orgs/hrs.png',
+        public: true,
+        source_id: '349',
+      },
+      {
+        slug: 'sac',
+        name: 'SAC',
+        fullname: 'SAC', // no fullname on the wire → the name stands in
+        link: 'https://www.sac-cas.ch/en/huts/2712',
+        logo: 'https://hub.test/media/orgs/sac.png',
+        public: false, // passed through: the sheet hides it from non-admins
+        source_id: '2712',
+      },
+      {
+        slug: 'osm',
+        name: 'OSM',
+        fullname: 'OpenStreetMap',
+        link: 'https://www.openstreetmap.org/node/4812',
+        public: true,
+        source_id: '4812', // no logo key at all — nothing invented
+      },
+    ]);
+  });
+
+  it('drops entries without a usable link', () => {
+    const details = hutDetailsFromGeoPlace({
+      ...GEOPLACE_DETAIL,
+      sources: placeSources([
+        ...PLACE_SOURCES,
+        // a relative or non-http link cannot be opened externally
+        {
+          source: { slug: 'rel', name: 'Relative', public: true },
+          source_id: '1',
+          link: '/huts/1',
+        },
+        // the slug-only list variant never carries a link
+        { source: 'osm', source_id: '4812' },
+        // malformed rows
+        { source: null, source_id: '2', link: 'https://x.test/2' },
+        { source: { name: 'No slug' }, link: 'https://x.test/3' },
+      ]),
+    }) as Record<string, unknown>;
+
+    expect((details.sources as Array<{ slug: string }>).map(row => row.slug)).toEqual([
+      'hrs',
+      'sac',
+      'osm',
+    ]);
+  });
+
+  it('omits `sources` entirely when no entry carries a link', () => {
+    expect(
+      hutDetailsFromGeoPlace({ ...GEOPLACE_DETAIL, sources: placeSources(PLACE_SOURCES.slice(3)) })
+    ).not.toHaveProperty('sources');
+    expect(hutDetailsFromGeoPlace({ ...GEOPLACE_DETAIL, sources: null })).not.toHaveProperty(
+      'sources'
+    );
+    expect(hutDetailsFromGeoPlace({ ...GEOPLACE_DETAIL, sources: [] })).not.toHaveProperty(
+      'sources'
+    );
+  });
+
+  it('leaves name/fullname/source_id absent when the wire carries none', () => {
+    const details = hutDetailsFromGeoPlace({
+      ...GEOPLACE_DETAIL,
+      sources: placeSources([{ source: { slug: 'bare' }, link: 'https://x.test/bare' }]),
+    }) as Record<string, unknown>;
+
+    expect(details.sources).toEqual([{ slug: 'bare', link: 'https://x.test/bare' }]);
   });
 });
 
