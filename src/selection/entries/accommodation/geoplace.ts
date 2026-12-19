@@ -78,24 +78,16 @@ interface CategoryEntry {
   extra?: Record<string, unknown> | null;
 }
 
-/** One place `sources[]` entry as the detail endpoint emits it (backend
- *  #628, `OrganizationSourceIdDetailSchema`): the organization under
- *  `source` — `slug` always, `name`/`public` possibly null, `fullname`
- *  and `logo` ABSENT when unset — plus `source_id` and the
- *  organization's `link` to this place, rendered in the request language
- *  and absent when the organization has no per-object link. Read
- *  structurally with every member validated at runtime: the generated
- *  union also admits the slug-only variant (`source: string`, list
- *  endpoints) and cannot express absent-vs-null optionals. */
-interface PlaceSourceEntry {
-  slug: string;
-  name?: string;
-  fullname?: string;
-  logo?: string;
-  public?: boolean;
-  source_id?: string;
-  link?: string;
-}
+/** A place `sources[]` entry — the generated union of the detail
+ *  variant (`OrganizationSourceIdDetailSchema`: the organization under
+ *  `source` plus `source_id` and the organization's `link` to this
+ *  place) and the slug-only list variant (`source: string`). */
+type PlaceSource = NonNullable<GeoPlaceDetail['sources']>[number];
+/** The detail variant, as the generated client types it (backend #628:
+ *  `source.fullname`/`public`, `link`). Unset optionals are ABSENT on the
+ *  wire while the generated types spell them as nullable members —
+ *  every read below stays null/undefined-safe. */
+type PlaceSourceEntry = schemasWodore['OrganizationSourceIdDetailSchema'];
 
 function toAnswer(value: unknown): schemasWodore['AnswerEnum'] {
   return typeof value === 'string' && ANSWERS.has(value)
@@ -107,27 +99,11 @@ function isHttpUrl(url: string | null | undefined): url is string {
   return typeof url === 'string' && /^https?:\/\//i.test(url);
 }
 
-/** A `sources[]` member as the structural entry, or undefined when it is
- *  not one (the slug-only variant, a malformed row). Only strings and
- *  booleans of the right type are taken — anything else reads as unset. */
-function toPlaceSourceEntry(raw: unknown): PlaceSourceEntry | undefined {
-  if (typeof raw !== 'object' || raw === null) return undefined;
-  const entry = raw as Record<string, unknown>;
-  if (typeof entry.source !== 'object' || entry.source === null) return undefined;
-  const organization = entry.source as Record<string, unknown>;
-  const slug = organization.slug;
-  if (typeof slug !== 'string' || !slug) return undefined;
-  const text = (value: unknown): string | undefined =>
-    typeof value === 'string' && value ? value : undefined;
-  return {
-    slug,
-    name: text(organization.name),
-    fullname: text(organization.fullname),
-    logo: text(organization.logo),
-    public: typeof organization.public === 'boolean' ? organization.public : undefined,
-    source_id: text(entry.source_id),
-    link: text(entry.link),
-  };
+/** The detail variant — the only one that can carry a link (the
+ *  slug-only variant's `source` is the organization slug string). The
+ *  null check is runtime safety for a malformed row. */
+function isPlaceSourceEntry(entry: PlaceSource): entry is PlaceSourceEntry {
+  return typeof entry.source === 'object' && entry.source !== null;
 }
 
 /** Source buttons ← `sources[]`: one hut-shape row per organization that
@@ -144,15 +120,17 @@ function sourcesFromPlaceSources(
   sources: GeoPlaceDetail['sources']
 ): HutDetails['sources'] | undefined {
   const rows: Partial<HutSource>[] = [];
-  for (const raw of sources ?? []) {
-    const entry = toPlaceSourceEntry(raw);
-    if (!entry || !isHttpUrl(entry.link)) continue;
-    const row: Partial<HutSource> = { slug: entry.slug, link: entry.link };
-    if (entry.name) row.name = entry.name;
-    const fullname = entry.fullname ?? entry.name;
-    if (fullname) row.fullname = fullname;
-    if (entry.logo) row.logo = entry.logo;
-    if (entry.public !== undefined) row.public = entry.public;
+  for (const entry of sources ?? []) {
+    if (!isPlaceSourceEntry(entry)) continue;
+    const { slug, name, fullname, logo, public: isPublic } = entry.source;
+    const link = entry.link;
+    if (!slug || !isHttpUrl(link)) continue;
+    const row: Partial<HutSource> = { slug, link };
+    if (name) row.name = name;
+    const label = fullname || name;
+    if (label) row.fullname = label;
+    if (logo) row.logo = logo;
+    if (typeof isPublic === 'boolean') row.public = isPublic;
     if (entry.source_id) row.source_id = entry.source_id;
     rows.push(row);
   }
