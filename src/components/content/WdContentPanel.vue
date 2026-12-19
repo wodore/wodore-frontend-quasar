@@ -54,6 +54,7 @@ export function openContentPanelMaximized(): void {
  */
 import { ref, computed, watch, nextTick, provide, type Ref } from 'vue';
 import { useEventListener, useResizeObserver, useWindowSize } from '@vueuse/core';
+import { useMapSurfaceStore } from '@stores/map/surface-store';
 import { usePlace } from '@composables/usePlace';
 import { useWeatherPossible } from '@composables/useWeatherPossible';
 import { useI18n } from 'vue-i18n';
@@ -220,6 +221,56 @@ watch(
   },
   { immediate: true }
 );
+
+// ── Real geometry for the map (surface-store) ──────────────────────────
+// The map's reveal logic needs to know what this card covers. It used
+// to ASSUME a full-height left column of 380/460px — while the card
+// defaults to MINIMIZED (owner: that state sticks across opens) and,
+// top-anchored, covers only its own upper-left rect. Publish the
+// measured rect while open, and what the NEXT open will cover: the
+// sticky minimized/expanded state decides the height, so the map can
+// predict the card before the route has rendered it.
+const surfaces = useMapSurfaceStore();
+/** left/top of the fixed card while it is not mounted (see .wd-content-panel: 12px + safe-area insets). */
+const CARD_OFFSET = 12;
+
+function panelWidthFallback(): number {
+  if (!import.meta.env.QUASAR_CLIENT) return 380;
+  const px = parseFloat(window.getComputedStyle(document.body).getPropertyValue('--wd-panel-w'));
+  return Number.isFinite(px) && px > 0 ? px : 380;
+}
+
+function publishCard(): void {
+  const el = panelEl.value;
+  if (!props.modelValue || !el) {
+    surfaces.card = null;
+    return;
+  }
+  const r = el.getBoundingClientRect();
+  surfaces.card = {
+    rect: { left: r.left, top: r.top, right: r.right, bottom: r.bottom },
+    minimized: minimized.value,
+  };
+}
+
+function publishNextOpen(): void {
+  const r = panelEl.value?.getBoundingClientRect();
+  const left = r?.left ?? CARD_OFFSET;
+  const top = r?.top ?? CARD_OFFSET;
+  const width = r?.width ?? panelWidthFallback();
+  const height = sessionMinimized.value ? minimizedH.value : expandedH.value;
+  surfaces.cardNextOpen = {
+    rect: { left, top, right: left + width, bottom: top + height },
+    minimized: sessionMinimized.value,
+  };
+}
+
+watch([() => props.modelValue, minimized, appliedH, winH], publishCard, { flush: 'post' });
+useResizeObserver(panelEl, publishCard);
+watch([sessionMinimized, minimizedH, expandedH, winH], publishNextOpen, {
+  immediate: true,
+  flush: 'post',
+});
 
 // ── Scroll: header shadow + auto-maximize + scroll-up-to-minimize ───
 function onScroll(info: { verticalPosition?: number }): void {

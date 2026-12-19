@@ -2,6 +2,7 @@
 import { ref, watch, nextTick, computed, useTemplateRef } from 'vue';
 import { VBottomSheet } from 'pure-web-bottom-sheet/vue';
 import type { BottomSheet } from 'pure-web-bottom-sheet';
+import { useMapSurfaceStore } from '@stores/map/surface-store';
 
 interface Props {
   modelValue: boolean;
@@ -84,6 +85,7 @@ const INITIAL_SNAP_INDEX = 2;
 // Handle snap position changes
 function handleSnapPositionChange(event: { detail: { sheetState: string; snapIndex: number } }) {
   const { sheetState, snapIndex } = event.detail;
+  if (snapIndex > 0) lastSnapIndex = snapIndex;
 
   console.debug('[bottom-sheet] sheet state', sheetState);
   console.debug('[bottom-sheet] snap index', snapIndex);
@@ -101,6 +103,7 @@ function handleSnapPositionChange(event: { detail: { sheetState: string; snapInd
     return;
   }
   reachedSnapAfterOpen.value = true;
+  publishInsetWhenSettled();
 }
 
 // Force re-render when modelValue changes from false -> true
@@ -112,6 +115,37 @@ const sheetKey = computed(() => (props.modelValue ? 'open' : 'closed'));
 // Underlying <bottom-sheet> web component. VBottomSheet is a functional
 // component, so the template ref binds to its rendered root element.
 const sheetElement = useTemplateRef<BottomSheet>('sheetElement');
+
+// ── Real geometry for the map (surface-store) ──────────────────────────
+// The sheet's VISIBLE height is the host's scroll position — measured:
+// 330 at the peek snap, ~70vh, the full max height at the top snap (the
+// host is a scroll-snap container whose scroll IS the snap). The map's
+// reveal logic used to ASSUME "50 % of the window" (fed from a Quasar
+// footer offset that never changes — the sheet lives outside QLayout);
+// now it reads what is actually on screen and re-reveals a selected
+// place a snap-up would cover. Published SETTLED only: scroll events
+// stream during a drag, and the map must not chase a moving sheet.
+const surfaces = useMapSurfaceStore();
+let lastSnapIndex = -1;
+let settleTimer: ReturnType<typeof setTimeout> | null = null;
+
+function publishInset(): void {
+  settleTimer = null;
+  const sheet = sheetElement.value;
+  if (!sheet || !internalOpen.value) return;
+  surfaces.sheetInset = Math.round(sheet.scrollTop);
+  // The peek snap is what a FRESH open will cover — remember it once settled.
+  if (lastSnapIndex === INITIAL_SNAP_INDEX) surfaces.sheetPeekInset = surfaces.sheetInset;
+}
+
+function publishInsetWhenSettled(): void {
+  if (settleTimer !== null) clearTimeout(settleTimer);
+  settleTimer = setTimeout(publishInset, 120);
+}
+
+function onHostScroll(): void {
+  publishInsetWhenSettled();
+}
 
 // Shadow state for the header slot: elevated once the content is scrolled
 const contentScrolled = ref(false);
@@ -146,8 +180,11 @@ function attachContentScrollListener(sheet: BottomSheet): void {
   // (nested-scroll mode) or the slotted scroller only.
   const targets = [element, slottedScroller].filter(Boolean) as HTMLElement[];
   for (const t of targets) t.addEventListener('scroll', onContentScroll, { passive: true });
+  // The host's own scroll is the snap position — the map's geometry feed.
+  sheet.addEventListener('scroll', onHostScroll, { passive: true });
   detachContentScroll = () => {
     for (const t of targets) t.removeEventListener('scroll', onContentScroll);
+    sheet.removeEventListener('scroll', onHostScroll);
   };
   sheet.toggleAttribute(
     'data-content-scrolled',
@@ -194,6 +231,10 @@ function detachContentScrollListener(): void {
     clearTimeout(armTimer);
     armTimer = null;
   }
+  if (settleTimer !== null) {
+    clearTimeout(settleTimer);
+    settleTimer = null;
+  }
   detachContentScroll?.();
   detachContentScroll = null;
 }
@@ -206,6 +247,7 @@ watch(
       armFreshSheet();
     } else {
       detachContentScrollListener();
+      surfaces.sheetInset = 0; // gone from the screen
     }
   },
   { flush: 'post' }
