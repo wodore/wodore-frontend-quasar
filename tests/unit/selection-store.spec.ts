@@ -354,4 +354,28 @@ describe('selection store state machine', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.params.slug).toBe('b'));
     expect(store.candidateIndex).toBe(1);
   });
+
+  it('picking a candidate from the list: the current one stays open, another one opens', async () => {
+    // the stacked-places chooser: tapping the row of the candidate that is
+    // already current must not run the map re-click toggle (which closed
+    // the popup — the first row is the most common tap, owner 2026-12-19)
+    await router.push('/');
+    const store = instantiate(pinia, router);
+    store.openFromMap([
+      { target: target('stop-a'), entry: popupOnly },
+      { target: target('stop-b'), entry: popupOnly },
+    ]);
+    expect(store.mode).toBe('popup');
+    expect(store.popupTarget?.id).toBe('stop-a');
+    await store.selectCandidate(0);
+    expect(store.mode).toBe('popup');
+    expect(store.popupTarget?.id).toBe('stop-a'); // still open, no toggle
+    expect(store.candidateIndex).toBe(0);
+    await store.selectCandidate(1);
+    expect(store.mode).toBe('popup');
+    expect(store.popupTarget?.id).toBe('stop-b');
+    expect(store.candidateIndex).toBe(1);
+    await store.selectCandidate(1);
+    expect(store.mode).toBe('popup'); // again the current one: no toggle
+  });
 });

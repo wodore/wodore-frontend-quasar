@@ -284,10 +284,14 @@ export const useSelectionStore = defineStore('selection', () => {
     await open(item.target, { via: 'map', entry: item.entry });
   }
 
-  /** Jump directly to candidate i (collapsible-list click). */
+  /** Pick candidate i from the disambiguation list. The CURRENT
+   *  candidate is already open — picking it again must not run the map
+   *  re-click toggle (which closes the popup); the list then just shows
+   *  its detail. */
   async function selectCandidate(i: number): Promise<void> {
     const list = candidates.value;
     if (i < 0 || i >= list.length) return;
+    if (i === candidateIndex.value && popupTarget.value?.key === list[i].target.key) return;
     candidateIndex.value = i;
     const item = list[i];
     await open(item.target, { via: 'map', entry: item.entry });

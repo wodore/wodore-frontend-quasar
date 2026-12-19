@@ -581,7 +581,10 @@
   "place": {
     "popup": {
       "close": "Chiudi",
-      "expand": "Dettagli"
+      "expand": "Dettagli",
+      "placesHere": "{count} luoghi qui",
+      "allPlaces": "Tutti i {count} luoghi",
+      "transportStop": "Trasporto pubblico"
     },
     "cluster": {
       "count": "{n} luoghi",

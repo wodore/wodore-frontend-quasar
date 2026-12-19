@@ -12,9 +12,14 @@
  * ridge hairline + the sanctioned over-map shadow (DESIGN.md approved
  * exception for chrome floating over imagery).
  *
- * Candidates (owner #5): a collapsible list replaces the 1/n cycling
- * chip. Collapsed shows "n of m stops" + chevron; expanded lists each
- * candidate (click to select). Re-anchors on toggle (dirty flag).
+ * Stacked places (owner #5, redo 2026-12-19): a tap that hits several
+ * places opens a CHOOSER — nothing picked yet, one row per place with
+ * its category icon, name and type (all instant, from the tile props).
+ * Tapping a row opens that place's detail with a "‹ all places" way
+ * back. (The old 1/n chip with a name-only list pre-highlighted the
+ * first candidate and repeated it below in the detail — "the overview
+ * is not good, and it is confusing that one is already selected".)
+ * Re-anchors on every mode change (dirty flag).
  *
  * Anchoring (rAF discipline, place-popup spec): the adapter's projector
  * returns VIEWPORT px; map `move` events set a dirty flag; ONE rAF loop
@@ -25,7 +30,9 @@
  * (layout size — never the scale-transformed visual box).
  */
 import { computed, watch, shallowRef, ref, markRaw, onScopeDispose, type Component } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useRafFn } from '@vueuse/core';
+import WdCategoryIcon from '@components/categories/WdCategoryIcon.vue';
 import { useSelectionStore } from '@stores/map/selection-store';
 import { useProjector } from '@selection/projector';
 import { clampToViewport, type ViewportChrome } from '@selection/clamp-viewport';
@@ -34,10 +41,10 @@ import type { EntrySurfaces } from '@selection/types';
 
 const selection = useSelectionStore();
 const projectorRef = useProjector();
+const { t, te } = useI18n();
 
 const cardEl = ref<HTMLElement | null>(null);
 const side = shallowRef<'above' | 'below'>('above');
-const candidatesOpen = shallowRef(false);
 /** Anchor is outside the viewport — the card is visually hidden (CSS
  *  fade/scale-out) but stays in the store; it pops back when the map
  *  pans the anchor back in (animated hide/reveal, owner 2026-11-01). */
@@ -174,20 +181,92 @@ watch(projectorRef, p => {
 
 // (Retarget watcher removed with the Transition.)
 
-// ── Candidates: toggle + re-anchor (card grows/shrinks) ────────────────
-function toggleCandidates(): void {
-  candidatesOpen.value = !candidatesOpen.value;
+// ── Stacked places: chooser → detail (card grows/shrinks) ───────────────
+const hasCandidates = computed(() => selection.candidates.length > 1);
+/** The popup opens as a chooser; a row tap opens that place (once per candidate set). */
+const choosing = shallowRef(true);
+watch(
+  () => selection.candidates,
+  () => {
+    choosing.value = true;
+  }
+);
+
+/** One chooser row, all from the tile props — no fetch, instant. */
+interface CandidateRow {
+  key: string;
+  label: string;
+  /** Category identifier for the icon (`accommodation.hut`, `restaurant.restaurant`), when known. */
+  icon: string | null;
+  /** Marker color for the icon-less swatch fallback. */
+  color: string | null;
+  /** Readable type line: transport / the kind (localized where the app has it) / the category's slug part. */
+  type: string | null;
+}
+
+/** 'pizza' → 'Pizza'; 'health_and_emergency' → 'Health and emergency'. */
+function readableSlug(slug: string): string {
+  return slug.charAt(0).toUpperCase() + slug.slice(1).replace(/_/g, ' ');
+}
+
+/**
+ * Backend accommodation kind slugs that differ from the app's `hut.*`
+ * label keys (the categories list: campgr, shelter, selfhut, bhotel…).
+ */
+const KIND_KEY_ALIASES: Readonly<Record<string, string>> = {
+  campgr: 'camping',
+  shelter: 'basic_shelter',
+  selfhut: 'unattended_hut',
+  bhotel: 'basic_hotel',
+  special: 'others',
+  unknown: 'others',
+};
+
+/**
+ * The kind label: the app's own hut-type labels cover the accommodation
+ * kinds and the hut tiles' standard types (hut, hotel, bhotel…); anything
+ * else reads off its slug ('restaurant.restaurant' → 'Restaurant').
+ */
+function kindLabel(slug: string | null): string | null {
+  if (!slug) return null;
+  const key = `hut.${KIND_KEY_ALIASES[slug] ?? slug}`;
+  return te(key) ? t(key) : readableSlug(slug);
+}
+
+const candidateRows = computed<CandidateRow[]>(() =>
+  selection.candidates.map(item => {
+    const props = item.target.props as Record<string, unknown>;
+    const str = (value: unknown): string | null =>
+      typeof value === 'string' && value ? value : null;
+    const stopName = str(props.stop_name);
+    // geoplaces carry `category_identifier` ('accommodation.bhotel'); hut
+    // tiles carry their standard type slug ('hut', 'hotel'…) — both map to
+    // the same accommodation kind family (see the accommodation entry's seed).
+    const identifier = str(props.category_identifier);
+    const parentSlug = str(props.parent_slug);
+    const [parent, ...rest] = identifier?.split('.') ?? [];
+    const kindSlug = identifier ? rest.join('.') || parent : str(props.type_standard_slug);
+    return {
+      key: item.target.key,
+      label: stopName ?? str(props[`name_${currentLocale()}`]) ?? str(props.name) ?? item.target.id,
+      icon: identifier ?? (kindSlug ? `accommodation.${kindSlug}` : null),
+      color: str(props.color) ?? str(props.parent_color) ?? str(props.type_standard_color),
+      type: stopName
+        ? t('place.popup.transportStop')
+        : (kindLabel(kindSlug) ?? (parentSlug ? readableSlug(parentSlug) : null)),
+    };
+  })
+);
+
+function choose(index: number): void {
+  selection.selectCandidate(index);
+  choosing.value = false;
   dirty = true; // re-anchor after the height change
 }
 
-/** Candidate label: stop_name > name > title > id (readable). */
-function candidateLabel(index: number): string {
-  const item = selection.candidates[index];
-  if (!item) return '';
-  const props = item.target.props as Record<string, unknown>;
-  return String(
-    props.stop_name ?? props[`name_${currentLocale()}`] ?? props.name ?? item.target.id
-  );
+function backToChooser(): void {
+  choosing.value = true;
+  dirty = true;
 }
 
 onScopeDispose(() => {
@@ -221,56 +300,76 @@ onScopeDispose(() => {
         {{ $t('place.popup.close') }}
       </button>
 
-      <!-- Title strip (entries with a name prop; transport renders in content) -->
-      <div v-if="title" class="wd-map-popup__title-strip">{{ title }}</div>
-
-      <!-- Candidates: collapsible list (replaces 1/n chip) -->
-      <div v-if="selection.candidates.length > 1" class="wd-map-popup__cands">
-        <button type="button" class="wd-map-popup__cands-toggle" @click="toggleCandidates">
-          <q-icon name="wd-layers-outline" size="14px" />
-          <span class="wd-map-popup__cands-label">
-            {{ candidateLabel(selection.candidateIndex) }}
-          </span>
-          <span class="wd-map-popup__cands-count">
-            {{ selection.candidateIndex + 1 }}/{{ selection.candidates.length }}
-          </span>
-          <q-icon :name="candidatesOpen ? 'wd-chevron-up' : 'wd-chevron-down'" size="14px" />
-        </button>
-        <Transition name="wd-cands">
-          <div v-if="candidatesOpen" class="wd-map-popup__cands-list">
-            <button
-              v-for="(c, i) in selection.candidates"
-              :key="c.target.key"
-              type="button"
-              class="wd-map-popup__cands-item"
-              :class="{ 'wd-map-popup__cands-item--active': i === selection.candidateIndex }"
-              @click="selection.selectCandidate(i)"
-            >
-              {{ candidateLabel(i) }}
-            </button>
-          </div>
-        </Transition>
-      </div>
-
-      <!-- Entry popup content -->
-      <component :is="popupContent" v-if="popupContent" :target="selection.popupTarget" />
-      <slot v-else />
-
-      <!-- Expand affordance -->
+      <!-- Stacked places: the chooser — nothing picked yet, a row per place -->
       <div
-        v-if="selection.popupEntry?.capabilities?.includes('detail')"
-        class="wd-map-popup__footer"
+        v-if="hasCandidates && choosing"
+        class="wd-map-popup__choose"
+        role="group"
+        :aria-label="t('place.popup.placesHere', { count: candidateRows.length })"
       >
-        <q-btn
-          dense
-          no-caps
-          class="wd-map-popup__expand"
-          :aria-label="$t('place.popup.expand')"
-          @click="selection.expand()"
-        >
-          {{ $t('place.popup.expand') }}
-        </q-btn>
+        <div class="wd-map-popup__choose-head">
+          {{ t('place.popup.placesHere', { count: candidateRows.length }) }}
+        </div>
+        <ul class="wd-map-popup__choose-list">
+          <li v-for="(row, i) in candidateRows" :key="row.key">
+            <button type="button" class="wd-map-popup__choose-row" @click="choose(i)">
+              <span class="wd-map-popup__choose-icon">
+                <WdCategoryIcon v-if="row.icon" :identifier="row.icon" variant="color" :size="28" />
+                <!-- Fallback: the marker's own color as a swatch dot -->
+                <span
+                  v-else-if="row.color"
+                  class="wd-map-popup__swatch"
+                  :style="{ backgroundColor: row.color }"
+                />
+                <span v-else class="wd-map-popup__swatch wd-map-popup__swatch--neutral" />
+              </span>
+              <span class="wd-map-popup__choose-text">
+                <span class="wd-map-popup__choose-name">{{ row.label }}</span>
+                <span v-if="row.type" class="wd-map-popup__choose-type">{{ row.type }}</span>
+              </span>
+            </button>
+          </li>
+        </ul>
       </div>
+
+      <template v-else>
+        <!-- Way back to the chooser when this place is one of several -->
+        <button
+          v-if="hasCandidates"
+          type="button"
+          class="wd-map-popup__back"
+          :aria-label="t('place.popup.allPlaces', { count: candidateRows.length })"
+          @click="backToChooser"
+        >
+          <q-icon size="14px">
+            <IconEvaArrowIosBackOutline />
+          </q-icon>
+          <span>{{ t('place.popup.allPlaces', { count: candidateRows.length }) }}</span>
+        </button>
+
+        <!-- Title strip (entries with a name prop; transport renders in content) -->
+        <div v-if="title" class="wd-map-popup__title-strip">{{ title }}</div>
+
+        <!-- Entry popup content -->
+        <component :is="popupContent" v-if="popupContent" :target="selection.popupTarget" />
+        <slot v-else />
+
+        <!-- Expand affordance -->
+        <div
+          v-if="selection.popupEntry?.capabilities?.includes('detail')"
+          class="wd-map-popup__footer"
+        >
+          <q-btn
+            dense
+            no-caps
+            class="wd-map-popup__expand"
+            :aria-label="$t('place.popup.expand')"
+            @click="selection.expand()"
+          >
+            {{ $t('place.popup.expand') }}
+          </q-btn>
+        </div>
+      </template>
     </div>
   </Teleport>
 </template>
@@ -364,16 +463,103 @@ onScopeDispose(() => {
 }
 
 // ── Candidates: collapsible list ────────────────────────────────────────
-.wd-map-popup__cands {
-  margin-bottom: 4px;
+// ── Stacked places: chooser (nothing picked) + the way back ──────────────
+.wd-map-popup__choose-head {
+  // the popup family's eyebrow grammar: small, uppercase, muted
+  padding: 2px 0 2px;
+  color: var(--wd-ink-soft);
+  font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
 
-.wd-map-popup__cands-toggle {
+.wd-map-popup__choose-list {
+  list-style: none;
+  margin: 0 -6px; // rows bleed into the card's padding so their wash reads as a row
+  padding: 0;
+  max-height: 232px; // ~5 rows, then scrolls
+  overflow-y: auto;
+}
+
+.wd-map-popup__choose-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   width: 100%;
-  padding: 3px 0;
+  min-height: 44px; // touch target
+  padding: 6px;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--wd-ink);
+  text-align: left;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--wd-wash);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--wd-ink);
+    outline-offset: -2px;
+  }
+}
+
+.wd-map-popup__choose-icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+}
+
+.wd-map-popup__swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+
+  &--neutral {
+    background: var(--wd-ridge);
+  }
+}
+
+.wd-map-popup__choose-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.wd-map-popup__choose-name {
+  font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif;
+  font-size: 15px; // the detail popup's name size — the row IS the name
+  font-weight: 600;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wd-map-popup__choose-type {
+  font-family: 'Barlow', sans-serif;
+  font-size: 12px;
+  color: var(--wd-ink-soft);
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wd-map-popup__back {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: -4px; // the chevron's optical box hugs the text edge
+  padding: 2px 4px 2px 0;
   background: none;
   border: none;
   cursor: pointer;
@@ -385,71 +571,15 @@ onScopeDispose(() => {
   letter-spacing: 0.06em;
   text-align: left;
 
-  &:hover {
+  &:hover,
+  &:focus-visible {
     color: var(--wd-ink);
   }
-}
 
-.wd-map-popup__cands-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wd-map-popup__cands-count {
-  flex: none;
-  opacity: 0.7;
-}
-
-.wd-map-popup__cands-list {
-  max-height: 160px;
-  overflow-y: auto;
-  border-top: 1px solid var(--wd-ridge);
-  margin-top: 2px;
-  padding-top: 2px;
-}
-
-.wd-map-popup__cands-item {
-  display: block;
-  width: 100%;
-  padding: 4px 6px;
-  background: none;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  font-family: 'Barlow', sans-serif;
-  font-size: 13px;
-  color: var(--wd-ink);
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-
-  &:hover {
-    background: var(--wd-wash);
+  &:focus-visible {
+    outline: 2px solid var(--wd-ink);
+    outline-offset: 2px;
   }
-
-  &--active {
-    background: var(--wd-wash);
-    font-weight: 600;
-  }
-}
-
-// Candidates expand/collapse
-.wd-cands-enter-active,
-.wd-cands-leave-active {
-  transition:
-    opacity 0.12s ease,
-    max-height 0.15s ease;
-  overflow: hidden;
-}
-
-.wd-cands-enter-from,
-.wd-cands-leave-to {
-  opacity: 0;
-  max-height: 0;
 }
 
 // ── Footer: expand affordance ────────────────────────────────────────────
