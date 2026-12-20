@@ -94,7 +94,7 @@ import {
 import { amenityClusterEntry } from '@selection/entries/amenity-cluster';
 import { fetchWhatsHere } from '@services/cluster-members';
 import { entryForNearPlace, nearPlaceTarget } from '@selection/near-places';
-import { useSelectionStore, orderFromMapItems } from '@stores/map/selection-store';
+import { useSelectionStore, resolveFromMapItems } from '@stores/map/selection-store';
 
 // MapLibre v6 resolves its web worker via import.meta.url, which breaks under
 // Vite's dependency optimization: the rewritten worker URL 404s and vector
@@ -1310,25 +1310,32 @@ function onMapClick(e: MapLayerEventType['click']): void {
     if (selectionStore.popupTarget) selectionStore.closePopup();
     return;
   }
-  // The item openFromMap WILL open (importance-sorted first — stacked
-  // stops): everything below is derived from that same item, so the
-  // identity seed, the fly-to, the D12 prediction and the plate can
-  // never disagree with the popup that actually opens.
-  const first = orderFromMapItems(items)[0];
+  // The ONE resolution openFromMap opens too (resolveFromMapItems —
+  // importance-sorted, one row per house): everything below is derived
+  // from that same item, so the identity seed, the fly-to, the D12
+  // prediction and the plate can never disagree with what opens. A
+  // stack opens the CHOOSER — a popup, which never moves the map (owner
+  // 2026-12-18): nothing is seeded or revealed until a row is picked
+  // (routeRevealDecision reveals the picked place).
+  const resolved = resolveFromMapItems(items);
+  if (!resolved) return;
+  if (resolved.kind === 'single') {
+    const first = resolved.item;
 
-  // Legacy identity-seed parity (owner 2026-10): tile props + click
-  // geometry paint the panel header before the details request resolves.
-  seedPlaceFromMap(first.target.id, first.target.props, first.target.location);
+    // Legacy identity-seed parity (owner 2026-10): tile props + click
+    // geometry paint the panel header before the details request resolves.
+    seedPlaceFromMap(first.target.id, first.target.props, first.target.location);
 
-  // Reveal — only when a DETAIL will open (owner 2026-12-18: popups
-  // don't move the map; not on the D12 toggle-close either).
-  const caps = first.entry?.capabilities;
-  const detailOnly = !caps || (caps.includes('detail') && !caps.includes('popup'));
-  const willToggleClose =
-    selectionStore.detailOpen && selectionStore.detailSlug === first.target.id;
-  if (detailOnly && !willToggleClose && first.target.location) {
-    revealPlace(map, [first.target.location.lon, first.target.location.lat], 'click');
-    revealedByClick = first.target.id;
+    // Reveal — only when a DETAIL will open (owner 2026-12-18: popups
+    // don't move the map; not on the D12 toggle-close either).
+    const caps = first.entry?.capabilities;
+    const detailOnly = !caps || (caps.includes('detail') && !caps.includes('popup'));
+    const willToggleClose =
+      selectionStore.detailOpen && selectionStore.detailSlug === first.target.id;
+    if (detailOnly && !willToggleClose && first.target.location) {
+      revealPlace(map, [first.target.location.lon, first.target.location.lat], 'click');
+      revealedByClick = first.target.id;
+    }
   }
 
   // A click on the feature whose popup is already open TOGGLES it closed

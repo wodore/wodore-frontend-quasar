@@ -10,7 +10,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createApp, nextTick } from 'vue';
 import { createPinia, setActivePinia, type Pinia } from 'pinia';
 import { createRouter, createMemoryHistory, type Router } from 'vue-router';
-import { useSelectionStore, orderFromMapItems } from '@stores/map/selection-store';
+import {
+  useSelectionStore,
+  orderFromMapItems,
+  resolveFromMapItems,
+} from '@stores/map/selection-store';
 
 /** Last active highlight (the array holds detail + popup refs). */
 function lastHighlight(store: ReturnType<typeof useSelectionStore>) {
@@ -379,7 +383,10 @@ describe('selection store state machine', () => {
     await router.push('/');
     const store = instantiate(pinia, router);
     const withHandle = (id: string, source: string, props: Record<string, unknown>) => ({
-      ...target(id, { featureRef: { engine: 'maplibre', handle: { source, id } } }),
+      ...target(id, {
+        featureRef: { engine: 'maplibre', handle: { source, id } },
+        location: { lon: 8.06005, lat: 46.60042 }, // the same tap point
+      }),
       props: { domain: 'amenity', ...props },
     });
     store.openFromMap([
@@ -518,5 +525,153 @@ describe('selection store state machine', () => {
       },
     ]);
     expect(store.highlightTargets.map(t => t.id)).toEqual(['solo']);
+  });
+  // ── resolveFromMapItems: the ONE answer the store and the click handler read ──
+  it('resolveFromMapItems: a stack whose top item is detail-only is a CHOOSER — the click handler must not reveal it', () => {
+    const stack = [
+      { target: target('hut'), entry: detailOnly },
+      { target: target('cafe'), entry: popupOnly },
+    ];
+    expect(resolveFromMapItems(stack)?.kind).toBe('chooser');
+    const single = resolveFromMapItems([{ target: target('hut'), entry: detailOnly }]);
+    expect(single?.kind).toBe('single');
+    expect(single?.kind === 'single' && single.item.target.id).toBe('hut');
+    expect(resolveFromMapItems([])).toBeNull();
+  });
+
+  describe('collapseStackedTwins (one row per house, never two rows of the same kind merged)', () => {
+    const at = (lon: number, lat: number) => ({ lon, lat });
+    /** A map target with the tile handle + the tap geometry. */
+    const place = (
+      id: string,
+      source: string,
+      props: Record<string, unknown>,
+      location: { lon: number; lat: number }
+    ): MapTarget => ({
+      ...target(id, { featureRef: { engine: 'maplibre', handle: { source, id } }, location }),
+      props: { domain: 'amenity', ...props },
+    });
+    const hut = (id: string, name: string, location: { lon: number; lat: number }) => ({
+      target: place(id, 'wd-huts', { name }, location),
+      entry: detailOnly,
+    });
+    const geoplace = (id: string, name: string, location: { lon: number; lat: number }) => ({
+      target: place(
+        id,
+        'wd-accommodations',
+        { name, category_identifier: 'accommodation.bhotel' },
+        location
+      ),
+      entry: detailOnly,
+    });
+    /** The collapsed rows, whatever the resolution (a single place or the chooser). */
+    const ids = (items: { target: MapTarget; entry?: unknown }[]) => {
+      const resolved = resolveFromMapItems(items as never);
+      if (!resolved) return [];
+      return resolved.kind === 'chooser'
+        ? resolved.items.map(item => item.target.id)
+        : [resolved.item.target.id];
+    };
+
+    it('two geoplaces with the same name at one spot stay TWO rows', () => {
+      const a = at(8.06, 46.6);
+      expect(ids([geoplace('pz-a', 'Berghaus', a), geoplace('pz-b', 'Berghaus', a)])).toEqual([
+        'pz-a',
+        'pz-b',
+      ]);
+    });
+
+    it('two hut records with the same name stay TWO rows', () => {
+      const a = at(8.06, 46.6);
+      expect(ids([hut('hut-a', 'Berghaus', a), hut('hut-b', 'Berghaus', a)])).toEqual([
+        'hut-a',
+        'hut-b',
+      ]);
+    });
+
+    it('a hut record and a same-named geoplace 200 m apart are two places', () => {
+      expect(
+        ids([hut('hut', 'Berghaus', at(8.06, 46.6)), geoplace('pz', 'Berghaus', at(8.0624, 46.6))])
+      ).toEqual(['hut', 'pz']);
+    });
+
+    it('the same id is the same record whatever the names (locale drift) — the hut record kept', () => {
+      const a = at(8.06, 46.6);
+      expect(
+        ids([
+          {
+            ...geoplace('baregg', 'Bäregg', a),
+            target: {
+              ...geoplace('baregg', 'Bäregg', a).target,
+              props: {
+                domain: 'amenity',
+                name: 'Bäregg',
+                importance: 80,
+                category_identifier: 'accommodation.bhotel',
+              },
+            },
+          },
+          hut('baregg', 'Berghaus Bäregg', a),
+        ])
+      ).toEqual(['baregg']);
+    });
+
+    it('transport feed duplicates of one stop become ONE row — the one with more routes', () => {
+      const a = at(8.54, 47.377);
+      const stop = (id: string, routes: number) => ({
+        target: place(
+          id,
+          'wd-transit',
+          { stop_name: 'Zürich HB', routes: JSON.stringify(Array(routes).fill('x')) },
+          a
+        ),
+        entry: bothCapable,
+      });
+      expect(ids([stop('zh-dup', 2), stop('zh-hb', 17)])).toEqual(['zh-hb']);
+    });
+
+    it('without a location nothing merges on a name alone', () => {
+      expect(
+        ids([
+          {
+            target: target('a', { props: { domain: 'amenity', name: 'Berghaus' } }),
+            entry: popupOnly,
+          },
+          {
+            target: target('b', { props: { domain: 'amenity', name: 'Berghaus' } }),
+            entry: popupOnly,
+          },
+        ])
+      ).toEqual(['a', 'b']);
+    });
+  });
+
+  it('selectCandidate resolves to whether the row opened IN THE POPUP (the shell flips its card on true only)', async () => {
+    await router.push('/');
+    const store = instantiate(pinia, router);
+    store.openFromMap([
+      { target: target('cafe'), entry: popupOnly },
+      { target: target('hut'), entry: detailOnly },
+    ]);
+    expect(store.mode).toBe('popup');
+    await expect(store.selectCandidate(0)).resolves.toBe(true); // popup-capable → flips
+    expect(store.highlightTargets.map(t => t.id)).toEqual(['cafe']);
+    await expect(store.selectCandidate(1)).resolves.toBe(false); // detail-only → sheet routes, card stays the chooser
+    await vi.waitFor(() => expect(store.mode).toBe('detail'));
+  });
+
+  it('D12: a chooser pick of the already-routed place re-anchors — never closes the sheet', async () => {
+    await router.push('/');
+    const store = instantiate(pinia, router);
+    await store.open(target('planing'), { via: 'map', entry: detailOnly });
+    await vi.waitFor(() => expect(store.detailOpen).toBe(true));
+    store.openFromMap([
+      { target: target('planing'), entry: detailOnly },
+      { target: target('cafe'), entry: popupOnly },
+    ]);
+    expect(store.candidates.map(c => c.target.id)).toEqual(['cafe', 'planing']); // the chooser lists the routed place
+    await expect(store.selectCandidate(1)).resolves.toBe(false);
+    expect(store.detailOpen).toBe(true);
+    expect(store.routedEntry).toBe(detailOnly);
   });
 });

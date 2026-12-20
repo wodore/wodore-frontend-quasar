@@ -584,7 +584,7 @@
       "expand": "Details",
       "placesHere": "{count} Orte hier",
       "allPlaces": "Alle {count} Orte",
-      "transportStop": "Öffentlicher Verkehr",
+      "transportStop": "Haltestelle",
       "copyName": "Stationsname kopieren"
     },
     "cluster": {

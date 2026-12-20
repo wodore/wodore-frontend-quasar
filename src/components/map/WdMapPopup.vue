@@ -95,8 +95,7 @@ function updateAnchor(): void {
     anchor.y < -20 ||
     anchor.y > window.innerHeight + 20;
   if (offScreen !== anchorOffScreen.value) {
-    anchorOffScreen.value = offScreen;
-    card.classList.toggle('wd-map-popup--off-screen', offScreen);
+    anchorOffScreen.value = offScreen; // bound as a class — see the template
   }
   if (offScreen) return; // hidden — skip positioning until back in view
 
@@ -287,10 +286,19 @@ const candidateRows = computed<CandidateRow[]>(() =>
   })
 );
 
-function choose(index: number): void {
-  selection.selectCandidate(index);
-  choosing.value = false;
-  reanchor();
+/** Pick a row. A popup-capable place flips the card in place; a
+ *  detail-only one (a hut) routes its sheet and the card stays the
+ *  chooser until the route clears the popup — never a half-flipped card
+ *  showing the first row's content under the "ALL PLACES" strip. */
+async function choose(index: number): Promise<void> {
+  try {
+    if (await selection.selectCandidate(index)) {
+      choosing.value = false;
+      reanchor();
+    }
+  } catch {
+    // navigation failed — the chooser stays
+  }
 }
 
 function backToChooser(): void {
@@ -323,11 +331,22 @@ onScopeDispose(() => {
         ref="cardEl"
         class="wd-map-popup"
         :class="{
-          'wd-map-popup--unpositioned': !positioned,
+          // hidden until positioned on a FRESH open; during the leave
+          // transition (target already null) the card keeps its last
+          // position so the pop-out plays
+          'wd-map-popup--unpositioned': !positioned && selection.popupTarget !== null,
+          // reactive, not toggled on the element: Vue's :class patch
+          // would wipe an imperative class whenever a sibling class flips
+          'wd-map-popup--off-screen': anchorOffScreen,
           'wd-map-popup--pending': !popupContent && !(hasCandidates && choosing),
         }"
         :data-side="side"
         role="dialog"
+        :aria-label="
+          hasCandidates && choosing
+            ? t('place.popup.placesHere', { count: candidateRows.length })
+            : undefined
+        "
         aria-modal="false"
       >
         <div class="wd-map-popup__stem" aria-hidden="true" />
@@ -345,16 +364,11 @@ onScopeDispose(() => {
         </button>
 
         <!-- Stacked places: the chooser — nothing picked yet, a row per place -->
-        <div
-          v-if="hasCandidates && choosing"
-          class="wd-map-popup__choose"
-          role="group"
-          :aria-label="t('place.popup.placesHere', { count: candidateRows.length })"
-        >
+        <div v-if="hasCandidates && choosing" class="wd-map-popup__choose">
           <div class="wd-map-popup__choose-head">
             {{ t('place.popup.placesHere', { count: candidateRows.length }) }}
           </div>
-          <ul class="wd-map-popup__choose-list">
+          <ul class="wd-map-popup__choose-list" role="list">
             <li v-for="(row, i) in candidateRows" :key="row.key" :style="{ '--i': Math.min(i, 5) }">
               <button type="button" class="wd-map-popup__choose-row" @click="choose(i)">
                 <span class="wd-map-popup__choose-icon">
@@ -545,9 +559,7 @@ body.body--dark .wd-map-popup :deep(.wd-cat-icon:not(.wd-cat-icon--shield)) {
   border-right: none;
 }
 
-// ── Accessible close: visually hidden (sr-only) ────────────────────────
-// Standard screen-reader-only pattern: off-screen until keyboard-focused,
-// then visible for sighted keyboard users.
+// ── Close: floats at the card's top-right corner ───────────────────────
 .wd-map-popup__close {
   position: absolute;
   z-index: 2; // above the entry popups' positioned roots — a single-place

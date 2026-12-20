@@ -584,7 +584,7 @@
       "expand": "Details",
       "placesHere": "{count} places here",
       "allPlaces": "All {count} places",
-      "transportStop": "Public transport",
+      "transportStop": "Transit stop",
       "copyName": "Copy station name"
     },
     "cluster": {
