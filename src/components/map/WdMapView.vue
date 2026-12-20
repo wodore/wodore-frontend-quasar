@@ -25,7 +25,7 @@ import { useOverlayStore } from '@stores/map/overlay-store';
 import { useMapCatalogStore } from '@stores/map/map-catalog-store';
 import { startRevealLoop } from './reveal-scheduler';
 import { createPoiPlate, namesFeature } from './poi-selection-plate';
-import { twinForLayer } from './selection-twins';
+import { twinForLayer, twinIsGated } from './selection-twins';
 import { createFeatureHover } from './feature-hover';
 import {
   cameraMotion,
@@ -1225,7 +1225,15 @@ function plateHighlights(map: Map): void {
     // the `<source>-selected-icon` / `slug` convention
     twin: (() => {
       const spec = twinForLayer(map.getStyle(), target.layerId);
-      return spec ? { layer: spec.twin, idProp: spec.id } : null;
+      return spec
+        ? {
+            layer: spec.twin,
+            idProp: spec.id,
+            // a prepared twin shows the selected feature through the same
+            // feature-state write as the ring — no filter, no re-parse
+            gated: twinIsGated(map, spec.twin),
+          }
+        : null;
     })(),
   });
 }

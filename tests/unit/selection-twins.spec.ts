@@ -7,10 +7,14 @@
 import { describe, it, expect } from 'vitest';
 import {
   SELECTED_TWINS_METADATA_KEY,
+  TWIN_SELECTED_GATE,
+  gatedOpacity,
   legacyTwin,
+  prepareSelectedTwin,
   raiseSelectedTwins,
   selectedTwins,
   twinForLayer,
+  twinIsGated,
   type SelectedTwin,
   type TwinMap,
 } from '@components/map/selection-twins';
@@ -83,18 +87,95 @@ describe('legacyTwin', () => {
 });
 
 describe('raiseSelectedTwins', () => {
-  function fakeMap(layers: string[]) {
+  /** A map with an order, per-layer filters and paint — what the raise touches. */
+  function fakeMap(
+    layers: string[],
+    filters: Record<string, unknown> = {},
+    paint: Record<string, unknown> = {}
+  ) {
     const order = [...layers];
-    const map: TwinMap & { order: string[] } = {
+    const filterState = { ...filters };
+    const paintState = { ...paint };
+    const map: TwinMap & {
+      order: string[];
+      filterState: Record<string, unknown>;
+      paintState: Record<string, unknown>;
+    } = {
       order,
+      filterState,
+      paintState,
       getLayer: id => (order.includes(id) ? { id } : undefined),
       moveLayer: id => {
         order.splice(order.indexOf(id), 1);
         order.push(id);
       },
+      getFilter: id => filterState[id],
+      setFilter: (id, filter) => {
+        filterState[id] = filter;
+      },
+      getPaintProperty: (id, name) => paintState[`${id}.${name}`],
+      setPaintProperty: (id, name, value) => {
+        paintState[`${id}.${name}`] = value;
+      },
     };
     return map;
   }
+
+  it("prepares each twin for instant selection: the icon layer's filter, opacity gated on feature-state selected", () => {
+    const map = fakeMap(['wd-huts', 'wd-huts-selected', 'wd-huts-selected-icon'], {
+      'wd-huts': ['==', ['get', 'count'], 1],
+      'wd-huts-selected-icon': ['==', ['get', 'slug'], ''],
+    });
+    raiseSelectedTwins(map, [HUTS]);
+    expect(map.filterState['wd-huts-selected-icon']).toEqual(['==', ['get', 'count'], 1]);
+    expect(map.paintState['wd-huts-selected-icon.icon-opacity']).toEqual(TWIN_SELECTED_GATE);
+    expect(twinIsGated(map, 'wd-huts-selected-icon')).toBe(true);
+    // raising again leaves the prepared twin alone (idempotent gate)
+    raiseSelectedTwins(map, [HUTS]);
+    expect(map.paintState['wd-huts-selected-icon.icon-opacity']).toEqual(TWIN_SELECTED_GATE);
+  });
+
+  it('folds the gate into a zoom fade stop by stop (zoom may only sit at the top of an interpolate)', () => {
+    const fade = ['interpolate', ['linear'], ['zoom'], 8, 0.9, 14, 0.6, 22, 0.5];
+    const map = fakeMap(
+      ['wd-huts', 'wd-huts-selected', 'wd-huts-selected-icon'],
+      {},
+      { 'wd-huts-selected-icon.icon-opacity': fade }
+    );
+    prepareSelectedTwin(map, HUTS);
+    expect(map.paintState['wd-huts-selected-icon.icon-opacity']).toEqual([
+      'interpolate',
+      ['linear'],
+      ['zoom'],
+      8,
+      ['*', 0.9, TWIN_SELECTED_GATE],
+      14,
+      ['*', 0.6, TWIN_SELECTED_GATE],
+      22,
+      ['*', 0.5, TWIN_SELECTED_GATE],
+    ]);
+    expect(twinIsGated(map, 'wd-huts-selected-icon')).toBe(true);
+  });
+
+  it('gatedOpacity: step ladders, plain values, nothing', () => {
+    expect(gatedOpacity(undefined)).toEqual(TWIN_SELECTED_GATE);
+    expect(gatedOpacity(0.8)).toEqual(['*', 0.8, TWIN_SELECTED_GATE]);
+    expect(gatedOpacity(['step', ['zoom'], 0.5, 10, 1])).toEqual([
+      'step',
+      ['zoom'],
+      ['*', 0.5, TWIN_SELECTED_GATE],
+      10,
+      ['*', 1, TWIN_SELECTED_GATE],
+    ]);
+    expect(gatedOpacity(['get', 'x'])).toEqual(['*', ['get', 'x'], TWIN_SELECTED_GATE]);
+  });
+
+  it('prepares nothing for a twin whose mirrored icon layer is not on the map', () => {
+    const map = fakeMap(['wd-huts-selected-icon']);
+    prepareSelectedTwin(map, HUTS);
+    expect(map.filterState).toEqual({});
+    expect(twinIsGated(map, 'wd-huts-selected-icon')).toBe(false);
+  });
 
   it('moves each present plate first, then its twin, to the top — in the given order', () => {
     const map = fakeMap([
@@ -119,9 +200,9 @@ describe('raiseSelectedTwins', () => {
   });
 
   it('skips twins the style lacks (other family, other basemap) and a twin whose plate is missing', () => {
-    const map = fakeMap(['a', 'transport-stops-selected-icon', 'b']);
+    const map = fakeMap(['a', 'transport-stops-selected-icon', 'transport-stops-icons', 'b']);
     raiseSelectedTwins(map, [HUTS, STOP]);
-    expect(map.order).toEqual(['a', 'b', 'transport-stops-selected-icon']);
+    expect(map.order).toEqual(['a', 'transport-stops-icons', 'b', 'transport-stops-selected-icon']);
   });
 
   it('is idempotent', () => {

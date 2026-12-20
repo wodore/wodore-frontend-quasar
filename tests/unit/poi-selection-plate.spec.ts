@@ -283,6 +283,19 @@ describe('POI selection plate', () => {
     });
   });
 
+  it('a PREPARED (gated) twin needs no filter: the feature-state write shows it, clear writes no filter reset', () => {
+    const { map, writes } = fakeMap();
+    const plate = createPoiPlate();
+    plate.set(map, {
+      ...featureA,
+      twin: { layer: 'wd-huts-selected-icon', idProp: 'slug', gated: true },
+    });
+    expect(writes.map(w => w.kind)).toEqual(['state']); // no filter write
+    expect(plate.current?.twin.gated).toBe(true);
+    plate.clear(map);
+    expect(writes.map(w => w.kind)).toEqual(['state', 'state']); // still no filter write
+  });
+
   it('a null twin falls back to the suffix convention on slug (styles without a manifest)', () => {
     const { map, filters } = fakeMap();
     createPoiPlate().set(map, { ...featureA, twin: null });

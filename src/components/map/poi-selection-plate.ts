@@ -56,6 +56,10 @@ export interface PlateTwin {
   layer: string;
   /** The tile property the twin's filter matches (`slug`, `onestop_id`). */
   idProp: string;
+  /** The twin was PREPARED (selection-twins.ts): its filter is the icon
+   *  layer's and its opacity follows feature-state `selected` — the ring's
+   *  feature-state write shows it, no filter to set or reset. */
+  gated?: boolean;
 }
 
 /** A plated feature's identity — what a highlight handle must name. */
@@ -151,7 +155,7 @@ export function createPoiPlate(): PoiPlate {
       /* style not ready / source gone (overlay toggled off) */
     }
     try {
-      if (map.getLayer(prev.twin.layer)) {
+      if (!prev.twin.gated && map.getLayer(prev.twin.layer)) {
         map.setFilter(prev.twin.layer, twinHiddenFilter(prev.twin.idProp));
       }
     } catch {
@@ -179,7 +183,7 @@ export function createPoiPlate(): PoiPlate {
       return; // style not ready — no ring, so no plate
     }
     try {
-      if (map.getLayer(next.twin.layer)) {
+      if (!next.twin.gated && map.getLayer(next.twin.layer)) {
         // the feature-state id IS the id property's value (the source's promoteId)
         map.setFilter(next.twin.layer, twinNamingFilter(next.twin.idProp, next.id));
       }
