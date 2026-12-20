@@ -14,5 +14,8 @@ export const geoplaceDefaultEntry = definePresentation<Record<string, unknown>>(
   id: 'geoplace-default',
   match: { source: 'geoplace' },
   capabilities: ['popup'],
+  // the popup renders the name itself (icon at left, kind eyebrow over
+  // the name — the popup family's grammar); the shell drops its title strip
+  popupOwnsTitle: true,
   surfaces: () => import('./surfaces'),
 });

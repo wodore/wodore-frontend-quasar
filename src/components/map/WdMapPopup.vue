@@ -479,6 +479,13 @@ onScopeDispose(() => {
   min-height: 0;
 }
 
+// Night (Opus review): the category COLOR art bakes white highlights
+// that glare on the near-black card; a touch darker reads as the same
+// art without the glow. The mono glyphs (tinted) are left alone.
+body.body--dark .wd-map-popup :deep(.wd-cat-icon:not(.wd-cat-icon--shield)) {
+  filter: brightness(0.88);
+}
+
 // The geo links' hit areas grow to 28px without moving their glyphs
 // (padding out, margin back in).
 .wd-map-popup :deep(.wd-am-popup__geo),
@@ -587,10 +594,6 @@ onScopeDispose(() => {
 // Entry popups that own their title: their text column clears the close.
 .wd-map-popup :deep(.wd-am-popup__col),
 .wd-map-popup :deep(.wd-tp__col) {
-  padding-right: 32px;
-}
-
-.wd-map-popup :deep(.wd-gp-popup) {
   padding-right: 32px;
 }
 

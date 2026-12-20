@@ -314,6 +314,7 @@ function swatchColor(route: RouteInfo): string {
   flex-wrap: wrap;
   gap: 4px;
   margin-top: 8px;
+  margin-left: 40px; // under the name column (avatar 32 + gap 8): the pills read as the stop's
   max-height: 96px; // ~3 rows — larger sets scroll (Zurich HB: 20+ routes)
   overflow-y: auto;
   overscroll-behavior: contain;
