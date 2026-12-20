@@ -58,6 +58,9 @@ describe('targetFromFeature', () => {
       engine: 'maplibre',
       handle: { source: 'wd-huts', sourceLayer: 'huts', id: 7 },
     });
+    // the style layer the target was built from — the selection plate's
+    // key into the style's `wd:selected_twins` manifest
+    expect(t!.layerId).toBe('wd-huts');
   });
 
   it('defaults the id property to slug', () => {
@@ -108,6 +111,7 @@ describe('targetsFromFeatures', () => {
     expect(items).toHaveLength(1);
     // Topmost (first) feature wins the featureRef.
     expect((items[0].target.featureRef as { handle: { id: number } }).handle.id).toBe(42);
+    expect(items[0].target.layerId).toBe('wd-huts-occupation');
   });
 
   it('dedupes stacked features of the SAME layer (no 1/1 switcher)', () => {

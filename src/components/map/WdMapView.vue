@@ -25,6 +25,7 @@ import { useOverlayStore } from '@stores/map/overlay-store';
 import { useMapCatalogStore } from '@stores/map/map-catalog-store';
 import { startRevealLoop } from './reveal-scheduler';
 import { createPoiPlate, namesFeature } from './poi-selection-plate';
+import { twinForLayer } from './selection-twins';
 import { createFeatureHover } from './feature-hover';
 import {
   cameraMotion,
@@ -1218,7 +1219,14 @@ function plateHighlights(map: Map): void {
     source: handle.source,
     sourceLayer: handle.sourceLayer ?? undefined,
     id: handle.id as string | number,
-    properties: { slug: target.id, color: props?.color },
+    properties: { color: props?.color },
+    // the style's manifest names the twin (and its id property) for the
+    // layer the click built this target from; older styles fall back to
+    // the `<source>-selected-icon` / `slug` convention
+    twin: (() => {
+      const spec = twinForLayer(map.getStyle(), target.layerId);
+      return spec ? { layer: spec.twin, idProp: spec.id } : null;
+    })(),
   });
 }
 

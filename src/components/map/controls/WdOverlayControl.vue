@@ -35,6 +35,7 @@ import {
 } from '@stores/map/utils/layer-groups';
 import { withOverlayMinZoom } from '@stores/map/utils/map-constants';
 import { hasBasemapPresence, resolveOverlayAnchor } from '@stores/map/utils/basemap-presence';
+import { legacyTwin, raiseSelectedTwins, selectedTwins } from '@components/map/selection-twins';
 import { shareSpriteImagesWithRetry } from '@stores/map/utils/sprite-sheets';
 import { isDateGatedLayer, dateGatedVisibility } from '@stores/map/utils/overlay-huts';
 import { useI18n } from 'vue-i18n';
@@ -1653,12 +1654,16 @@ function addOverlay(overlay: OverlaySwitchItem, overlaysOrder: Array<OverlaySwit
 function raiseSelectionPlates(): void {
   const map = mapRef.map;
   if (!map) return;
+  // The style's manifest (backend `wd:selected_twins`) covers every twin on
+  // the map — the basemap-owned presence twins included, which this control
+  // never added; the suffix rule keeps styles served without one working.
+  const twins = selectedTwins(map.getStyle());
   for (const id of addedLayerIds) {
-    if (!id.endsWith('-selected-icon') || !map.getLayer(id)) continue;
-    const plate = id.slice(0, -'-icon'.length);
-    if (map.getLayer(plate)) map.moveLayer(plate);
-    map.moveLayer(id);
+    if (id.endsWith('-selected-icon') && !twins.some(twin => twin.twin === id)) {
+      twins.push(legacyTwin(id.slice(0, -'-icon'.length).replace(/-selected$/, '')));
+    }
   }
+  raiseSelectedTwins(map, twins);
 }
 
 function addOverlays(): void {

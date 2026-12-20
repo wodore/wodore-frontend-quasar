@@ -10,8 +10,9 @@ import { describe, it, expect } from 'vitest';
 import {
   createPoiPlate,
   namesFeature,
+  legacyTwinOf,
   twinHiddenFilter,
-  twinLayerId,
+  twinNamingFilter,
   type PlateMap,
 } from '@components/map/poi-selection-plate';
 
@@ -76,9 +77,14 @@ describe('POI selection plate', () => {
       },
     ]);
     expect(filters()).toEqual([
-      { kind: 'filter', id: twinLayerId(ACC), value: ['==', ['get', 'slug'], 'a'] },
+      { kind: 'filter', id: legacyTwinOf(ACC).layer, value: twinNamingFilter('slug', 'a') },
     ]);
-    expect(plate.current).toEqual({ source: ACC, sourceLayer: 'geoplaces', id: 'a' });
+    expect(plate.current).toEqual({
+      source: ACC,
+      sourceLayer: 'geoplaces',
+      id: 'a',
+      twin: legacyTwinOf(ACC),
+    });
   });
 
   it('a missing or non-string color plates with a null ring color', () => {
@@ -108,13 +114,13 @@ describe('POI selection plate', () => {
         id: { source: ACC, sourceLayer: 'geoplaces', id: 'a' },
         value: { selected: false, color: null },
       },
-      { kind: 'filter', id: twinLayerId(ACC), value: twinHiddenFilter() },
+      { kind: 'filter', id: legacyTwinOf(ACC).layer, value: twinHiddenFilter('slug') },
       {
         kind: 'state',
         id: { source: ACC, sourceLayer: 'geoplaces', id: 'b' },
         value: { selected: true, color: null },
       },
-      { kind: 'filter', id: twinLayerId(ACC), value: ['==', ['get', 'slug'], 'b'] },
+      { kind: 'filter', id: legacyTwinOf(ACC).layer, value: twinNamingFilter('slug', 'b') },
     ]);
     expect(plate.current?.id).toBe('b');
   });
@@ -178,7 +184,7 @@ describe('POI selection plate', () => {
         id: { source: ACC, sourceLayer: 'geoplaces', id: 'a' },
         value: { selected: false, color: null },
       },
-      { kind: 'filter', id: twinLayerId(ACC), value: twinHiddenFilter() },
+      { kind: 'filter', id: legacyTwinOf(ACC).layer, value: twinHiddenFilter('slug') },
     ]);
     expect(plate.current).toBeNull();
     // idempotent: nothing left to clear
@@ -244,6 +250,45 @@ describe('POI selection plate', () => {
     plate.reconcile(map, []);
     plate.clear(map);
     expect(writes).toHaveLength(2);
+  });
+
+  it('names the place through the style manifest: the twin layer and id property it declares', () => {
+    // a Transitland stop: the twin is not named after its source, and
+    // places are named by onestop_id (the feature-state id IS that value)
+    const { map, writes } = fakeMap();
+    const plate = createPoiPlate();
+    plate.set(map, {
+      source: 'transitland_stops',
+      sourceLayer: 'stops',
+      id: 's-u0jtb66q0q-zermattbahnhof',
+      properties: {},
+      twin: { layer: 'transport-stops-selected-icon', idProp: 'onestop_id' },
+    });
+    expect(writes[1]).toEqual({
+      kind: 'filter',
+      id: 'transport-stops-selected-icon',
+      value: twinNamingFilter('onestop_id', 's-u0jtb66q0q-zermattbahnhof'),
+    });
+    expect(plate.current?.twin).toEqual({
+      layer: 'transport-stops-selected-icon',
+      idProp: 'onestop_id',
+    });
+    plate.clear(map);
+    // clear: ring off (state), then the SAME twin layer and property reset
+    expect(writes[2]).toMatchObject({ kind: 'state' });
+    expect(writes[3]).toEqual({
+      kind: 'filter',
+      id: 'transport-stops-selected-icon',
+      value: twinHiddenFilter('onestop_id'),
+    });
+  });
+
+  it('a null twin falls back to the suffix convention on slug (styles without a manifest)', () => {
+    const { map, filters } = fakeMap();
+    createPoiPlate().set(map, { ...featureA, twin: null });
+    expect(filters()).toEqual([
+      { kind: 'filter', id: legacyTwinOf(ACC).layer, value: twinNamingFilter('slug', 'a') },
+    ]);
   });
 
   it('clear without a plate writes nothing', () => {

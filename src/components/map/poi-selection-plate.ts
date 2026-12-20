@@ -16,6 +16,14 @@
  * watcher calls `reconcile` after applying the highlights and the
  * adapter never clears the plate on its own.
  *
+ * WHERE the twin lives and WHICH tile property names the place there
+ * comes from the style's `wd:selected_twins` manifest (selection-twins.ts):
+ * accommodations and the amenity overlays name places by `slug`, Transitland
+ * stops by `onestop_id`, and the transport twins are not named after their
+ * source. Styles served before the manifest keep the suffix convention
+ * (`<source>-selected-icon`, `slug`). The plate remembers the twin it
+ * wrote so `clear` resets the same layer and property.
+ *
  * Store-free, Vue-free, MapLibre-free: the map surface is a structural
  * `PlateMap`, so a plain fake covers the whole state machine in unit
  * tests (the `whats-here-gesture.ts` precedent).
@@ -24,6 +32,11 @@
 /** Existence proof of a style layer — the plate only asks whether a twin is on the map. */
 export interface StyleLayerRef {
   readonly id: string;
+}
+
+/** The identity MapLibre's feature-state calls take — never the twin bookkeeping. */
+function identity(state: PlateIdentity): PlateIdentity {
+  return { source: state.source, sourceLayer: state.sourceLayer, id: state.id };
 }
 
 /** The map surface the plate writes to — a structural pick of MapLibre's Map. */
@@ -37,11 +50,24 @@ export interface PlateMap {
   setFilter(id: string, filter: unknown): void;
 }
 
-/** The plated feature's identity — what a highlight handle must name to keep the plate. */
-export interface PlateState {
+/** Where the plate's icon twin lives and which tile property names the place there. */
+export interface PlateTwin {
+  /** The `*-selected-icon` layer id. */
+  layer: string;
+  /** The tile property the twin's filter matches (`slug`, `onestop_id`). */
+  idProp: string;
+}
+
+/** A plated feature's identity — what a highlight handle must name. */
+export interface PlateIdentity {
   source: string;
   sourceLayer?: string;
   id: string | number;
+}
+
+/** The plated feature — its identity plus the twin that was named (`clear` resets exactly that one). */
+export interface PlateState extends PlateIdentity {
+  twin: PlateTwin;
 }
 
 /** A selection highlight handle as the selection store's `featureRef`s carry it. */
@@ -59,16 +85,24 @@ export interface PlateFeature {
   sourceLayer?: string | null;
   id?: string | number | null;
   properties?: Record<string, unknown> | null;
+  /** The style's manifest entry for this feature's icon layer; omitted →
+   *  the suffix convention on `slug` (styles without a manifest). */
+  twin?: PlateTwin | null;
 }
 
-/** Backend default filter of the twin: no raw feature carries an empty slug. */
-export function twinHiddenFilter(): unknown[] {
-  return ['==', ['get', 'slug'], ''];
+/** Backend default filter of a twin: no feature carries an empty id property. */
+export function twinHiddenFilter(idProp: string): unknown[] {
+  return ['==', ['get', idProp], ''];
 }
 
-/** Id of the `*-selected-icon` twin layer of a geoplaces source. */
-export function twinLayerId(source: string): string {
-  return `${source}-selected-icon`;
+/** The twin filter naming a place by its id property. */
+export function twinNamingFilter(idProp: string, id: string | number): unknown[] {
+  return ['==', ['get', idProp], String(id)];
+}
+
+/** The suffix convention's twin of a geoplaces source (`<source>-selected-icon`, places named by `slug`). */
+export function legacyTwinOf(source: string): PlateTwin {
+  return { layer: `${source}-selected-icon`, idProp: 'slug' };
 }
 
 /** An empty-string id is a PLACEHOLDER, not an identity (cluster features
@@ -79,7 +113,7 @@ function isIdentity(id: unknown): boolean {
 }
 
 /** Whether a highlight handle names the plated feature (source + source-layer + id). */
-export function namesFeature(handle: PlateHandle, state: PlateState): boolean {
+export function namesFeature(handle: PlateHandle, state: PlateIdentity): boolean {
   if (!isIdentity(handle.id) || !isIdentity(state.id)) return false;
   return (
     handle.source === state.source &&
@@ -112,13 +146,14 @@ export function createPoiPlate(): PoiPlate {
     // nothing may linger to retry on a later clear.
     state = null;
     try {
-      map.setFeatureState({ ...prev }, { selected: false, color: null });
+      map.setFeatureState(identity(prev), { selected: false, color: null });
     } catch {
       /* style not ready / source gone (overlay toggled off) */
     }
-    const twin = twinLayerId(prev.source);
     try {
-      if (map.getLayer(twin)) map.setFilter(twin, twinHiddenFilter());
+      if (map.getLayer(prev.twin.layer)) {
+        map.setFilter(prev.twin.layer, twinHiddenFilter(prev.twin.idProp));
+      }
     } catch {
       /* style not done loading (the watcher runs at arbitrary times) */
     }
@@ -132,20 +167,21 @@ export function createPoiPlate(): PoiPlate {
       source,
       sourceLayer: feature.sourceLayer ?? undefined,
       id: feature.id as string | number,
+      twin: feature.twin ?? legacyTwinOf(source),
     };
     const props = feature.properties ?? {};
     try {
-      map.setFeatureState(next, {
+      map.setFeatureState(identity(next), {
         selected: true,
         color: typeof props.color === 'string' ? props.color : null,
       });
     } catch {
       return; // style not ready — no ring, so no plate
     }
-    const twin = twinLayerId(source);
     try {
-      if (map.getLayer(twin)) {
-        map.setFilter(twin, ['==', ['get', 'slug'], String(props.slug ?? '')]);
+      if (map.getLayer(next.twin.layer)) {
+        // the feature-state id IS the id property's value (the source's promoteId)
+        map.setFilter(next.twin.layer, twinNamingFilter(next.twin.idProp, next.id));
       }
     } catch {
       /* style not done loading */

@@ -89,6 +89,7 @@ export function targetFromFeature(
         id: feature.id ?? undefined,
       },
     },
+    layerId: feature.layer?.id,
   };
 }
 
