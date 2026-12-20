@@ -584,7 +584,8 @@
       "expand": "Détails",
       "placesHere": "{count} lieux ici",
       "allPlaces": "Les {count} lieux",
-      "transportStop": "Transports publics"
+      "transportStop": "Transports publics",
+      "copyName": "Copier le nom de la station"
     },
     "cluster": {
       "count": "{n} lieux",

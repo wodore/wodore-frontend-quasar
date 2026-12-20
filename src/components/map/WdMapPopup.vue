@@ -29,15 +29,25 @@
  * x-offset (pop-from-the-dot). Measurement uses offsetWidth/offsetHeight
  * (layout size — never the scale-transformed visual box).
  */
-import { computed, watch, shallowRef, ref, markRaw, onScopeDispose, type Component } from 'vue';
+import {
+  computed,
+  watch,
+  shallowRef,
+  ref,
+  markRaw,
+  nextTick,
+  onScopeDispose,
+  type Component,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRafFn } from '@vueuse/core';
+import { useRafFn, useResizeObserver } from '@vueuse/core';
 import WdCategoryIcon from '@components/categories/WdCategoryIcon.vue';
 import { useSelectionStore } from '@stores/map/selection-store';
 import { useProjector } from '@selection/projector';
 import { clampToViewport, type ViewportChrome } from '@selection/clamp-viewport';
 import { currentLocale } from '@services/locale';
 import type { EntrySurfaces } from '@selection/types';
+import { leadTransportCategory } from '@selection/entries/transport/modes';
 
 const selection = useSelectionStore();
 const projectorRef = useProjector();
@@ -154,6 +164,13 @@ const { pause, resume } = useRafFn(
   { immediate: false }
 );
 
+// Content-driven size changes re-anchor the card (stem x, the above-side
+// bottom edge): `width: max-content` lets a resolving localized name or
+// expanding route pills grow the card away from its pin otherwise.
+useResizeObserver(cardEl, () => {
+  dirty = true;
+});
+
 let unsubscribeMove: (() => void) | null = null;
 watch(
   [projectorRef, () => selection.popupTarget, () => popupContent.value],
@@ -238,7 +255,13 @@ const candidateRows = computed<CandidateRow[]>(() =>
     const props = item.target.props as Record<string, unknown>;
     const str = (value: unknown): string | null =>
       typeof value === 'string' && value ? value : null;
-    const stopName = str(props.stop_name);
+    // A stop by its ENTRY (presence tiles carry `name`, overlay tiles
+    // `stop_name`): its icon comes from its lead mode — the popup's rule.
+    const transport = item.entry?.id === 'transport';
+    const stopName = transport ? (str(props.stop_name) ?? str(props.name)) : null;
+    const name = transport
+      ? stopName
+      : (str(props[`name_${currentLocale()}`]) ?? str(props.name) ?? null);
     // geoplaces carry `category_identifier` ('accommodation.bhotel'); hut
     // tiles carry their standard type slug ('hut', 'hotel'…) — both map to
     // the same accommodation kind family (see the accommodation entry's seed).
@@ -246,14 +269,20 @@ const candidateRows = computed<CandidateRow[]>(() =>
     const parentSlug = str(props.parent_slug);
     const [parent, ...rest] = identifier?.split('.') ?? [];
     const kindSlug = identifier ? rest.join('.') || parent : str(props.type_standard_slug);
+    const type = transport
+      ? t('place.popup.transportStop')
+      : (kindLabel(kindSlug) ?? (parentSlug ? readableSlug(parentSlug) : null));
     return {
       key: item.target.key,
-      label: stopName ?? str(props[`name_${currentLocale()}`]) ?? str(props.name) ?? item.target.id,
-      icon: identifier ?? (kindSlug ? `accommodation.${kindSlug}` : null),
+      // No name on the tile → the type stands in and the type line drops
+      // (the detail popup's rule) — never the slug (owner 2026-12-19).
+      label: name ?? type ?? '·',
+      icon:
+        (transport ? leadTransportCategory(props) : null) ??
+        identifier ??
+        (kindSlug ? `accommodation.${kindSlug}` : null),
       color: str(props.color) ?? str(props.parent_color) ?? str(props.type_standard_color),
-      type: stopName
-        ? t('place.popup.transportStop')
-        : (kindLabel(kindSlug) ?? (parentSlug ? readableSlug(parentSlug) : null)),
+      type: !name || name === type ? null : type,
     };
   })
 );
@@ -261,12 +290,24 @@ const candidateRows = computed<CandidateRow[]>(() =>
 function choose(index: number): void {
   selection.selectCandidate(index);
   choosing.value = false;
-  dirty = true; // re-anchor after the height change
+  reanchor();
 }
 
 function backToChooser(): void {
+  // Back on the list = nothing picked: the ring goes with the highlight.
+  selection.unpickCandidate();
   choosing.value = true;
+  reanchor();
+}
+
+/** Re-anchor after the card's content swapped: on the next frame (the new
+ *  content is laid out) — the ResizeObserver below catches every other
+ *  size change (a localized name resolving, route pills expanding). */
+function reanchor(): void {
   dirty = true;
+  void nextTick(() => {
+    updateAnchor();
+  });
 }
 
 onScopeDispose(() => {
@@ -276,100 +317,110 @@ onScopeDispose(() => {
 
 <template>
   <Teleport to="body">
-    <div
-      v-if="selection.popupTarget"
-      ref="cardEl"
-      class="wd-map-popup"
-      :class="{ 'wd-map-popup--unpositioned': !positioned }"
-      :data-side="side"
-      role="dialog"
-      aria-modal="false"
-    >
-      <div class="wd-map-popup__stem" aria-hidden="true" />
+    <Transition name="wd-popup" appear>
+      <div
+        v-if="selection.popupTarget"
+        ref="cardEl"
+        class="wd-map-popup"
+        :class="{
+          'wd-map-popup--unpositioned': !positioned,
+          'wd-map-popup--pending': !popupContent && !(hasCandidates && choosing),
+        }"
+        :data-side="side"
+        role="dialog"
+        aria-modal="false"
+      >
+        <div class="wd-map-popup__stem" aria-hidden="true" />
 
-      <!-- Close: floats at the card's top-right corner (owner 2026-12-19:
+        <!-- Close: floats at the card's top-right corner (owner 2026-12-19:
              needed again — a map tap also dismisses). The first row of
              every content clears it via padding-right. -->
-      <button
-        type="button"
-        class="wd-map-popup__close"
-        :aria-label="$t('place.popup.close')"
-        @click.stop="selection.closePopup()"
-      >
-        <q-icon name="wd-close" size="16px" />
-      </button>
-
-      <!-- Stacked places: the chooser — nothing picked yet, a row per place -->
-      <div
-        v-if="hasCandidates && choosing"
-        class="wd-map-popup__choose"
-        role="group"
-        :aria-label="t('place.popup.placesHere', { count: candidateRows.length })"
-      >
-        <div class="wd-map-popup__choose-head">
-          {{ t('place.popup.placesHere', { count: candidateRows.length }) }}
-        </div>
-        <ul class="wd-map-popup__choose-list">
-          <li v-for="(row, i) in candidateRows" :key="row.key">
-            <button type="button" class="wd-map-popup__choose-row" @click="choose(i)">
-              <span class="wd-map-popup__choose-icon">
-                <WdCategoryIcon v-if="row.icon" :identifier="row.icon" variant="color" :size="28" />
-                <!-- Fallback: the marker's own color as a swatch dot -->
-                <span
-                  v-else-if="row.color"
-                  class="wd-map-popup__swatch"
-                  :style="{ backgroundColor: row.color }"
-                />
-                <span v-else class="wd-map-popup__swatch wd-map-popup__swatch--neutral" />
-              </span>
-              <span class="wd-map-popup__choose-text">
-                <span class="wd-map-popup__choose-name">{{ row.label }}</span>
-                <span v-if="row.type" class="wd-map-popup__choose-type">{{ row.type }}</span>
-              </span>
-            </button>
-          </li>
-        </ul>
-      </div>
-
-      <template v-else>
-        <!-- Way back to the chooser when this place is one of several -->
         <button
-          v-if="hasCandidates"
           type="button"
-          class="wd-map-popup__back"
-          :aria-label="t('place.popup.allPlaces', { count: candidateRows.length })"
-          @click="backToChooser"
+          class="wd-map-popup__close"
+          :aria-label="$t('place.popup.close')"
+          @click.stop="selection.closePopup()"
         >
-          <q-icon size="14px">
-            <IconEvaArrowIosBackOutline />
-          </q-icon>
-          <span>{{ t('place.popup.allPlaces', { count: candidateRows.length }) }}</span>
+          <q-icon name="wd-close" size="16px" />
         </button>
 
-        <!-- Title strip (entries with a name prop; transport renders in content) -->
-        <div v-if="title" class="wd-map-popup__title-strip">{{ title }}</div>
-
-        <!-- Entry popup content -->
-        <component :is="popupContent" v-if="popupContent" :target="selection.popupTarget" />
-        <slot v-else />
-
-        <!-- Expand affordance -->
+        <!-- Stacked places: the chooser — nothing picked yet, a row per place -->
         <div
-          v-if="selection.popupEntry?.capabilities?.includes('detail')"
-          class="wd-map-popup__footer"
+          v-if="hasCandidates && choosing"
+          class="wd-map-popup__choose"
+          role="group"
+          :aria-label="t('place.popup.placesHere', { count: candidateRows.length })"
         >
-          <q-btn
-            dense
-            no-caps
-            class="wd-map-popup__expand"
-            :aria-label="$t('place.popup.expand')"
-            @click="selection.expand()"
-          >
-            {{ $t('place.popup.expand') }}
-          </q-btn>
+          <div class="wd-map-popup__choose-head">
+            {{ t('place.popup.placesHere', { count: candidateRows.length }) }}
+          </div>
+          <ul class="wd-map-popup__choose-list">
+            <li v-for="(row, i) in candidateRows" :key="row.key" :style="{ '--i': Math.min(i, 5) }">
+              <button type="button" class="wd-map-popup__choose-row" @click="choose(i)">
+                <span class="wd-map-popup__choose-icon">
+                  <WdCategoryIcon
+                    v-if="row.icon"
+                    :identifier="row.icon"
+                    variant="color"
+                    :size="28"
+                  />
+                  <!-- Fallback: the marker's own color as a swatch dot -->
+                  <span
+                    v-else-if="row.color"
+                    class="wd-map-popup__swatch"
+                    :style="{ backgroundColor: row.color }"
+                  />
+                  <span v-else class="wd-map-popup__swatch wd-map-popup__swatch--neutral" />
+                </span>
+                <span class="wd-map-popup__choose-text">
+                  <span class="wd-map-popup__choose-name">{{ row.label }}</span>
+                  <span v-if="row.type" class="wd-map-popup__choose-type">{{ row.type }}</span>
+                </span>
+              </button>
+            </li>
+          </ul>
         </div>
-      </template>
-    </div>
+
+        <div v-else class="wd-map-popup__detail">
+          <!-- Way back to the chooser when this place is one of several -->
+          <button
+            v-if="hasCandidates"
+            type="button"
+            class="wd-map-popup__back"
+            :aria-label="t('place.popup.allPlaces', { count: candidateRows.length })"
+            @click="backToChooser"
+          >
+            <q-icon size="14px">
+              <IconEvaArrowIosBackOutline />
+            </q-icon>
+            <span>{{ t('place.popup.allPlaces', { count: candidateRows.length }) }}</span>
+          </button>
+
+          <!-- Title strip (entries with a name prop; transport renders in content) -->
+          <div v-if="title" class="wd-map-popup__title-strip">{{ title }}</div>
+
+          <!-- Entry popup content -->
+          <component :is="popupContent" v-if="popupContent" :target="selection.popupTarget" />
+          <slot v-else />
+
+          <!-- Expand affordance -->
+          <div
+            v-if="selection.popupEntry?.capabilities?.includes('detail')"
+            class="wd-map-popup__footer"
+          >
+            <q-btn
+              dense
+              no-caps
+              class="wd-map-popup__expand"
+              :aria-label="$t('place.popup.expand')"
+              @click="selection.expand()"
+            >
+              {{ $t('place.popup.expand') }}
+            </q-btn>
+          </div>
+        </div>
+      </div>
+    </Transition>
   </Teleport>
 </template>
 
@@ -380,9 +431,22 @@ onScopeDispose(() => {
   top: 0;
   left: 0;
   z-index: 2400;
-  width: 232px; // FIXED — only height grows (owner 2026-11-01); the
-  // card re-anchors upward via the rAF loop when content expands
-  min-height: 80px; // skeleton floor before the async barrel resolves
+  // Width follows the content between a floor and a cap (owner
+  // 2026-12-19: the fixed 232px left a blank gap beside short names);
+  // the card re-anchors via the rAF loop whenever its size changes
+  width: max-content;
+  min-width: 208px;
+  max-width: min(288px, calc(100vw - 24px));
+  // The skeleton floor applies only while the entry content is still
+  // loading (`.wd-map-popup--pending`): a loaded card is as tall as its
+  // content — the old 80px floor left the single popup bottom-heavy.
+  min-height: 0;
+  // Only these two ever transition on the base card: the off-screen
+  // hide/reveal (transform stays untransitioned — a base transform
+  // transition made the enter animation start from the wrong place).
+  transition:
+    opacity 0.15s ease-out,
+    scale 0.15s ease-out;
   background: var(--wd-surface);
   color: var(--wd-ink);
   border-radius: 8px;
@@ -390,6 +454,64 @@ onScopeDispose(() => {
   box-shadow: 0 1px 3px rgba(10, 20, 15, 0.2); // sanctioned over-map shadow
   padding: 8px 10px;
   overflow: visible; // stem extends outside
+}
+
+@media (min-width: 1024px) {
+  .wd-map-popup {
+    max-width: 320px; // long hub names stop truncating on desktop
+  }
+}
+
+.wd-map-popup--pending {
+  min-height: 64px; // skeleton floor before the async barrel resolves
+}
+
+// The entry content keeps room for the right-hand action rail (× above,
+// geo link below) and centres in it; the picked state is tight instead
+// (its back strip already fills the height).
+.wd-map-popup :deep(.wd-am-popup) {
+  min-height: 52px;
+  display: grid;
+  align-content: center;
+}
+
+.wd-map-popup__back ~ :deep(.wd-am-popup) {
+  min-height: 0;
+}
+
+// The geo links' hit areas grow to 28px without moving their glyphs
+// (padding out, margin back in).
+.wd-map-popup :deep(.wd-am-popup__geo),
+.wd-map-popup :deep(.wd-tp__geo) {
+  padding: 7px;
+  margin: 0 -7px -7px 0;
+}
+
+// Content swap (chooser ↔ detail): each branch remounts, so a mount
+// keyframe is the whole motion.
+@keyframes wd-popup-swap {
+  from {
+    opacity: 0;
+    translate: 0 2px;
+  }
+}
+
+.wd-map-popup__choose,
+.wd-map-popup__detail {
+  animation: wd-popup-swap 0.14s ease-out;
+}
+
+.wd-map-popup__choose-list > li {
+  animation: wd-popup-swap 0.14s ease-out both;
+  animation-delay: calc(var(--i, 0) * 15ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wd-map-popup__choose,
+  .wd-map-popup__detail,
+  .wd-map-popup__choose-list > li {
+    animation: none;
+  }
 }
 
 // ── Stem ────────────────────────────────────────────────────────────────
@@ -421,6 +543,8 @@ onScopeDispose(() => {
 // then visible for sighted keyboard users.
 .wd-map-popup__close {
   position: absolute;
+  z-index: 2; // above the entry popups' positioned roots — a single-place
+  // popup's content painted over the button and swallowed its taps
   top: 2px;
   right: 2px;
   width: 32px;
@@ -434,7 +558,14 @@ onScopeDispose(() => {
   color: var(--wd-ink-soft);
   cursor: pointer;
 
-  &:hover,
+  @media (hover: hover) {
+    &:hover {
+      background: var(--wd-wash);
+      color: var(--wd-ink);
+    }
+  }
+
+  &:active,
   &:focus-visible {
     background: var(--wd-wash);
     color: var(--wd-ink);
@@ -443,6 +574,13 @@ onScopeDispose(() => {
   &:focus-visible {
     outline: 2px solid var(--wd-ink);
     outline-offset: -2px;
+  }
+
+  &::after {
+    // a 40px hit box around the 32px control (DESIGN's target rule)
+    content: '';
+    position: absolute;
+    inset: -4px;
   }
 }
 
@@ -478,7 +616,7 @@ onScopeDispose(() => {
   font-size: 11px;
   font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em; // the entries' eyebrow tracking — one value across the family
 }
 
 .wd-map-popup__choose-list {
@@ -500,7 +638,7 @@ onScopeDispose(() => {
 .wd-map-popup__choose-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px; // the detail's column geometry: names line up across the swap
   width: 100%;
   min-height: 44px; // touch target
   padding: 6px;
@@ -511,7 +649,13 @@ onScopeDispose(() => {
   color: var(--wd-ink);
   text-align: left;
 
-  &:hover,
+  @media (hover: hover) {
+    &:hover {
+      background: var(--wd-wash);
+    }
+  }
+
+  &:active,
   &:focus-visible {
     background: var(--wd-wash);
   }
@@ -524,8 +668,8 @@ onScopeDispose(() => {
 
 .wd-map-popup__choose-icon {
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 32px; // the detail's avatar box — icon centres line up too
+  height: 32px;
   display: grid;
   place-items: center;
 }
@@ -569,30 +713,44 @@ onScopeDispose(() => {
 }
 
 .wd-map-popup__back {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-left: -4px; // the chevron's optical box hugs the text edge
-  padding: 2px 4px 2px 0;
+  // a full-bleed strip under the card's top edge, closed by a hairline:
+  // the navigation reads apart from the type eyebrow below it
+  margin: -8px -10px 8px -10px;
+  padding: 9px 10px 6px 10px;
+  width: calc(100% + 20px);
   background: none;
   border: none;
+  border-bottom: 1px solid var(--wd-ridge);
   cursor: pointer;
   color: var(--wd-ink-soft);
   font-family: 'Barlow Semi Condensed', 'Barlow', sans-serif;
   font-size: 11px;
   font-weight: 500;
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   text-align: left;
 
-  &:hover,
-  &:focus-visible {
-    color: var(--wd-ink);
+  &::before {
+    // the hit box reaches the strip's full height (≈36px)
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  @media (hover: hover) {
+    &:hover {
+      color: var(--wd-ink);
+    }
   }
 
   &:focus-visible {
+    color: var(--wd-ink);
     outline: 2px solid var(--wd-ink);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
 }
 

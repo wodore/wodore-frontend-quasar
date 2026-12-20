@@ -12,10 +12,13 @@
  * rect, number stays ink (the swatch owns the color).
  */
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useTimeoutFn } from '@vueuse/core';
 import { copyToClipboard } from 'quasar';
 import type { MapTarget } from '@selection/types';
 import WdCategoryIcon from '@components/categories/WdCategoryIcon.vue';
 import WdGeoLink from '@components/map/WdGeoLink.vue';
+import { transportModes } from './modes';
 
 const props = defineProps<{ target: MapTarget }>();
 
@@ -33,9 +36,20 @@ const stopName = computed(() => {
   return slug.charAt(0).toUpperCase() + slug.slice(1);
 });
 
-function copyName(): void {
+const { t } = useI18n();
+
+// Copied feedback: the icon becomes a check mark for a moment — on a
+// phone outdoors nothing else would show that the tap did anything.
+const copied = ref(false);
+const { start: showCopied } = useTimeoutFn(() => {
+  copied.value = false;
+}, 1200);
+
+async function copyName(): Promise<void> {
   if (!stopName.value) return;
-  void copyToClipboard(stopName.value);
+  await copyToClipboard(stopName.value);
+  copied.value = true;
+  showCopied();
 }
 
 // ── Operator ────────────────────────────────────────────────────────────
@@ -53,19 +67,7 @@ const operatorFull = computed(() => {
 const operatorLabel = computed(() => operatorShort.value ?? operatorFull.value);
 
 // ── Modes (route_types_basic → transport.* categories) ─────────────────
-
-const BASIC_TYPE_TO_CATEGORY: Record<number, string> = {
-  0: 'tram',
-  1: 'metro',
-  2: 'rail',
-  3: 'bus',
-  4: 'ferry',
-  5: 'cablecar',
-  6: 'gondola',
-  7: 'funicular',
-  11: 'trolleybus',
-  12: 'monorail',
-};
+// Shared with the stacked-places chooser (./modes).
 
 function parseJsonArray(raw: unknown): unknown[] {
   if (typeof raw === 'string') {
@@ -79,20 +81,7 @@ function parseJsonArray(raw: unknown): unknown[] {
   return Array.isArray(raw) ? raw : [];
 }
 
-const modes = computed(() => {
-  const codes = parseJsonArray(p.value.route_types_basic).filter(
-    (c): c is number => typeof c === 'number'
-  );
-  const seen = new Set<string>();
-  const found: string[] = [];
-  for (const code of codes) {
-    const slug = BASIC_TYPE_TO_CATEGORY[code];
-    if (!slug || seen.has(slug)) continue;
-    seen.add(slug);
-    found.push(slug);
-  }
-  return found.slice(0, 3);
-});
+const modes = computed(() => transportModes(p.value));
 
 const leadMode = computed(() => (modes.value.length > 0 ? modes.value[0] : null));
 const leadCategory = computed(() => (leadMode.value ? `transport.${leadMode.value}` : null));
@@ -193,11 +182,11 @@ function swatchColor(route: RouteInfo): string {
             round
             size="7px"
             class="wd-tp__copy"
-            aria-label="Copy station name"
+            :aria-label="t('place.popup.copyName')"
             @click="copyName"
           >
-            <q-icon size="13px">
-              <IconFa6SolidCopy />
+            <q-icon size="13px" :name="copied ? 'wd-checkmark' : undefined">
+              <IconFa6SolidCopy v-if="!copied" />
             </q-icon>
           </q-btn>
         </div>
@@ -368,6 +357,6 @@ function swatchColor(route: RouteInfo): string {
 .wd-tp__geo {
   position: absolute;
   right: 0;
-  bottom: 0;
+  bottom: 3px; // the route pills' centre line
 }
 </style>

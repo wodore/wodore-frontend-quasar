@@ -21,6 +21,7 @@ import { defineStore } from 'pinia';
 import { computed, markRaw, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { defaultRegistry } from '@selection/registry';
+import { WD_HUTS_SOURCE } from '@selection/map-layer-ids';
 // Registry installation side effect: populates the default registry
 // (ordered entries) before any open() can resolve. Import direction is
 // store → entries (entries are store-free — eslint-enforced boundary).
@@ -74,8 +75,61 @@ function candidateSortLabel(item: FromMapItem): string {
   return String(props.stop_name ?? props.name ?? item.target.id);
 }
 
-/** The order a map click resolves its stacked items in: most routes
- *  first (the main station), then alphabetical (stable tie-break).
+/** The tile's backend-computed `importance` (missing → below every real value). */
+function tileImportance(item: FromMapItem): number {
+  const raw = (item.target.props as Record<string, unknown>).importance;
+  const n = Number(raw);
+  return raw !== null && raw !== undefined && raw !== '' && Number.isFinite(n) ? n : -1;
+}
+
+/** Whether a stacked item is an accommodation: the hut tiles (`wd-huts`)
+ *  or a geoplace of the accommodation family. */
+function isAccommodationItem(item: FromMapItem): boolean {
+  const handle = item.target.featureRef?.handle as { source?: string } | undefined;
+  if (handle?.source === WD_HUTS_SOURCE) return true;
+  return String(
+    (item.target.props as Record<string, unknown>).category_identifier ?? ''
+  ).startsWith('accommodation.');
+}
+
+/**
+ * One row per house: a hut tile and the geoplace of the same house both
+ * claim a tap and read as two identical rows (owner 2026-12-19). Keep
+ * ONE per normalized name within the accommodation family — the hut
+ * record, whose detail is the richer one — whatever the importance order.
+ * Unnamed places and other families are never merged.
+ */
+function withoutAccommodationTwins(sorted: readonly FromMapItem[]): FromMapItem[] {
+  const kept: FromMapItem[] = [];
+  const byName = new Map<string, number>();
+  sorted.forEach(item => {
+    if (!isAccommodationItem(item)) {
+      kept.push(item);
+      return;
+    }
+    const name = String((item.target.props as Record<string, unknown>).name ?? '')
+      .trim()
+      .toLowerCase();
+    if (!name) {
+      kept.push(item);
+      return;
+    }
+    const at = byName.get(name);
+    if (at === undefined) {
+      byName.set(name, kept.length);
+      kept.push(item);
+      return;
+    }
+    const handle = item.target.featureRef?.handle as { source?: string } | undefined;
+    if (handle?.source === WD_HUTS_SOURCE) kept[at] = item; // the hut record wins
+  });
+  return kept;
+}
+
+/** The order a map click resolves its stacked items in: the backend's
+ *  `importance` first (owner 2026-12-19: the overview should be by
+ *  importance), then most routes (the main station), then alphabetical
+ *  (stable tie-break).
  *  Render order (topmost-first) puts whichever tile feature draws last
  *  on top — not the one the user wants (owner 2026-11-01: "Zurich HB is
  *  still last in the list"). Pure and input-preserving: `openFromMap`
@@ -87,6 +141,7 @@ export function orderFromMapItems(items: readonly FromMapItem[]): FromMapItem[] 
   if (items.length <= 1) return [...items];
   return [...items].sort(
     (a, b) =>
+      tileImportance(b) - tileImportance(a) ||
       candidateImportance(b) - candidateImportance(a) ||
       candidateSortLabel(a).localeCompare(candidateSortLabel(b))
   );
@@ -226,7 +281,7 @@ export const useSelectionStore = defineStore('selection', () => {
    *  targets: map toggles closed (D12), search/link re-anchor. */
   async function open(
     target: MapTarget,
-    opts: { via?: OpenVia; entry?: Presentation; highlight?: boolean } = {}
+    opts: { via?: OpenVia; entry?: Presentation; highlight?: boolean; pick?: boolean } = {}
   ): Promise<void> {
     const via: OpenVia = opts.via ?? 'map';
     const entry = opts.entry ?? defaultRegistry().resolve(target);
@@ -235,7 +290,9 @@ export const useSelectionStore = defineStore('selection', () => {
     // POPUP toggle (owner 2026-11-01: "click the same layer again →
     // close, like outside click"): clicking the feature whose popup
     // is already open dismisses it.
-    if (popupTarget.value && popupTarget.value.key === target.key && via === 'map') {
+    // (a pick from the stacked-places chooser is never a re-click, even
+    // for the row the shell opened on)
+    if (!opts.pick && popupTarget.value && popupTarget.value.key === target.key && via === 'map') {
       closePopup();
       return;
     }
@@ -275,22 +332,33 @@ export const useSelectionStore = defineStore('selection', () => {
   function openFromMap(items: readonly FromMapItem[]): void {
     if (items.length === 0) return;
     // Sorted by importance BEFORE opening (orderFromMapItems).
-    const sorted = orderFromMapItems(items);
+    const sorted = withoutAccommodationTwins(orderFromMapItems(items));
     if (sorted.length > 1) {
+      // SEVERAL places under one tap: the popup is the CHOOSER — whatever
+      // ranks first (a detail-only hut ranks first by importance as easily
+      // as a restaurant); nothing is opened or highlighted until a row is
+      // picked (owner 2026-12-19). The shell lists the candidates.
       candidates.value = sorted.map(item => ({
         target: markRaw(item.target) as MapTarget,
         entry: item.entry,
       }));
       candidateIndex.value = 0;
-    } else {
-      candidates.value = [];
-      candidateIndex.value = 0;
+      setTarget(popupTarget, sorted[0].target);
+      const first = sorted[0].entry;
+      popupEntry.value = first ? markRaw(first) : null;
+      applyPopupHighlight(null);
+      return;
     }
-    void open(sorted[0].target, {
-      via: 'map',
-      entry: sorted[0].entry,
-      highlight: sorted.length === 1,
-    });
+    candidates.value = [];
+    candidateIndex.value = 0;
+    void open(sorted[0].target, { via: 'map', entry: sorted[0].entry });
+  }
+
+  /** Forget the picked candidate while the chooser stays open — back
+   *  from a place's detail to the list: nothing is selected (owner
+   *  2026-12-19). The popup target stays (the shell shows the list). */
+  function unpickCandidate(): void {
+    applyPopupHighlight(null);
   }
 
   /** Cycle the disambiguation switcher to the next candidate (wraps).
@@ -300,7 +368,7 @@ export const useSelectionStore = defineStore('selection', () => {
     if (list.length < 2) return;
     candidateIndex.value = (candidateIndex.value + 1) % list.length;
     const item = list[candidateIndex.value];
-    await open(item.target, { via: 'map', entry: item.entry });
+    await open(item.target, { via: 'map', entry: item.entry, pick: true });
   }
 
   /** Pick candidate i from the disambiguation list. The CURRENT
@@ -311,12 +379,19 @@ export const useSelectionStore = defineStore('selection', () => {
     const list = candidates.value;
     if (i < 0 || i >= list.length) return;
     if (i === candidateIndex.value && popupTarget.value?.key === list[i].target.key) {
-      applyPopupHighlight(list[i].target); // the chooser's pick of the row it opened on
+      // the chooser's pick of the row it opened on: a popup-capable entry
+      // just gets its highlight; a detail-only one (a hut) opens its sheet
+      if (list[i].entry && isCapable(list[i].entry, 'popup')) {
+        applyPopupHighlight(list[i].target);
+        return;
+      }
+      candidateIndex.value = i;
+      await open(list[i].target, { via: 'map', entry: list[i].entry, highlight: true, pick: true });
       return;
     }
     candidateIndex.value = i;
     const item = list[i];
-    await open(item.target, { via: 'map', entry: item.entry, highlight: true });
+    await open(item.target, { via: 'map', entry: item.entry, highlight: true, pick: true });
   }
 
   /** Route the detail for a target (surface rule resolved by caller).
@@ -405,6 +480,7 @@ export const useSelectionStore = defineStore('selection', () => {
     open,
     openDetail,
     openFromMap,
+    unpickCandidate,
     cycleCandidates,
     selectCandidate,
     expand,

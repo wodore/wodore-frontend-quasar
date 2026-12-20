@@ -340,19 +340,120 @@ describe('selection store state machine', () => {
     expect(orderFromMapItems([])).toEqual([]);
   });
 
-  it('openFromMap with several items sets candidates; cycling re-opens', async () => {
+  it('a stack of detail-only places opens the chooser first; picking a row opens that sheet', async () => {
+    // whatever ranks first (importance), a multi-place tap never opens one
+    // place directly — the chooser lists them (owner 2026-12-19)
     await router.push('/');
     const store = instantiate(pinia, router);
     store.openFromMap([
       { target: target('a'), entry: detailOnly },
       { target: target('b'), entry: detailOnly },
     ]);
-    await vi.waitFor(() => expect(router.currentRoute.value.params.slug).toBe('a'));
+    expect(store.mode).toBe('popup');
+    expect(store.popupTarget?.id).toBe('a'); // the shell anchors on the first
+    expect(router.currentRoute.value.params.slug).toBeUndefined(); // nothing routed
     expect(store.candidates).toHaveLength(2);
     expect(store.candidateIndex).toBe(0);
-    await store.cycleCandidates();
+    expect(store.highlightTargets).toEqual([]);
+    await store.selectCandidate(1);
     await vi.waitFor(() => expect(router.currentRoute.value.params.slug).toBe('b'));
     expect(store.candidateIndex).toBe(1);
+    expect(store.highlightTargets.map(t => t.id)).toEqual(['b']);
+  });
+
+  it('picking the row the chooser opened on opens a detail-only place too', async () => {
+    await router.push('/');
+    const store = instantiate(pinia, router);
+    store.openFromMap([
+      { target: target('a'), entry: detailOnly },
+      { target: target('b'), entry: detailOnly },
+    ]);
+    expect(store.mode).toBe('popup');
+    await store.selectCandidate(0);
+    await vi.waitFor(() => expect(router.currentRoute.value.params.slug).toBe('a'));
+    expect(store.mode).toBe('detail');
+  });
+
+  it('a hut record and the geoplace of the same house become ONE chooser row — the hut record', async () => {
+    // owner 2026-12-19: "Berghaus Bäregg" twice (hut tile + geoplace twin)
+    await router.push('/');
+    const store = instantiate(pinia, router);
+    const withHandle = (id: string, source: string, props: Record<string, unknown>) => ({
+      ...target(id, { featureRef: { engine: 'maplibre', handle: { source, id } } }),
+      props: { domain: 'amenity', ...props },
+    });
+    store.openFromMap([
+      {
+        target: withHandle('baregg-hut', 'wd-huts', {
+          name: 'Berghaus Bäregg',
+          importance: 50,
+          type_standard_slug: 'bhotel',
+        }),
+        entry: detailOnly,
+      },
+      {
+        target: withHandle('baregg-pz', 'wd-accommodations', {
+          name: 'Berghaus Bäregg',
+          importance: 80,
+          category_identifier: 'accommodation.bhotel',
+        }),
+        entry: detailOnly,
+      },
+      {
+        target: withHandle('baregg-rest', 'wd-basemap-restaurant', {
+          name: 'Bäregg',
+          importance: 60,
+          category_identifier: 'restaurant.restaurant',
+        }),
+        entry: popupOnly,
+      },
+      {
+        target: withHandle('nameless-a', 'wd-basemap-restaurant', {
+          name: '',
+          category_identifier: 'restaurant.restaurant',
+        }),
+        entry: popupOnly,
+      },
+      {
+        target: withHandle('nameless-b', 'wd-basemap-restaurant', {
+          name: '',
+          category_identifier: 'restaurant.restaurant',
+        }),
+        entry: popupOnly,
+      },
+    ]);
+    const ids = store.candidates.map(c => c.target.id);
+    expect(ids).toHaveLength(4);
+    expect(ids).toContain('baregg-hut'); // the hut record kept
+    expect(ids).not.toContain('baregg-pz'); // its geoplace twin dropped
+    expect(ids).toContain('baregg-rest'); // another name stays
+    expect(ids).toContain('nameless-a'); // unnamed places never merge
+    expect(ids).toContain('nameless-b');
+  });
+
+  it('orderFromMapItems ranks by the tile importance, then routes, then name', () => {
+    const item = (id: string, props: Record<string, unknown>) => ({
+      target: { ...target(id), props: { domain: 'amenity', name: id, ...props } },
+      entry: popupOnly,
+    });
+    const ordered = orderFromMapItems([
+      item('b-low', { importance: 0.2 }),
+      item('a-high', { importance: 0.9 }),
+      item('c-none', {}),
+      item('d-mid', { importance: 0.5 }),
+    ]);
+    expect(ordered.map(i => i.target.id)).toEqual(['a-high', 'd-mid', 'b-low', 'c-none']);
+    // without importance the transport heuristic and the name decide
+    const byRoutes = orderFromMapItems([
+      item('zh-dup', { routes: '["1","2"]' }),
+      item('zh-hb', {
+        routes: '["1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17"]',
+      }),
+      item('bern', {
+        routes: '["1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17"]',
+      }),
+    ]);
+    expect(byRoutes.map(i => i.target.id)).toEqual(['bern', 'zh-hb', 'zh-dup']);
   });
 
   it('picking a candidate from the list: the current one stays open, another one opens', async () => {
