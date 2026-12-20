@@ -1836,6 +1836,12 @@ function bindMap(map: MapLibreMap): void {
   // every style load: a shared sprite pack is not part of the style
   // document, so a swap that rebuilds the image store drops its images
   map.on('style.load', ensureActiveOverlaysSprites);
+  // … and a basemap switch re-applies the style: transformStyle carries the
+  // overlay layers over at their anchors and the new basemap document
+  // arrives in its own order, so every selection plate + twin is back
+  // where the document put it. Raise them again — "selected on top" must
+  // hold after a switch too (owner 2026-12-20: "the ring is still behind").
+  map.on('style.load', raiseSelectionPlates);
 }
 
 watch(
