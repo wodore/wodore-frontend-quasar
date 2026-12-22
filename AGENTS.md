@@ -649,6 +649,31 @@ https://stats.wodore.com` (repeat it in any HTML location that adds
 - Reactivity discipline is normative: targets are `markRaw` +
   `shallowRef` wire data — never cloned, never deep-proxied
   (`featureRef` holds LIVE engine objects).
+- **A tap resolves ONCE** (`resolveFromMapItems`, selection-store):
+  importance order → one row per house (a hut record + its geoplace
+  twin by id or by name within 50 m; transport feed duplicates) → a
+  single place or the **chooser**. The click handler and `openFromMap`
+  both read it, so a stack tap (hut-first included) opens the chooser
+  popup and never moves the map; nothing is seeded, revealed or rung
+  until a row is picked (`selectCandidate` resolves to whether the row
+  opened in the popup — the shell flips its card on that only).
+- **Selection twins = layer order, not z-index** (backend #631):
+  `metadata["wd:selected_twins"]` `{plate, twin, icons, id}` names
+  plate + `*-selected-icon` twin and the tile property that names a
+  place (`slug`; `onestop_id` for Transitland); styles without it keep
+  the `<source>-selected-icon` suffix rule. `selection-twins.ts` raises
+  plate + twin to the top and PREPARES each twin once (filter := the
+  mirrored icon layer's, `icon-opacity` gated on feature-state
+  `selected`) so selecting is one feature-state write — a `setFilter`
+  on selection re-parses the whole source (seconds at Bern). Rules that
+  keep that true: the plate reads a twin's preparation LIVE
+  (`twinIsGated`), every `setFilter` on a mirrored icon layer is
+  mirrored onto the twin (`mirrorTwinFilter`, `applyFilter`), the twins
+  are remembered per style load (no `getStyle()` per raise; `moveLayer`
+  only when not already top), and `style.load` re-plates the open
+  selection (feature-state dies with the old sources). At-rest price:
+  one icon-only symbol bucket per tile per twin family (~675 instances
+  at Bern z15).
 
 ### Map reveal (selected places vs. the floating panels)
 
