@@ -10,9 +10,11 @@ import { describe, it, expect } from 'vitest';
 import {
   createPoiPlate,
   namesFeature,
+  legacyTwinOf,
   twinHiddenFilter,
-  twinLayerId,
+  twinNamingFilter,
   type PlateMap,
+  gatesOnSelected,
 } from '@components/map/poi-selection-plate';
 
 interface Write {
@@ -33,6 +35,8 @@ interface FakeOptions {
  *  the `throwOn*` switches. */
 function fakeMap(options: FakeOptions = {}) {
   const writes: Write[] = [];
+  /** The twins' live paint — a later PREPARE (the raise) gates it. */
+  const paint: Record<string, unknown> = {};
   const map: PlateMap = {
     setFeatureState(target, state) {
       if (options.throwOnSetFeatureState) throw new Error('Style is not done loading');
@@ -45,9 +49,13 @@ function fakeMap(options: FakeOptions = {}) {
       if (options.throwOnSetFilter) throw new Error('Style is not done loading');
       writes.push({ kind: 'filter', id, value: filter });
     },
+    getPaintProperty(id, name) {
+      return paint[`${id}.${name}`];
+    },
   };
   return {
     map,
+    paint,
     writes,
     states: () => writes.filter(w => w.kind === 'state'),
     filters: () => writes.filter(w => w.kind === 'filter'),
@@ -76,9 +84,14 @@ describe('POI selection plate', () => {
       },
     ]);
     expect(filters()).toEqual([
-      { kind: 'filter', id: twinLayerId(ACC), value: ['==', ['get', 'slug'], 'a'] },
+      { kind: 'filter', id: legacyTwinOf(ACC).layer, value: twinNamingFilter('slug', 'a') },
     ]);
-    expect(plate.current).toEqual({ source: ACC, sourceLayer: 'geoplaces', id: 'a' });
+    expect(plate.current).toEqual({
+      source: ACC,
+      sourceLayer: 'geoplaces',
+      id: 'a',
+      twin: legacyTwinOf(ACC),
+    });
   });
 
   it('a missing or non-string color plates with a null ring color', () => {
@@ -108,13 +121,13 @@ describe('POI selection plate', () => {
         id: { source: ACC, sourceLayer: 'geoplaces', id: 'a' },
         value: { selected: false, color: null },
       },
-      { kind: 'filter', id: twinLayerId(ACC), value: twinHiddenFilter() },
+      { kind: 'filter', id: legacyTwinOf(ACC).layer, value: twinHiddenFilter('slug') },
       {
         kind: 'state',
         id: { source: ACC, sourceLayer: 'geoplaces', id: 'b' },
         value: { selected: true, color: null },
       },
-      { kind: 'filter', id: twinLayerId(ACC), value: ['==', ['get', 'slug'], 'b'] },
+      { kind: 'filter', id: legacyTwinOf(ACC).layer, value: twinNamingFilter('slug', 'b') },
     ]);
     expect(plate.current?.id).toBe('b');
   });
@@ -178,7 +191,7 @@ describe('POI selection plate', () => {
         id: { source: ACC, sourceLayer: 'geoplaces', id: 'a' },
         value: { selected: false, color: null },
       },
-      { kind: 'filter', id: twinLayerId(ACC), value: twinHiddenFilter() },
+      { kind: 'filter', id: legacyTwinOf(ACC).layer, value: twinHiddenFilter('slug') },
     ]);
     expect(plate.current).toBeNull();
     // idempotent: nothing left to clear
@@ -244,6 +257,82 @@ describe('POI selection plate', () => {
     plate.reconcile(map, []);
     plate.clear(map);
     expect(writes).toHaveLength(2);
+  });
+
+  it('names the place through the style manifest: the twin layer and id property it declares', () => {
+    // a Transitland stop: the twin is not named after its source, and
+    // places are named by onestop_id (the feature-state id IS that value)
+    const { map, writes } = fakeMap();
+    const plate = createPoiPlate();
+    plate.set(map, {
+      source: 'transitland_stops',
+      sourceLayer: 'stops',
+      id: 's-u0jtb66q0q-zermattbahnhof',
+      properties: {},
+      twin: { layer: 'transport-stops-selected-icon', idProp: 'onestop_id' },
+    });
+    expect(writes[1]).toEqual({
+      kind: 'filter',
+      id: 'transport-stops-selected-icon',
+      value: twinNamingFilter('onestop_id', 's-u0jtb66q0q-zermattbahnhof'),
+    });
+    expect(plate.current?.twin).toEqual({
+      layer: 'transport-stops-selected-icon',
+      idProp: 'onestop_id',
+    });
+    plate.clear(map);
+    // clear: ring off (state), then the SAME twin layer and property reset
+    expect(writes[2]).toMatchObject({ kind: 'state' });
+    expect(writes[3]).toEqual({
+      kind: 'filter',
+      id: 'transport-stops-selected-icon',
+      value: twinHiddenFilter('onestop_id'),
+    });
+  });
+
+  const GATE = ['case', ['boolean', ['feature-state', 'selected'], false], 1, 0];
+
+  it('a PREPARED twin needs no filter: the feature-state write shows it, clear writes no filter reset', () => {
+    const { map, paint, writes } = fakeMap();
+    paint['wd-huts-selected-icon.icon-opacity'] = GATE;
+    const plate = createPoiPlate();
+    plate.set(map, { ...featureA, twin: { layer: 'wd-huts-selected-icon', idProp: 'slug' } });
+    expect(writes.map(w => w.kind)).toEqual(['state']); // no filter write
+    plate.clear(map);
+    expect(writes.map(w => w.kind)).toEqual(['state', 'state']); // still no filter write
+  });
+
+  it('prepared between a set and its clear (the race a stored flag lost): clear reads the twin LIVE and writes no filter', () => {
+    // owner path: a deep link plates a place before the overlays (and their
+    // raise) land — the twin is named by filter; the raise then prepares it
+    const { map, paint, filters } = fakeMap();
+    const plate = createPoiPlate();
+    plate.set(map, { ...featureA, twin: { layer: 'wd-huts-selected-icon', idProp: 'slug' } });
+    expect(filters()).toHaveLength(1); // unprepared: the place is named
+    paint['wd-huts-selected-icon.icon-opacity'] = GATE; // the raise prepared it
+    plate.clear(map);
+    expect(filters()).toHaveLength(1); // no `id == ''` on a gated twin …
+    plate.set(map, { ...featureA, twin: { layer: 'wd-huts-selected-icon', idProp: 'slug' } });
+    expect(filters()).toHaveLength(1); // … and the next selection writes none either
+  });
+
+  it('gatesOnSelected matches the feature-state pair only — a name that merely contains the word is not a gate', () => {
+    expect(gatesOnSelected(GATE)).toBe(true);
+    expect(gatesOnSelected(['*', ['interpolate', ['linear'], ['zoom'], 12, 1, 14, 0], GATE])).toBe(
+      true
+    );
+    expect(gatesOnSelected(['get', 'selected_name'])).toBe(false);
+    expect(gatesOnSelected(['==', ['get', 'was_selected'], 1])).toBe(false);
+    expect(gatesOnSelected(['case', ['has', 'selected'], 1, 0])).toBe(false);
+    expect(gatesOnSelected(undefined)).toBe(false);
+  });
+
+  it('a null twin falls back to the suffix convention on slug (styles without a manifest)', () => {
+    const { map, filters } = fakeMap();
+    createPoiPlate().set(map, { ...featureA, twin: null });
+    expect(filters()).toEqual([
+      { kind: 'filter', id: legacyTwinOf(ACC).layer, value: twinNamingFilter('slug', 'a') },
+    ]);
   });
 
   it('clear without a plate writes nothing', () => {

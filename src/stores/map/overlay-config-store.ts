@@ -14,6 +14,7 @@ import type { ExpressionSpecification } from 'maplibre-gl';
 
 import { useOverlayStore } from '@stores/map/overlay-store';
 import { useMapCatalogStore } from '@stores/map/map-catalog-store';
+import { mirrorTwinFilter } from '@components/map/selection-twins';
 import { currentLocale } from '@services/locale';
 import type {
   OverlayPreferences,
@@ -476,6 +477,9 @@ export const useOverlayConfigStore = defineStore('overlayConfig', () => {
       const layer = mapRef.map.getLayer(layerId);
       if (layer) {
         mapRef.map.setFilter(layerId, filterExpr);
+        // a prepared selection twin mirrors its icon layer's filter — a
+        // stale twin shows the ring but not the icon of a newly allowed place
+        mirrorTwinFilter(mapRef.map, layerId);
         console.debug(
           `[OverlayConfigStore] Applied filter to layer '${layerId}'`,
           filterExpr ? `with ${Array.isArray(value) ? value.length : 1} value(s)` : '(show all)'

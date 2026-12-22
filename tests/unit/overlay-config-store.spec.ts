@@ -13,12 +13,33 @@ import { createPinia, setActivePinia } from 'pinia';
 import { clientWodore } from '@clients/index';
 
 const setFilterCalls: Array<[string, unknown]> = [];
+/** The layers' current filters (the twin mirror reads the icon layer's). */
+const currentFilter: Record<string, unknown> = {};
 
 vi.mock('@indoorequal/vue-maplibre-gl', () => ({
   useMap: () => ({
     map: {
       getLayer: (id: string) => ({ id }),
-      setFilter: (id: string, filter: unknown) => setFilterCalls.push([id, filter]),
+      setFilter: (id: string, filter: unknown) => {
+        currentFilter[id] = filter;
+        setFilterCalls.push([id, filter]);
+      },
+      getFilter: (id: string) => currentFilter[id],
+      // the style's selection-twins manifest, the hut twin PREPARED
+      // (opacity gated on feature-state — see selection-twins.ts)
+      getStyle: () => ({
+        metadata: {
+          'wd:selected_twins': [
+            {
+              plate: 'wd-huts-selected',
+              twin: 'wd-huts-selected-icon',
+              icons: 'wd-huts',
+              id: 'slug',
+            },
+          ],
+        },
+      }),
+      getPaintProperty: () => ['case', ['boolean', ['feature-state', 'selected'], false], 1, 0],
     },
   }),
 }));
@@ -333,6 +354,13 @@ describe('overlay config store (category-driven filters)', () => {
 
     expect(setFilterCalls).toContainEqual([
       'wd-huts',
+      ['in', ['get', 'type_standard_identifier'], ['literal', ['accommodation.hut']]],
+    ]);
+    // … and onto the PREPARED selection twin, whose filter is its icon
+    // layer's forever — a stale twin would ring a newly allowed hut
+    // without drawing its icon
+    expect(setFilterCalls).toContainEqual([
+      'wd-huts-selected-icon',
       ['in', ['get', 'type_standard_identifier'], ['literal', ['accommodation.hut']]],
     ]);
 

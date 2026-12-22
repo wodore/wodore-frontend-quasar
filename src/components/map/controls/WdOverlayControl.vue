@@ -35,6 +35,13 @@ import {
 } from '@stores/map/utils/layer-groups';
 import { withOverlayMinZoom } from '@stores/map/utils/map-constants';
 import { hasBasemapPresence, resolveOverlayAnchor } from '@stores/map/utils/basemap-presence';
+import {
+  legacyTwin,
+  raiseSelectedTwins,
+  rememberSelectedTwins,
+  selectedTwins,
+  selectedTwinsFor,
+} from '@components/map/selection-twins';
 import { shareSpriteImagesWithRetry } from '@stores/map/utils/sprite-sheets';
 import { isDateGatedLayer, dateGatedVisibility } from '@stores/map/utils/overlay-huts';
 import { useI18n } from 'vue-i18n';
@@ -1642,6 +1649,10 @@ function addOverlay(overlay: OverlaySwitchItem, overlaysOrder: Array<OverlaySwit
   return true;
 }
 
+/** `addOverlays` adds overlay after overlay, each of which used to raise
+ *  (and serialize the style) — one raise after the batch is the same. */
+let batchingAdds = false;
+
 /** The selected icon ABOVE everything (owner 2026-12-19): every overlay's
  *  `*-selected-icon` twin and its `*-selected` plate move to the TOP of
  *  the style once added — this MapLibre build has no per-layer z-index,
@@ -1649,16 +1660,33 @@ function addOverlay(overlay: OverlaySwitchItem, overlaysOrder: Array<OverlaySwit
  *  feature-state) goes first and the twin above it redraws the icon;
  *  both are invisible until a place is selected, so nothing else changes
  *  at rest. Huts have a plate but no twin — theirs stays in place (the
- *  disc would cover the hut). Idempotent. */
-function raiseSelectionPlates(): void {
+ *  disc would cover the hut). Idempotent — and cheap to repeat: the
+ *  manifest is remembered per style load (a `getStyle()` is a full
+ *  serialize, and this runs per overlay added), and nothing moves when
+ *  the twins already form the top of the style (`moveLayer` marks the
+ *  style changed even for a no-op move). */
+function raiseSelectionPlates(refresh = false): void {
   const map = mapRef.map;
-  if (!map) return;
+  if (!map || batchingAdds) return;
+  // The style's manifest (backend `wd:selected_twins`) covers every twin on
+  // the map — the basemap-owned presence twins included, which this control
+  // never added; the suffix rule keeps styles served without one working.
+  const twins = [...(refresh ? selectedTwins(map.getStyle()) : selectedTwinsFor(map))];
   for (const id of addedLayerIds) {
-    if (!id.endsWith('-selected-icon') || !map.getLayer(id)) continue;
-    const plate = id.slice(0, -'-icon'.length);
-    if (map.getLayer(plate)) map.moveLayer(plate);
-    map.moveLayer(id);
+    if (id.endsWith('-selected-icon') && !twins.some(twin => twin.twin === id)) {
+      twins.push(legacyTwin(id.slice(0, -'-icon'.length).replace(/-selected$/, '')));
+    }
   }
+  // the combined list is what the raise, the filter mirror and the plate
+  // work from — an overlay-owned twin is not in the style's manifest
+  rememberSelectedTwins(map, twins);
+  raiseSelectedTwins(map, twins);
+}
+
+/** Every style load: re-read the manifest (a basemap switch is a new
+ *  document with its own twins) and raise. */
+function onStyleLoad(): void {
+  raiseSelectionPlates(true);
 }
 
 function addOverlays(): void {
@@ -1667,8 +1695,13 @@ function addOverlays(): void {
   addedSourceIds.clear();
   appliedSourceSpecs.clear();
   const overlaysOrder = getOverlaysInRenderOrder();
-  for (const overlay of overlaysOrder) {
-    if (overlay.active) addOverlay(overlay, overlaysOrder);
+  batchingAdds = true;
+  try {
+    for (const overlay of overlaysOrder) {
+      if (overlay.active) addOverlay(overlay, overlaysOrder);
+    }
+  } finally {
+    batchingAdds = false;
   }
   raiseSelectionPlates(); // one overlay's raise may have been buried by the next overlay's layers
   syncPresence();
@@ -1831,6 +1864,12 @@ function bindMap(map: MapLibreMap): void {
   // every style load: a shared sprite pack is not part of the style
   // document, so a swap that rebuilds the image store drops its images
   map.on('style.load', ensureActiveOverlaysSprites);
+  // … and a basemap switch re-applies the style: transformStyle carries the
+  // overlay layers over at their anchors and the new basemap document
+  // arrives in its own order, so every selection plate + twin is back
+  // where the document put it. Raise them again — "selected on top" must
+  // hold after a switch too (owner 2026-12-20: "the ring is still behind").
+  map.on('style.load', onStyleLoad);
 }
 
 watch(
@@ -1924,6 +1963,7 @@ onBeforeUnmount(() => {
   // over the same map binds its own (bindMap's flag is per instance).
   mapRef.map?.off('load', addOverlays);
   mapRef.map?.off('style.load', ensureActiveOverlaysSprites);
+  mapRef.map?.off('style.load', onStyleLoad);
 });
 </script>
 

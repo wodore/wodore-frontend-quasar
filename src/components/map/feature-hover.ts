@@ -41,11 +41,11 @@ import {
   type InteractiveLayer,
   type TapQueryMap,
 } from '@stores/map/utils/interactive-layers';
-import { namesFeature, type PlateHandle, type PlateState } from './poi-selection-plate';
+import { namesFeature, type PlateHandle, type PlateIdentity } from './poi-selection-plate';
 
 /** The map surface hover reads and writes — a structural pick of MapLibre's Map. */
 export interface HoverMap extends TapQueryMap {
-  setFeatureState(target: PlateState, state: Record<string, unknown>): void;
+  setFeatureState(target: PlateIdentity, state: Record<string, unknown>): void;
   getCanvas(): { style: { cursor: string } };
 }
 
@@ -75,7 +75,7 @@ function isIdentity(value: unknown): value is string | number {
  * individual icon therefore hovers nothing — the click pipeline acts on
  * the cluster first, so the icon beneath must not light up either.
  */
-export function hoverTargetOf(features: readonly HoverCandidate[]): PlateState | null {
+export function hoverTargetOf(features: readonly HoverCandidate[]): PlateIdentity | null {
   const topmost = features[0];
   if (!topmost || !isIdentity(topmost.id)) return null;
   return {
@@ -116,7 +116,7 @@ export interface FeatureHover {
    *  engine starts without any feature-state). */
   reset(): void;
   /** The hovered feature, or null. */
-  readonly current: PlateState | null;
+  readonly current: PlateIdentity | null;
 }
 
 export function createFeatureHover(layers?: readonly InteractiveLayer[]): FeatureHover {
@@ -124,7 +124,7 @@ export function createFeatureHover(layers?: readonly InteractiveLayer[]): Featur
   // event first, so the first real input decides (a mouse keeps this
   // true, a touch flips it before its compatibility events land).
   let canHover = true;
-  let current: PlateState | null = null;
+  let current: PlateIdentity | null = null;
 
   function clear(map: HoverMap): void {
     if (!current) return;
@@ -209,7 +209,7 @@ export function createFeatureHover(layers?: readonly InteractiveLayer[]): Featur
     leave,
     reconcile,
     reset,
-    get current(): PlateState | null {
+    get current(): PlateIdentity | null {
       return current;
     },
   };

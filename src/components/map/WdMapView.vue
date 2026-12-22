@@ -9,6 +9,7 @@ import {
   defineAsyncComponent,
   onMounted,
   onScopeDispose,
+  shallowRef,
 } from 'vue';
 import { useRoute } from 'vue-router';
 import {
@@ -25,6 +26,7 @@ import { useOverlayStore } from '@stores/map/overlay-store';
 import { useMapCatalogStore } from '@stores/map/map-catalog-store';
 import { startRevealLoop } from './reveal-scheduler';
 import { createPoiPlate, namesFeature } from './poi-selection-plate';
+import { twinForMapLayer } from './selection-twins';
 import { createFeatureHover } from './feature-hover';
 import {
   cameraMotion,
@@ -776,6 +778,9 @@ function onMapLoad(e: MglEvent<'load'>) {
   // would go stale when applyCatalogOverlays re-adds layers). The focus
   // tap guard consults the same derived list.
   e.map.on('click', onMapClick);
+  // A new style (basemap switch) drops every feature-state: re-plate
+  // the still-open selection onto it.
+  e.map.on('style.load', onMapStyleLoad);
   // Hover likewise: ONE mousemove/mouseout pair (feature-hover.ts) over
   // the same derived list — per-layer mouseenter delegates used to race
   // each other on stacked spots and answered for hidden layers.
@@ -1168,6 +1173,10 @@ function applyFeatureHighlights(handles: FeatureHandle[]): void {
 // callback must never touch a `let` declared further down (TDZ the day
 // it becomes `immediate`).
 const poiPlate = createPoiPlate();
+/** Bumped on every style load: feature-state lives in the style's sources,
+ *  so a basemap switch (or any `setStyle`) drops the ring while the
+ *  popup stays open — the highlights are re-applied onto the new style. */
+const styleEpoch = shallowRef(0);
 
 // Controller-owned highlights: the store exposes an ARRAY (detail +
 // popup — the hut stays highlighted while its detail route is open,
@@ -1181,8 +1190,10 @@ const poiPlate = createPoiPlate();
 // every other deselect — owner report 2026-12-17: "after deselection I
 // still see the larger and the smaller icon").
 watch(
-  () => selectionStore.highlightRef,
-  refs => {
+  // `highlightRef` identity changes with the highlights; `styleEpoch`
+  // re-runs the same highlights onto a freshly loaded style
+  () => [selectionStore.highlightRef, styleEpoch.value] as const,
+  ([refs]) => {
     const handles = (refs as Array<{ engine?: string; handle?: FeatureHandle }>)
       .map(r => r?.handle ?? null)
       .filter(Boolean) as FeatureHandle[];
@@ -1218,8 +1229,25 @@ function plateHighlights(map: Map): void {
     source: handle.source,
     sourceLayer: handle.sourceLayer ?? undefined,
     id: handle.id as string | number,
-    properties: { slug: target.id, color: props?.color },
+    properties: { color: props?.color },
+    // the style's manifest names the twin (and its id property) for the
+    // layer the click built this target from; older styles fall back to
+    // the `<source>-selected-icon` / `slug` convention. Whether the twin
+    // is prepared (feature-state, no filter) the plate reads live.
+    twin: (() => {
+      const spec = twinForMapLayer(map, target.layerId);
+      return spec ? { layer: spec.twin, idProp: spec.id } : null;
+    })(),
   });
+}
+
+/** Every style load: the plate's feature-state died with the old style's
+ *  sources — forget it and let the watcher re-apply the highlights (ring,
+ *  twin, hover exclusion) onto the new one. The twins themselves are
+ *  re-raised and re-prepared by the overlay control's own `style.load`. */
+function onMapStyleLoad(): void {
+  poiPlate.reset();
+  styleEpoch.value++;
 }
 
 /** ONE global click handler — queries the derived claim layers at click

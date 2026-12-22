@@ -60,6 +60,11 @@ export interface MapTarget {
   props: PropsBag;
   /** See {@link FeatureRef}. markRaw. */
   featureRef?: FeatureRef;
+  /** The style layer a map click built the target from (`wd-huts`,
+   *  `wd-basemap-restaurant-icons`…) — the key into the style's
+   *  `wd:selected_twins` manifest for the selection plate. Absent for
+   *  search, links and probes. */
+  layerId?: string;
 }
 
 /**
