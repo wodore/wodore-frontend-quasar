@@ -14,6 +14,7 @@ import {
   twinHiddenFilter,
   twinNamingFilter,
   type PlateMap,
+  gatesOnSelected,
 } from '@components/map/poi-selection-plate';
 
 interface Write {
@@ -34,6 +35,8 @@ interface FakeOptions {
  *  the `throwOn*` switches. */
 function fakeMap(options: FakeOptions = {}) {
   const writes: Write[] = [];
+  /** The twins' live paint — a later PREPARE (the raise) gates it. */
+  const paint: Record<string, unknown> = {};
   const map: PlateMap = {
     setFeatureState(target, state) {
       if (options.throwOnSetFeatureState) throw new Error('Style is not done loading');
@@ -46,9 +49,13 @@ function fakeMap(options: FakeOptions = {}) {
       if (options.throwOnSetFilter) throw new Error('Style is not done loading');
       writes.push({ kind: 'filter', id, value: filter });
     },
+    getPaintProperty(id, name) {
+      return paint[`${id}.${name}`];
+    },
   };
   return {
     map,
+    paint,
     writes,
     states: () => writes.filter(w => w.kind === 'state'),
     filters: () => writes.filter(w => w.kind === 'filter'),
@@ -283,17 +290,41 @@ describe('POI selection plate', () => {
     });
   });
 
-  it('a PREPARED (gated) twin needs no filter: the feature-state write shows it, clear writes no filter reset', () => {
-    const { map, writes } = fakeMap();
+  const GATE = ['case', ['boolean', ['feature-state', 'selected'], false], 1, 0];
+
+  it('a PREPARED twin needs no filter: the feature-state write shows it, clear writes no filter reset', () => {
+    const { map, paint, writes } = fakeMap();
+    paint['wd-huts-selected-icon.icon-opacity'] = GATE;
     const plate = createPoiPlate();
-    plate.set(map, {
-      ...featureA,
-      twin: { layer: 'wd-huts-selected-icon', idProp: 'slug', gated: true },
-    });
+    plate.set(map, { ...featureA, twin: { layer: 'wd-huts-selected-icon', idProp: 'slug' } });
     expect(writes.map(w => w.kind)).toEqual(['state']); // no filter write
-    expect(plate.current?.twin.gated).toBe(true);
     plate.clear(map);
     expect(writes.map(w => w.kind)).toEqual(['state', 'state']); // still no filter write
+  });
+
+  it('prepared between a set and its clear (the race a stored flag lost): clear reads the twin LIVE and writes no filter', () => {
+    // owner path: a deep link plates a place before the overlays (and their
+    // raise) land — the twin is named by filter; the raise then prepares it
+    const { map, paint, filters } = fakeMap();
+    const plate = createPoiPlate();
+    plate.set(map, { ...featureA, twin: { layer: 'wd-huts-selected-icon', idProp: 'slug' } });
+    expect(filters()).toHaveLength(1); // unprepared: the place is named
+    paint['wd-huts-selected-icon.icon-opacity'] = GATE; // the raise prepared it
+    plate.clear(map);
+    expect(filters()).toHaveLength(1); // no `id == ''` on a gated twin …
+    plate.set(map, { ...featureA, twin: { layer: 'wd-huts-selected-icon', idProp: 'slug' } });
+    expect(filters()).toHaveLength(1); // … and the next selection writes none either
+  });
+
+  it('gatesOnSelected matches the feature-state pair only — a name that merely contains the word is not a gate', () => {
+    expect(gatesOnSelected(GATE)).toBe(true);
+    expect(gatesOnSelected(['*', ['interpolate', ['linear'], ['zoom'], 12, 1, 14, 0], GATE])).toBe(
+      true
+    );
+    expect(gatesOnSelected(['get', 'selected_name'])).toBe(false);
+    expect(gatesOnSelected(['==', ['get', 'was_selected'], 1])).toBe(false);
+    expect(gatesOnSelected(['case', ['has', 'selected'], 1, 0])).toBe(false);
+    expect(gatesOnSelected(undefined)).toBe(false);
   });
 
   it('a null twin falls back to the suffix convention on slug (styles without a manifest)', () => {

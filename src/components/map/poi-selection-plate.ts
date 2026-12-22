@@ -22,7 +22,9 @@
  * stops by `onestop_id`, and the transport twins are not named after their
  * source. Styles served before the manifest keep the suffix convention
  * (`<source>-selected-icon`, `slug`). The plate remembers the twin it
- * wrote so `clear` resets the same layer and property.
+ * wrote so `clear` resets the same layer and property — unless the twin
+ * is PREPARED, which the plate reads live off its opacity
+ * (`twinIsGated`): then the feature-state write alone shows the icon.
  *
  * Store-free, Vue-free, MapLibre-free: the map surface is a structural
  * `PlateMap`, so a plain fake covers the whole state machine in unit
@@ -48,6 +50,8 @@ export interface PlateMap {
   getLayer(id: string): StyleLayerRef | undefined;
   /** `unknown`: MapLibre types filters as `FilterSpecification | null | undefined`. */
   setFilter(id: string, filter: unknown): void;
+  /** The twin's live `icon-opacity` — whether it is PREPARED is read, never stored (see `twinIsGated`). */
+  getPaintProperty(id: string, name: string): unknown;
 }
 
 /** Where the plate's icon twin lives and which tile property names the place there. */
@@ -56,10 +60,6 @@ export interface PlateTwin {
   layer: string;
   /** The tile property the twin's filter matches (`slug`, `onestop_id`). */
   idProp: string;
-  /** The twin was PREPARED (selection-twins.ts): its filter is the icon
-   *  layer's and its opacity follows feature-state `selected` — the ring's
-   *  feature-state write shows it, no filter to set or reset. */
-  gated?: boolean;
 }
 
 /** A plated feature's identity — what a highlight handle must name. */
@@ -109,6 +109,27 @@ export function legacyTwinOf(source: string): PlateTwin {
   return { layer: `${source}-selected-icon`, idProp: 'slug' };
 }
 
+/** Whether an `icon-opacity` expression gates on feature-state
+ *  `selected` — the exact `["feature-state", "selected"]` pair anywhere
+ *  in it (a name that merely contains the word does not count). */
+export function gatesOnSelected(expr: unknown): boolean {
+  if (!Array.isArray(expr)) return false;
+  if (expr[0] === 'feature-state' && expr[1] === 'selected') return true;
+  return expr.some(gatesOnSelected);
+}
+
+/** Whether a twin layer is PREPARED (selection-twins.ts): its opacity
+ *  follows feature-state `selected`, so the ring's feature-state write
+ *  shows it and the plate writes NO filter — neither the place's name on
+ *  selection nor "match nothing" on clear. Read LIVE, never stored: a
+ *  raise prepares twins at style load and after every overlay add, which
+ *  can fall between a plate's set and its clear (a stored flag then
+ *  wrote a naming filter on a gated twin, and the next clear parked it
+ *  on `id == ''` for good). */
+export function twinIsGated(map: Pick<PlateMap, 'getPaintProperty'>, layer: string): boolean {
+  return gatesOnSelected(map.getPaintProperty(layer, 'icon-opacity'));
+}
+
 /** An empty-string id is a PLACEHOLDER, not an identity (cluster features
  *  carry slug=''): it never names a plate — a feature-state write on it
  *  would hit every cluster of the source at once. */
@@ -155,7 +176,8 @@ export function createPoiPlate(): PoiPlate {
       /* style not ready / source gone (overlay toggled off) */
     }
     try {
-      if (!prev.twin.gated && map.getLayer(prev.twin.layer)) {
+      // a prepared twin shows nothing once the feature-state is off — no filter to reset
+      if (map.getLayer(prev.twin.layer) && !twinIsGated(map, prev.twin.layer)) {
         map.setFilter(prev.twin.layer, twinHiddenFilter(prev.twin.idProp));
       }
     } catch {
@@ -183,8 +205,9 @@ export function createPoiPlate(): PoiPlate {
       return; // style not ready — no ring, so no plate
     }
     try {
-      if (!next.twin.gated && map.getLayer(next.twin.layer)) {
-        // the feature-state id IS the id property's value (the source's promoteId)
+      if (map.getLayer(next.twin.layer) && !twinIsGated(map, next.twin.layer)) {
+        // unprepared (a style without the raise): the feature-state id IS
+        // the id property's value (the source's promoteId)
         map.setFilter(next.twin.layer, twinNamingFilter(next.twin.idProp, next.id));
       }
     } catch {

@@ -14,7 +14,11 @@ import {
   raiseSelectedTwins,
   selectedTwins,
   twinForLayer,
+  twinForMapLayer,
   twinIsGated,
+  mirrorTwinFilter,
+  rememberSelectedTwins,
+  selectedTwinsFor,
   type SelectedTwin,
   type TwinMap,
 } from '@components/map/selection-twins';
@@ -91,7 +95,8 @@ describe('raiseSelectedTwins', () => {
   function fakeMap(
     layers: string[],
     filters: Record<string, unknown> = {},
-    paint: Record<string, unknown> = {}
+    paint: Record<string, unknown> = {},
+    style: { metadata?: unknown } = {}
   ) {
     const order = [...layers];
     const filterState = { ...filters };
@@ -100,12 +105,19 @@ describe('raiseSelectedTwins', () => {
       order: string[];
       filterState: Record<string, unknown>;
       paintState: Record<string, unknown>;
+      getLayersOrder(): string[];
+      moves: number;
+      getStyle(): { metadata?: unknown };
     } = {
       order,
       filterState,
       paintState,
+      getStyle: () => style,
       getLayer: id => (order.includes(id) ? { id } : undefined),
+      getLayersOrder: () => [...order],
+      moves: 0,
       moveLayer: id => {
+        map.moves++;
         order.splice(order.indexOf(id), 1);
         order.push(id);
       },
@@ -211,5 +223,91 @@ describe('raiseSelectedTwins', () => {
     const once = [...map.order];
     raiseSelectedTwins(map, [HUTS]);
     expect(map.order).toEqual(once);
+  });
+
+  it('moves nothing when the twins already form the top of the style (moveLayer marks the style changed even as a no-op)', () => {
+    const map = fakeMap([
+      'labels',
+      'wd-huts',
+      'wd-huts-selected',
+      'wd-huts-selected-icon',
+      'transport-stops-selected',
+      'transport-stops-selected-icon',
+    ]);
+    raiseSelectedTwins(map, [HUTS, STOP]);
+    expect(map.moves).toBe(0);
+    // a layer added above them (an overlay) → one full re-raise
+    map.order.push('new-overlay');
+    raiseSelectedTwins(map, [HUTS, STOP]);
+    expect(map.moves).toBe(4);
+    expect(map.order.slice(-4)).toEqual([
+      'wd-huts-selected',
+      'wd-huts-selected-icon',
+      'transport-stops-selected',
+      'transport-stops-selected-icon',
+    ]);
+  });
+  // ── the prepared twin's filter follows its icon layer forever ──
+
+  function preparedMap() {
+    const map = fakeMap(
+      ['wd-huts', 'wd-huts-selected', 'wd-huts-selected-icon'],
+      { 'wd-huts': ['has', 'name'] },
+      {},
+      styleWith(HUTS)
+    );
+    rememberSelectedTwins(map, [HUTS]);
+    raiseSelectedTwins(map, [HUTS]); // prepares: filter := icons, opacity gated
+    return map;
+  }
+
+  it('copies a UI filter on the icon layer onto the prepared twin (a stale twin would ring without the icon)', () => {
+    const map = preparedMap();
+    map.setFilter('wd-huts', ['in', ['get', 'kind'], ['literal', ['hut']]]);
+    mirrorTwinFilter(map, 'wd-huts');
+    expect(map.filterState['wd-huts-selected-icon']).toEqual([
+      'in',
+      ['get', 'kind'],
+      ['literal', ['hut']],
+    ]);
+  });
+
+  it('is a no-op for an unprepared twin (it names the place itself), a layer without a twin, a twin off the map', () => {
+    const map = fakeMap(['wd-huts', 'wd-huts-selected-icon'], {}, {}, styleWith(HUTS, STOP));
+    rememberSelectedTwins(map, [HUTS, STOP]);
+    map.setFilter('wd-huts', ['has', 'x']);
+    mirrorTwinFilter(map, 'wd-huts'); // unprepared: the naming filter stays
+    expect(map.filterState['wd-huts-selected-icon']).toBeUndefined();
+    mirrorTwinFilter(map, 'other-layer'); // no twin
+    mirrorTwinFilter(map, 'transport-stops-icons'); // twin off the map
+    expect(map.moves).toBe(0);
+  });
+});
+
+describe('the remembered twins', () => {
+  const style = styleWith(HUTS, STOP);
+  it('are read off the style manifest once for a map that saw no style load, then served from memory', () => {
+    let reads = 0;
+    const map = { getStyle: () => (reads++, style) };
+    expect(twinForMapLayer(map, 'wd-huts')).toEqual(HUTS); // lazy: one read
+    expect(reads).toBe(1);
+    expect(twinForMapLayer(map, 'transport-stops-icons')).toEqual(STOP); // remembered: no read
+    expect(reads).toBe(1);
+  });
+  it('are whatever the control remembered — the manifest plus the overlay-owned (suffix) twins; a style load replaces them', () => {
+    const map = { getStyle: () => style };
+    // the overlay control: the style's manifest + a twin it added itself
+    rememberSelectedTwins(map, [...selectedTwins(style), legacyTwin('wd-bookings')]);
+    expect(twinForMapLayer(map, 'wd-bookings')).toEqual(legacyTwin('wd-bookings'));
+    expect(twinForMapLayer(map, 'wd-huts')).toEqual(HUTS);
+    // a basemap switch is a new document with its own twins
+    rememberSelectedTwins(map, selectedTwins(styleWith(PRESENCE)));
+    expect(twinForMapLayer(map, 'wd-huts')).toBeNull();
+    expect(twinForMapLayer(map, 'wd-bookings')).toBeNull();
+    expect(twinForMapLayer(map, 'wd-basemap-restaurant-icons')).toEqual(PRESENCE);
+  });
+  it('is empty for a map that cannot read a style', () => {
+    expect(selectedTwinsFor({})).toEqual([]);
+    expect(twinForMapLayer({}, 'wd-huts')).toBeNull();
   });
 });

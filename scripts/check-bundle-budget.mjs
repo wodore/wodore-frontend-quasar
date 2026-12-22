@@ -70,8 +70,14 @@ const shellBytes = statSync(`${DIST}/index.html`).size;
  * rolldown/oxc replaces rollup + esbuild; forced by the npm_and_yarn
  * security group, #395). Same preload set — no new chunk entered the
  * boot path; the +20 KB brotli is the new minifier's output across the
- * preloaded graph (measured: maplibre chunk shrank, app chunks grew). */
-const BUDGET_INITIAL_JS = 545 * 1024;
+ * preloaded graph (measured: maplibre chunk shrank, app chunks grew).
+ *
+ * 2026-12-20: 545 -> 548 KB — the selection-twins manifest module
+ * (src/components/map/selection-twins.ts: read `wd:selected_twins`,
+ * raise plate + twin, prepare the twin) joined the boot path through
+ * WdMapView/WdOverlayControl (+0.4 KB brotli measured). Same preload
+ * set; no new chunk. */
+const BUDGET_INITIAL_JS = 548 * 1024;
 const BUDGET_SHELL = 40 * 1024;
 
 const kb = b => `${(b / 1024).toFixed(1)} KB`;
