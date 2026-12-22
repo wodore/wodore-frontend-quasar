@@ -1147,6 +1147,7 @@ function applyGroupStateToMap(): void {
       setOverlayVisibility(item);
     }
   }
+  raiseSelectionPlates();
   syncPresence();
 }
 
@@ -1637,7 +1638,27 @@ function addOverlay(overlay: OverlaySwitchItem, overlaysOrder: Array<OverlaySwit
   if (!allAdded) return false;
   setOverlayVisibility(overlay);
   addedOverlays.add(overlay.name);
+  raiseSelectionPlates();
   return true;
+}
+
+/** The selected icon ABOVE everything (owner 2026-12-19): every overlay's
+ *  `*-selected-icon` twin and its `*-selected` plate move to the TOP of
+ *  the style once added — this MapLibre build has no per-layer z-index,
+ *  order is the only lever. The plate (a white disc, opacity-gated on
+ *  feature-state) goes first and the twin above it redraws the icon;
+ *  both are invisible until a place is selected, so nothing else changes
+ *  at rest. Huts have a plate but no twin — theirs stays in place (the
+ *  disc would cover the hut). Idempotent. */
+function raiseSelectionPlates(): void {
+  const map = mapRef.map;
+  if (!map) return;
+  for (const id of addedLayerIds) {
+    if (!id.endsWith('-selected-icon') || !map.getLayer(id)) continue;
+    const plate = id.slice(0, -'-icon'.length);
+    if (map.getLayer(plate)) map.moveLayer(plate);
+    map.moveLayer(id);
+  }
 }
 
 function addOverlays(): void {
@@ -1649,6 +1670,7 @@ function addOverlays(): void {
   for (const overlay of overlaysOrder) {
     if (overlay.active) addOverlay(overlay, overlaysOrder);
   }
+  raiseSelectionPlates(); // one overlay's raise may have been buried by the next overlay's layers
   syncPresence();
   configStore.reapplyAllFilters();
 }

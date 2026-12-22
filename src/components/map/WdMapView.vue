@@ -24,7 +24,7 @@ import { useBasemapStore, mapProfileForTier } from '@stores/map/basemap-store';
 import { useOverlayStore } from '@stores/map/overlay-store';
 import { useMapCatalogStore } from '@stores/map/map-catalog-store';
 import { startRevealLoop } from './reveal-scheduler';
-import { createPoiPlate } from './poi-selection-plate';
+import { createPoiPlate, namesFeature } from './poi-selection-plate';
 import { createFeatureHover } from './feature-hover';
 import {
   cameraMotion,
@@ -94,7 +94,7 @@ import {
 import { amenityClusterEntry } from '@selection/entries/amenity-cluster';
 import { fetchWhatsHere } from '@services/cluster-members';
 import { entryForNearPlace, nearPlaceTarget } from '@selection/near-places';
-import { useSelectionStore, orderFromMapItems } from '@stores/map/selection-store';
+import { useSelectionStore, resolveFromMapItems } from '@stores/map/selection-store';
 
 // MapLibre v6 resolves its web worker via import.meta.url, which breaks under
 // Vite's dependency optimization: the rewritten worker URL 404s and vector
@@ -1188,9 +1188,39 @@ watch(
       .filter(Boolean) as FeatureHandle[];
     applyFeatureHighlights(handles);
     const map = mapRef.map;
-    if (map) poiPlate.reconcile(map, handles);
+    if (map) plateHighlights(map);
   }
 );
+
+/** The selection plate follows the highlights and NOTHING else: the
+ *  first highlighted target that carries an engine handle is plated (ring
+ *  + twin), no highlight means no plate. A stacked-places chooser thus
+ *  rings nothing until a row is picked (owner 2026-12-19), a popup toggle-
+ *  closed by a re-tap drops its ring with its highlight, and cycling
+ *  candidates moves the ring — none of which a click-time write got
+ *  right. The place's props come off the target (tile props: color; the
+ *  canonical id is the twin's slug). */
+function plateHighlights(map: Map): void {
+  const target = selectionStore.highlightTargets.find(t => {
+    const handle = t.featureRef?.handle as FeatureHandle | undefined;
+    if (!handle || !handle.source) return false;
+    return handle.id !== undefined && handle.id !== null && handle.id !== '';
+  });
+  if (!target) {
+    poiPlate.set(map, null);
+    return;
+  }
+  const handle = target.featureRef?.handle as FeatureHandle;
+  const plated = poiPlate.current;
+  if (plated && namesFeature(handle, plated)) return; // same place: nothing to rewrite
+  const props = target.props as Record<string, unknown> | undefined;
+  poiPlate.set(map, {
+    source: handle.source,
+    sourceLayer: handle.sourceLayer ?? undefined,
+    id: handle.id as string | number,
+    properties: { slug: target.id, color: props?.color },
+  });
+}
 
 /** ONE global click handler — queries the derived claim layers at click
  *  time (safe across catalog epoch bumps; per-layer bindings go stale). */
@@ -1280,47 +1310,40 @@ function onMapClick(e: MapLayerEventType['click']): void {
     if (selectionStore.popupTarget) selectionStore.closePopup();
     return;
   }
-  // The item openFromMap WILL open (importance-sorted first — stacked
-  // stops): everything below is derived from that same item, so the
-  // identity seed, the fly-to, the D12 prediction and the plate can
-  // never disagree with the popup that actually opens.
-  const first = orderFromMapItems(items)[0];
+  // The ONE resolution openFromMap opens too (resolveFromMapItems —
+  // importance-sorted, one row per house): everything below is derived
+  // from that same item, so the identity seed, the fly-to, the D12
+  // prediction and the plate can never disagree with what opens. A
+  // stack opens the CHOOSER — a popup, which never moves the map (owner
+  // 2026-12-18): nothing is seeded or revealed until a row is picked
+  // (routeRevealDecision reveals the picked place).
+  const resolved = resolveFromMapItems(items);
+  if (!resolved) return;
+  if (resolved.kind === 'single') {
+    const first = resolved.item;
 
-  // Legacy identity-seed parity (owner 2026-10): tile props + click
-  // geometry paint the panel header before the details request resolves.
-  seedPlaceFromMap(first.target.id, first.target.props, first.target.location);
+    // Legacy identity-seed parity (owner 2026-10): tile props + click
+    // geometry paint the panel header before the details request resolves.
+    seedPlaceFromMap(first.target.id, first.target.props, first.target.location);
 
-  // Reveal — only when a DETAIL will open (owner 2026-12-18: popups
-  // don't move the map; not on the D12 toggle-close either).
-  const caps = first.entry?.capabilities;
-  const detailOnly = !caps || (caps.includes('detail') && !caps.includes('popup'));
-  const willToggleClose =
-    selectionStore.detailOpen && selectionStore.detailSlug === first.target.id;
-  if (detailOnly && !willToggleClose && first.target.location) {
-    revealPlace(map, [first.target.location.lon, first.target.location.lat], 'click');
-    revealedByClick = first.target.id;
+    // Reveal — only when a DETAIL will open (owner 2026-12-18: popups
+    // don't move the map; not on the D12 toggle-close either).
+    const caps = first.entry?.capabilities;
+    const detailOnly = !caps || (caps.includes('detail') && !caps.includes('popup'));
+    const willToggleClose =
+      selectionStore.detailOpen && selectionStore.detailSlug === first.target.id;
+    if (detailOnly && !willToggleClose && first.target.location) {
+      revealPlace(map, [first.target.location.lon, first.target.location.lat], 'click');
+      revealedByClick = first.target.id;
+    }
   }
 
   // A click on the feature whose popup is already open TOGGLES it closed
   // (selection-store `open`, owner 2026-11-01), and so does the D12
-  // re-tap on a routed detail. The highlight watcher clears the plate on
-  // both; this guard is defence in depth that costs nothing: it keeps
-  // the popup toggle from setting a plate the watcher clears a microtask
-  // later, and the D12 case from re-plating until the (async) route
-  // commit lands — a deep-link-opened detail has no prior plate to clear.
-  const popupWasOpen = selectionStore.popupTarget !== null;
+  // re-tap on a routed detail. The selection plate is not written here:
+  //  it follows the store's highlights (plateHighlights) — one place,
+  //  one ring, picked or not.
   selectionStore.openFromMap(items);
-  const togglesClosed = willToggleClose || (popupWasOpen && selectionStore.popupTarget === null);
-  // Selection plate: the feature that produced the winning target (ids
-  // are unique across the geoplaces sources — match by target id).
-  const idProps = ['slug', 'id'];
-  const winner = togglesClosed
-    ? undefined
-    : features.find(f => {
-        const p = (f.properties ?? {}) as Record<string, unknown>;
-        return idProps.some(prop => String(p[prop] ?? '') === String(first.target.id));
-      });
-  poiPlate.set(map, winner ?? null);
 }
 
 /** WHAT'S HERE gesture (owner 2026-11): right-click / long-press —

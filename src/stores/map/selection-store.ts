@@ -21,6 +21,7 @@ import { defineStore } from 'pinia';
 import { computed, markRaw, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { defaultRegistry } from '@selection/registry';
+import { WD_HUTS_SOURCE } from '@selection/map-layer-ids';
 // Registry installation side effect: populates the default registry
 // (ordered entries) before any open() can resolve. Import direction is
 // store → entries (entries are store-free — eslint-enforced boundary).
@@ -37,6 +38,11 @@ const CONTENT_ROUTE = 'map-hut';
 const MAP_ROUTE = 'map';
 
 export type OpenVia = 'map' | 'search' | 'link';
+
+/** What `open` did — the stacked-places shell flips its card on `popup`
+ *  only (a detail-only row routes its sheet; the card stays the chooser
+ *  until the route clears the popup). */
+export type OpenOutcome = 'popup' | 'detail' | 'closed' | 're-anchored' | 'none';
 
 /** Click-pipeline item: a deduplicated target plus its CLAIM-resolved
  *  entry (map clicks know the claiming entry directly — no MatchSpec
@@ -74,22 +80,128 @@ function candidateSortLabel(item: FromMapItem): string {
   return String(props.stop_name ?? props.name ?? item.target.id);
 }
 
-/** The order a map click resolves its stacked items in: most routes
- *  first (the main station), then alphabetical (stable tie-break).
+/** The tile's backend-computed `importance` (missing → below every real value). */
+function tileImportance(item: FromMapItem): number {
+  const raw = (item.target.props as Record<string, unknown>).importance;
+  const n = Number(raw);
+  return raw !== null && raw !== undefined && raw !== '' && Number.isFinite(n) ? n : -1;
+}
+
+/** Whether a stacked item is an accommodation: the hut tiles (`wd-huts`)
+ *  or a geoplace of the accommodation family. */
+function isAccommodationItem(item: FromMapItem): boolean {
+  return (
+    isHutRecord(item) ||
+    String((item.target.props as Record<string, unknown>).category_identifier ?? '').startsWith(
+      'accommodation.'
+    )
+  );
+}
+
+/** The hut record itself (`wd-huts`), as opposed to a geoplace. */
+function isHutRecord(item: FromMapItem): boolean {
+  const handle = item.target.featureRef?.handle as { source?: string } | undefined;
+  return handle?.source === WD_HUTS_SOURCE;
+}
+
+/** A Transitland stop: the transport entry claimed it, or it carries the
+ *  stop props (a feed duplicate of the same stop). */
+function isTransportItem(item: FromMapItem): boolean {
+  if (item.entry?.id === 'transport') return true;
+  return typeof (item.target.props as Record<string, unknown>).stop_name === 'string';
+}
+
+function normalizedName(item: FromMapItem): string {
+  const props = item.target.props as Record<string, unknown>;
+  return String(props.stop_name ?? props.name ?? '')
+    .trim()
+    .toLowerCase();
+}
+
+/** Two records naming the same place: the SAME id, or the same name
+ *  within a stone's throw — the hut tile's name and the geoplace's can
+ *  differ by locale, and a same-named place farther away is another
+ *  place. No location to check → not a twin (two rows beat a wrong
+ *  merge). */
+const TWIN_MAX_METERS = 50;
+function namesSamePlace(item: FromMapItem, other: FromMapItem): boolean {
+  if (item.target.id === other.target.id) return true;
+  const name = normalizedName(item);
+  if (!name || name !== normalizedName(other)) return false;
+  const a = item.target.location;
+  const b = other.target.location;
+  if (!a || !b) return false;
+  // equirectangular — exact enough at this scale
+  const dy = (a.lat - b.lat) * 111_320;
+  const dx = (a.lon - b.lon) * 111_320 * Math.cos((a.lat * Math.PI) / 180);
+  return Math.hypot(dx, dy) <= TWIN_MAX_METERS;
+}
+
+/** One row per house (owner 2026-12-19: "Berghaus Bäregg" twice — hut
+ *  tile + geoplace twin — read as two identical rows):
+ *  - accommodation: exactly ONE hut record with ONE geoplace of the same
+ *    house merge — the hut record, whose detail is the richer one, takes
+ *    the row whatever the importance order. Two hut records or two
+ *    geoplaces never merge, even when named alike.
+ *  - transport: feed duplicates of one stop merge — the higher-ranked
+ *    row (already kept: more routes) wins.
+ *  Unnamed places and other families are never merged. */
+function collapseStackedTwins(sorted: readonly FromMapItem[]): FromMapItem[] {
+  const kept: FromMapItem[] = [];
+  for (const item of sorted) {
+    let merged = false;
+    for (let i = 0; i < kept.length; i++) {
+      const other = kept[i];
+      if (!namesSamePlace(item, other)) continue;
+      if (isAccommodationItem(item) && isAccommodationItem(other)) {
+        if (isHutRecord(item) === isHutRecord(other)) continue;
+        if (isHutRecord(item)) kept[i] = item; // the hut record wins
+        merged = true;
+        break;
+      }
+      if (isTransportItem(item) && isTransportItem(other)) {
+        merged = true;
+        break;
+      }
+    }
+    if (!merged) kept.push(item);
+  }
+  return kept;
+}
+
+/** The order a map click resolves its stacked items in: the backend's
+ *  `importance` first (owner 2026-12-19: the overview should be by
+ *  importance), then most routes (the main station), then alphabetical
+ *  (stable tie-break).
  *  Render order (topmost-first) puts whichever tile feature draws last
  *  on top — not the one the user wants (owner 2026-11-01: "Zurich HB is
- *  still last in the list"). Pure and input-preserving: `openFromMap`
- *  opens the FIRST item, and the map adapter derives everything else
- *  from that same item — identity seed, fly-to, the D12 toggle
- *  prediction and the selection plate — so the plate can never name a
- *  feature the popup does not show. */
+ *  still last in the list"). Pure and input-preserving. */
 export function orderFromMapItems(items: readonly FromMapItem[]): FromMapItem[] {
   if (items.length <= 1) return [...items];
   return [...items].sort(
     (a, b) =>
+      tileImportance(b) - tileImportance(a) ||
       candidateImportance(b) - candidateImportance(a) ||
       candidateSortLabel(a).localeCompare(candidateSortLabel(b))
   );
+}
+
+export type MapResolution =
+  | { kind: 'single'; item: FromMapItem }
+  | { kind: 'chooser'; items: readonly FromMapItem[] };
+
+/** What a map click resolves to — the ONE answer the store and the map
+ *  adapter both read (`openFromMap` opens it; the click handler seeds and
+ *  reveals from it): importance order → one row per house → a single
+ *  place, or the chooser for a stack. Pure and input-preserving, so the
+ *  identity seed, the reveal and the popup can never disagree with
+ *  what actually opens. Null for no items. */
+export function resolveFromMapItems(items: readonly FromMapItem[]): MapResolution | null {
+  if (items.length === 0) return null;
+  const sorted = collapseStackedTwins(orderFromMapItems(items));
+  return sorted.length > 1
+    ? { kind: 'chooser', items: sorted }
+    : { kind: 'single', item: sorted[0] };
 }
 
 export const useSelectionStore = defineStore('selection', () => {
@@ -115,6 +227,15 @@ export const useSelectionStore = defineStore('selection', () => {
   /** All active highlights (detail first — higher precedence). */
   const highlightRef = computed(
     () => [detailHighlightRef.value, popupHighlightRef.value].filter(Boolean) as FeatureRef[]
+  );
+  /** The HIGHLIGHTED targets themselves (same order): the map's selection
+   *  plate reads the place's props off them — the plate follows the
+   *  highlights and nothing else (a stacked-places chooser highlights
+   *  nothing until a row is picked, owner 2026-12-19). */
+  const detailHighlightTarget = shallowRef<MapTarget | null>(null);
+  const popupHighlightTarget = shallowRef<MapTarget | null>(null);
+  const highlightTargets = computed(
+    () => [detailHighlightTarget.value, popupHighlightTarget.value].filter(Boolean) as MapTarget[]
   );
 
   // ── Routed detail state ─────────────────────────────────────────────
@@ -148,10 +269,12 @@ export const useSelectionStore = defineStore('selection', () => {
 
   function applyDetailHighlight(target: MapTarget | null): void {
     detailHighlightRef.value = (target?.featureRef as FeatureRef | undefined) ?? null;
+    detailHighlightTarget.value = target ? (markRaw(target) as MapTarget) : null;
   }
 
   function applyPopupHighlight(target: MapTarget | null): void {
     popupHighlightRef.value = (target?.featureRef as FeatureRef | undefined) ?? null;
+    popupHighlightTarget.value = target ? (markRaw(target) as MapTarget) : null;
   }
 
   // ── Choke point: ONE route watcher clears ephemeral state ───────────
@@ -174,6 +297,8 @@ export const useSelectionStore = defineStore('selection', () => {
         setTarget(routedTarget, null);
         detailHighlightRef.value = null;
         popupHighlightRef.value = null;
+        detailHighlightTarget.value = null;
+        popupHighlightTarget.value = null;
         return;
       }
       // Content route active.
@@ -210,87 +335,125 @@ export const useSelectionStore = defineStore('selection', () => {
   /** Open a target on its entry's surface. Via picks the surface when
    *  the entry declares both (map → popup, search/link → detail); a
    *  single declared surface opens regardless of via. Already-routed
-   *  targets: map toggles closed (D12), search/link re-anchor. */
+   *  targets: map toggles closed (D12), search/link re-anchor — and so
+   *  does a chooser pick (never a map re-click). Resolves to what opened
+   *  (the stacked-places shell flips its card on `popup` only). */
   async function open(
     target: MapTarget,
-    opts: { via?: OpenVia; entry?: Presentation } = {}
-  ): Promise<void> {
+    opts: { via?: OpenVia; entry?: Presentation; highlight?: boolean; pick?: boolean } = {}
+  ): Promise<OpenOutcome> {
     const via: OpenVia = opts.via ?? 'map';
     const entry = opts.entry ?? defaultRegistry().resolve(target);
-    if (!entry) return; // registry dev-warns on unresolved sources
+    if (!entry) return 'none'; // registry dev-warns on unresolved sources
 
     // POPUP toggle (owner 2026-11-01: "click the same layer again →
     // close, like outside click"): clicking the feature whose popup
     // is already open dismisses it.
-    if (popupTarget.value && popupTarget.value.key === target.key && via === 'map') {
+    // (a pick from the stacked-places chooser is never a re-click, even
+    // for the row the shell opened on)
+    if (!opts.pick && popupTarget.value && popupTarget.value.key === target.key && via === 'map') {
       closePopup();
-      return;
+      return 'closed';
     }
 
     // Already-routed target (same slug → duplicated navigation, no
     // watcher would fire): D12 — map re-click toggles closed, search
-    // re-select re-anchors.
+    // re-select re-anchors; a chooser pick of the routed place re-anchors
+    // too (it must never close the sheet the user just chose).
     if (detailOpen.value && detailSlug.value === target.id) {
-      if (via === 'map') {
+      if (via === 'map' && !opts.pick) {
         await close();
-      } else {
-        // D12 re-anchor: stage the fresh props (reseed) so a later cold
-        // load paints them (GLM review F3 — the data layer's key watch
-        // does not refire on an unchanged slug).
-        stageSeed(target, entry);
-        setTarget(routedTarget, target);
-        routedEntry.value = markRaw(entry);
-        applyDetailHighlight(target);
+        return 'closed';
       }
-      return;
+      // D12 re-anchor: stage the fresh props (reseed) so a later cold
+      // load paints them (GLM review F3 — the data layer's key watch
+      // does not refire on an unchanged slug).
+      stageSeed(target, entry);
+      setTarget(routedTarget, target);
+      routedEntry.value = markRaw(entry);
+      applyDetailHighlight(target);
+      return 're-anchored';
     }
 
     const wantsPopup = isCapable(entry, 'popup') && (via === 'map' || !isCapable(entry, 'detail'));
     if (wantsPopup) {
       setTarget(popupTarget, target);
       popupEntry.value = markRaw(entry);
-      applyPopupHighlight(target);
-      return;
+      // `highlight: false` — the stacked-places chooser opens on the first
+      // candidate WITHOUT picking it: nothing is highlighted until a row is.
+      applyPopupHighlight(opts.highlight === false ? null : target);
+      return 'popup';
     }
 
-    if (!isCapable(entry, 'detail')) return;
+    if (!isCapable(entry, 'detail')) return 'none';
     await openDetail(target, entry);
+    return 'detail';
   }
 
   function openFromMap(items: readonly FromMapItem[]): void {
-    if (items.length === 0) return;
-    // Sorted by importance BEFORE opening (orderFromMapItems).
-    const sorted = orderFromMapItems(items);
-    if (sorted.length > 1) {
-      candidates.value = sorted.map(item => ({
+    const resolved = resolveFromMapItems(items);
+    if (!resolved) return;
+    if (resolved.kind === 'chooser') {
+      // SEVERAL places under one tap: the popup is the CHOOSER — whatever
+      // ranks first (a detail-only hut ranks first by importance as easily
+      // as a restaurant); nothing is opened or highlighted until a row is
+      // picked (owner 2026-12-19). The shell lists the candidates.
+      candidates.value = resolved.items.map(item => ({
         target: markRaw(item.target) as MapTarget,
         entry: item.entry,
       }));
       candidateIndex.value = 0;
-    } else {
-      candidates.value = [];
-      candidateIndex.value = 0;
+      setTarget(popupTarget, resolved.items[0].target);
+      const first = resolved.items[0].entry;
+      popupEntry.value = first ? markRaw(first) : null;
+      applyPopupHighlight(null);
+      return;
     }
-    void open(sorted[0].target, { via: 'map', entry: sorted[0].entry });
+    candidates.value = [];
+    candidateIndex.value = 0;
+    void open(resolved.item.target, { via: 'map', entry: resolved.item.entry });
   }
 
-  /** Cycle the disambiguation switcher to the next candidate (wraps).
-   *  No-op without candidates. */
-  async function cycleCandidates(): Promise<void> {
-    const list = candidates.value;
-    if (list.length < 2) return;
-    candidateIndex.value = (candidateIndex.value + 1) % list.length;
-    const item = list[candidateIndex.value];
-    await open(item.target, { via: 'map', entry: item.entry });
+  /** Forget the picked candidate while the chooser stays open — back
+   *  from a place's detail to the list: nothing is selected (owner
+   *  2026-12-19). The popup target stays (the shell shows the list). */
+  function unpickCandidate(): void {
+    applyPopupHighlight(null);
   }
 
-  /** Jump directly to candidate i (collapsible-list click). */
-  async function selectCandidate(i: number): Promise<void> {
+  /** Pick candidate i from the disambiguation list. The CURRENT
+   *  candidate is already open — picking it again must not run the map
+   *  re-click toggle (which closes the popup); the list then just shows
+   *  its detail. Resolves to whether the row opened IN THE POPUP (the
+   *  shell flips its card to the place) — a detail-only row routes its
+   *  sheet, and the card stays the chooser until the route clears the
+   *  popup (never a half-flipped card). */
+  async function selectCandidate(i: number): Promise<boolean> {
     const list = candidates.value;
-    if (i < 0 || i >= list.length) return;
+    if (i < 0 || i >= list.length) return false;
+    if (i === candidateIndex.value && popupTarget.value?.key === list[i].target.key) {
+      // the chooser's pick of the row it opened on: a popup-capable entry
+      // just gets its highlight; a detail-only one (a hut) opens its sheet
+      if (list[i].entry && isCapable(list[i].entry, 'popup')) {
+        applyPopupHighlight(list[i].target);
+        return true;
+      }
+      candidateIndex.value = i;
+      return (
+        (await open(list[i].target, {
+          via: 'map',
+          entry: list[i].entry,
+          highlight: true,
+          pick: true,
+        })) === 'popup'
+      );
+    }
     candidateIndex.value = i;
     const item = list[i];
-    await open(item.target, { via: 'map', entry: item.entry });
+    return (
+      (await open(item.target, { via: 'map', entry: item.entry, highlight: true, pick: true })) ===
+      'popup'
+    );
   }
 
   /** Route the detail for a target (surface rule resolved by caller).
@@ -348,10 +511,14 @@ export const useSelectionStore = defineStore('selection', () => {
     popupEntry.value = null;
     candidates.value = [];
     popupHighlightRef.value = null;
+    popupHighlightTarget.value = null;
     // The DETAIL highlight persists while the detail route is active
     // (owner: hut stays highlighted); clear it too when no detail is
     // open (there's nothing to persist).
-    if (!detailOpen.value) detailHighlightRef.value = null;
+    if (!detailOpen.value) {
+      detailHighlightRef.value = null;
+      detailHighlightTarget.value = null;
+    }
   }
 
   return {
@@ -364,6 +531,7 @@ export const useSelectionStore = defineStore('selection', () => {
     detailHighlightRef,
     popupHighlightRef,
     highlightRef,
+    highlightTargets,
     // Routed
     routedTarget,
     routedEntry,
@@ -374,7 +542,7 @@ export const useSelectionStore = defineStore('selection', () => {
     open,
     openDetail,
     openFromMap,
-    cycleCandidates,
+    unpickCandidate,
     selectCandidate,
     expand,
     close,
