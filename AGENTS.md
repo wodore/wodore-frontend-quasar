@@ -650,9 +650,11 @@ https://stats.wodore.com` (repeat it in any HTML location that adds
   `shallowRef` wire data — never cloned, never deep-proxied
   (`featureRef` holds LIVE engine objects).
 - **A tap resolves ONCE** (`resolveFromMapItems`, selection-store):
-  importance order → one row per house (a hut record + its geoplace
-  twin by id or by name within 50 m; transport feed duplicates) → a
-  single place or the **chooser**. The click handler and `openFromMap`
+  importance order (`importance` compared where both tiles carry it; a
+  transit stop — its tiles carry none — outranks a scored place) → one
+  row per house (a hut record + its geoplace twin by id or by name
+  within 50 m; transport feed duplicates) → a single place or the
+  **chooser**. The click handler and `openFromMap`
   both read it, so a stack tap (hut-first included) opens the chooser
   popup and never moves the map; nothing is seeded, revealed or rung
   until a row is picked (`selectCandidate` resolves to whether the row

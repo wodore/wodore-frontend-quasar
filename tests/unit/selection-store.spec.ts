@@ -438,7 +438,7 @@ describe('selection store state machine', () => {
     expect(ids).toContain('nameless-b');
   });
 
-  it('orderFromMapItems ranks by the tile importance, then routes, then name', () => {
+  it('orderFromMapItems ranks stops first, then by the tile importance, then routes, then name', () => {
     const item = (id: string, props: Record<string, unknown>) => ({
       target: { ...target(id), props: { domain: 'amenity', name: id, ...props } },
       entry: popupOnly,
@@ -461,6 +461,41 @@ describe('selection store state machine', () => {
       }),
     ]);
     expect(byRoutes.map(i => i.target.id)).toEqual(['bern', 'zh-hb', 'zh-dup']);
+    // a transit stop's tiles carry NO importance (0 of 112 at Zürich z14):
+    // the stop outranks an importance-scored place beside it — Zürich HB
+    // over the restaurant — instead of sinking below every POI
+    const stop = (id: string, routes: string) => ({
+      target: { ...target(id), props: { domain: 'amenity', stop_name: id, routes } },
+      entry: bothCapable,
+    });
+    const mixed = orderFromMapItems([
+      item('restaurant', { importance: 60 }),
+      stop('zh-hb', '["1","2","3"]'),
+      item('pharmacy', { importance: 95 }),
+    ]);
+    expect(mixed.map(i => i.target.id)).toEqual(['zh-hb', 'pharmacy', 'restaurant']);
+    // … and the order is a consistent total order: stop < scored place <
+    // unscored place, whatever the input order (a pairwise "both without
+    // importance → routes/name" rule cycled here: stop < scored < unscored
+    // < stop when the stop had no routes and the unscored name sorted first)
+    const unscored = item('a-unscored', {});
+    const stopNoRoutes = stop('b-stop', '[]');
+    const scored = item('m-scored', { importance: 50 });
+    const [t, sc, un] = [stopNoRoutes, scored, unscored];
+    for (const permutation of [
+      [t, sc, un],
+      [t, un, sc],
+      [sc, t, un],
+      [sc, un, t],
+      [un, t, sc],
+      [un, sc, t],
+    ]) {
+      expect(orderFromMapItems(permutation).map(i => i.target.id)).toEqual([
+        'b-stop',
+        'm-scored',
+        'a-unscored',
+      ]);
+    }
   });
 
   it('picking a candidate from the list: the current one stays open, another one opens', async () => {
@@ -628,6 +663,36 @@ describe('selection store state machine', () => {
         entry: bothCapable,
       });
       expect(ids([stop('zh-dup', 2), stop('zh-hb', 17)])).toEqual(['zh-hb']);
+    });
+
+    it('feed duplicates of one stop in every spelling are ONE row — the one with more routes stays', () => {
+      const a = at(8.54, 47.377);
+      const stop = (id: string, name: string, routes: number) => ({
+        target: place(
+          id,
+          'wd-transit',
+          { stop_name: name, routes: JSON.stringify(Array(routes).fill('x')) },
+          a
+        ),
+        entry: bothCapable,
+      });
+      // "Zürich HB" (umlaut), "Zuerich HB" (transliterated), "Zurich HB"
+      // (stripped — the owner's quote), and a decomposed ü from a feed
+      expect(
+        ids([
+          stop('zh-umlaut', 'Zürich HB', 2),
+          stop('zh-translit', 'Zuerich HB', 17),
+          stop('zh-stripped', 'Zurich HB', 5),
+          stop('zh-nfd', 'Zu\u0308rich HB', 3),
+        ])
+      ).toEqual(['zh-translit']);
+    });
+
+    it('a hut record and its geoplace spelled in two locales (Genève / Geneve) are one row', () => {
+      const a = at(6.15, 46.2);
+      expect(
+        ids([geoplace('g-acc', 'Auberge de Genève', a), hut('g-hut', 'Auberge de Geneve', a)])
+      ).toEqual(['g-hut']); // the hut record kept
     });
 
     it('without a location nothing merges on a name alone', () => {

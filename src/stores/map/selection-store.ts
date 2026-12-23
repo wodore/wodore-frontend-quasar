@@ -80,11 +80,13 @@ function candidateSortLabel(item: FromMapItem): string {
   return String(props.stop_name ?? props.name ?? item.target.id);
 }
 
-/** The tile's backend-computed `importance` (missing → below every real value). */
-function tileImportance(item: FromMapItem): number {
+/** The tile's backend-computed `importance`, or null when the tile
+ *  carries none (Transitland stop tiles do — measured at Zürich z14:
+ *  0 of 112 features; every POI family does). */
+function tileImportance(item: FromMapItem): number | null {
   const raw = (item.target.props as Record<string, unknown>).importance;
   const n = Number(raw);
-  return raw !== null && raw !== undefined && raw !== '' && Number.isFinite(n) ? n : -1;
+  return raw !== null && raw !== undefined && raw !== '' && Number.isFinite(n) ? n : null;
 }
 
 /** Whether a stacked item is an accommodation: the hut tiles (`wd-huts`)
@@ -111,11 +113,28 @@ function isTransportItem(item: FromMapItem): boolean {
   return typeof (item.target.props as Record<string, unknown>).stop_name === 'string';
 }
 
+/** A place name as the twin compare sees it — ONE key for the spellings
+ *  one place arrives in: diacritics stripped ("Genève" = "Geneve", a
+ *  decomposed ü included), the German transliterations and the stripped
+ *  forms folded back ("Zuerich" = "Zürich" = "Zurich", "Baeregg" =
+ *  "Bäregg"), ß = ss = s. Transitland feeds spell one stop all three
+ *  ways (owner 2026-11-01: "Zurich HB"), and a hut tile and its geoplace
+ *  differ by locale. Equality of keys still needs the 50 m gate. */
+function nameKey(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '') // combining marks: ü → u, é → e
+    .toLowerCase()
+    .replace(/ß/g, 'ss')
+    .replace(/ae/g, 'a')
+    .replace(/oe/g, 'o')
+    .replace(/ue/g, 'u')
+    .replace(/ss/g, 's');
+}
+
 function normalizedName(item: FromMapItem): string {
   const props = item.target.props as Record<string, unknown>;
-  return String(props.stop_name ?? props.name ?? '')
-    .trim()
-    .toLowerCase();
+  return nameKey(String(props.stop_name ?? props.name ?? '').trim());
 }
 
 /** Two records naming the same place: the SAME id, or the same name
@@ -169,21 +188,42 @@ function collapseStackedTwins(sorted: readonly FromMapItem[]): FromMapItem[] {
   return kept;
 }
 
-/** The order a map click resolves its stacked items in: the backend's
- *  `importance` first (owner 2026-12-19: the overview should be by
- *  importance), then most routes (the main station), then alphabetical
- *  (stable tie-break).
- *  Render order (topmost-first) puts whichever tile feature draws last
- *  on top — not the one the user wants (owner 2026-11-01: "Zurich HB is
- *  still last in the list"). Pure and input-preserving. */
+/** The order a map click resolves its stacked items in (owner 2026-12-19:
+ *  the overview should be by importance; 2026-11-01: "Zurich HB is still
+ *  last in the list"): group first — transit stops, importance-scored
+ *  places, anything unscored — then the group's own score (importance, or
+ *  routes for the stop rows), then the name. Pure and input-preserving.
+ *  The rank is a lexicographic key, never a pairwise rule (see
+ *  `stackRank`). */
 export function orderFromMapItems(items: readonly FromMapItem[]): FromMapItem[] {
   if (items.length <= 1) return [...items];
   return [...items].sort(
-    (a, b) =>
-      tileImportance(b) - tileImportance(a) ||
-      candidateImportance(b) - candidateImportance(a) ||
-      candidateSortLabel(a).localeCompare(candidateSortLabel(b))
+    (a, b) => compareStackRank(a, b) || candidateSortLabel(a).localeCompare(candidateSortLabel(b))
   );
+}
+
+/** The rank key of a stacked item: group first, then the group's own
+ *  score — a lexicographic key, so the comparator is a consistent total
+ *  order for `Array.prototype.sort` (a pairwise "both without importance
+ *  → routes" rule could cycle: stop < scored place < unscored place <
+ *  stop).
+ *  - 0: a transit stop (its tiles carry no importance) — most routes
+ *       first, the main station. Should the backend ever put an
+ *       importance on Transitland tiles, stops move to group 1 and the
+ *       importance decides — the "stop first" rule is a consequence of
+ *       the missing score, not a policy of its own.
+ *  - 1: a place with the tile's importance — highest first.
+ *  - 2: anything else without importance — after both. */
+function stackRank(item: FromMapItem): [group: number, score: number] {
+  const importance = tileImportance(item);
+  if (importance !== null) return [1, -importance];
+  return [isTransportItem(item) ? 0 : 2, -candidateImportance(item)];
+}
+
+function compareStackRank(a: FromMapItem, b: FromMapItem): number {
+  const [groupA, scoreA] = stackRank(a);
+  const [groupB, scoreB] = stackRank(b);
+  return groupA - groupB || scoreA - scoreB;
 }
 
 export type MapResolution =
