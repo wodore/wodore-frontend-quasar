@@ -80,11 +80,13 @@ function candidateSortLabel(item: FromMapItem): string {
   return String(props.stop_name ?? props.name ?? item.target.id);
 }
 
-/** The tile's backend-computed `importance` (missing → below every real value). */
-function tileImportance(item: FromMapItem): number {
+/** The tile's backend-computed `importance`, or null when the tile
+ *  carries none (Transitland stop tiles do — measured at Zürich z14:
+ *  0 of 112 features; every POI family does). */
+function tileImportance(item: FromMapItem): number | null {
   const raw = (item.target.props as Record<string, unknown>).importance;
   const n = Number(raw);
-  return raw !== null && raw !== undefined && raw !== '' && Number.isFinite(n) ? n : -1;
+  return raw !== null && raw !== undefined && raw !== '' && Number.isFinite(n) ? n : null;
 }
 
 /** Whether a stacked item is an accommodation: the hut tiles (`wd-huts`)
@@ -111,11 +113,18 @@ function isTransportItem(item: FromMapItem): boolean {
   return typeof (item.target.props as Record<string, unknown>).stop_name === 'string';
 }
 
+/** A place name as the twin compare sees it: trimmed, lower-case, with
+ *  the German umlauts in ONE spelling — Transitland feeds carry the same
+ *  stop as "Zürich HB" and "Zuerich HB". */
 function normalizedName(item: FromMapItem): string {
   const props = item.target.props as Record<string, unknown>;
   return String(props.stop_name ?? props.name ?? '')
     .trim()
-    .toLowerCase();
+    .toLowerCase()
+    .replaceAll('ä', 'ae')
+    .replaceAll('ö', 'oe')
+    .replaceAll('ü', 'ue')
+    .replaceAll('ß', 'ss');
 }
 
 /** Two records naming the same place: the SAME id, or the same name
@@ -172,18 +181,32 @@ function collapseStackedTwins(sorted: readonly FromMapItem[]): FromMapItem[] {
 /** The order a map click resolves its stacked items in: the backend's
  *  `importance` first (owner 2026-12-19: the overview should be by
  *  importance), then most routes (the main station), then alphabetical
- *  (stable tie-break).
+ *  (stable tie-break). `importance` is compared where both tiles carry
+ *  it; a transit stop (no importance on its tiles) outranks an
+ *  importance-scored place — Zürich HB with 17 lines over the restaurant
+ *  beside it (owner 2026-11-01: "Zurich HB is still last in the list") —
+ *  while anything else without importance ranks last.
  *  Render order (topmost-first) puts whichever tile feature draws last
- *  on top — not the one the user wants (owner 2026-11-01: "Zurich HB is
- *  still last in the list"). Pure and input-preserving. */
+ *  on top — not the one the user wants. Pure and input-preserving. */
 export function orderFromMapItems(items: readonly FromMapItem[]): FromMapItem[] {
   if (items.length <= 1) return [...items];
   return [...items].sort(
     (a, b) =>
-      tileImportance(b) - tileImportance(a) ||
+      compareImportance(a, b) ||
       candidateImportance(b) - candidateImportance(a) ||
       candidateSortLabel(a).localeCompare(candidateSortLabel(b))
   );
+}
+
+function compareImportance(a: FromMapItem, b: FromMapItem): number {
+  const ia = tileImportance(a);
+  const ib = tileImportance(b);
+  if (ia !== null && ib !== null) return ib - ia;
+  if (ia === ib) return 0; // both null: the transport heuristic and the name decide
+  // exactly one carries an importance: a stop without one ranks first, anything else without one last
+  const without = ia === null ? a : b;
+  const first = without === a ? -1 : 1;
+  return isTransportItem(without) ? first : -first;
 }
 
 export type MapResolution =

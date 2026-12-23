@@ -461,6 +461,19 @@ describe('selection store state machine', () => {
       }),
     ]);
     expect(byRoutes.map(i => i.target.id)).toEqual(['bern', 'zh-hb', 'zh-dup']);
+    // a transit stop's tiles carry NO importance (0 of 112 at Zürich z14):
+    // the stop outranks an importance-scored place beside it — Zürich HB
+    // over the restaurant — instead of sinking below every POI
+    const stop = (id: string, routes: string) => ({
+      target: { ...target(id), props: { domain: 'amenity', stop_name: id, routes } },
+      entry: bothCapable,
+    });
+    const mixed = orderFromMapItems([
+      item('restaurant', { importance: 60 }),
+      stop('zh-hb', '["1","2","3"]'),
+      item('pharmacy', { importance: 95 }),
+    ]);
+    expect(mixed.map(i => i.target.id)).toEqual(['zh-hb', 'pharmacy', 'restaurant']);
   });
 
   it('picking a candidate from the list: the current one stays open, another one opens', async () => {
@@ -628,6 +641,22 @@ describe('selection store state machine', () => {
         entry: bothCapable,
       });
       expect(ids([stop('zh-dup', 2), stop('zh-hb', 17)])).toEqual(['zh-hb']);
+    });
+
+    it('a feed duplicate spelled with transliterated umlauts is the same stop — the one with more routes stays', () => {
+      const a = at(8.54, 47.377);
+      const stop = (id: string, name: string, routes: number) => ({
+        target: place(
+          id,
+          'wd-transit',
+          { stop_name: name, routes: JSON.stringify(Array(routes).fill('x')) },
+          a
+        ),
+        entry: bothCapable,
+      });
+      expect(
+        ids([stop('zh-umlaut', 'Zürich HB', 2), stop('zh-translit', 'Zuerich HB', 17)])
+      ).toEqual(['zh-translit']);
     });
 
     it('without a location nothing merges on a name alone', () => {
