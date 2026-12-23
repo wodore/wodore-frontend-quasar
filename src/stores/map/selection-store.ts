@@ -188,16 +188,13 @@ function collapseStackedTwins(sorted: readonly FromMapItem[]): FromMapItem[] {
   return kept;
 }
 
-/** The order a map click resolves its stacked items in: the backend's
- *  `importance` first (owner 2026-12-19: the overview should be by
- *  importance), then most routes (the main station), then alphabetical
- *  (stable tie-break). `importance` is compared where both tiles carry
- *  it; a transit stop (no importance on its tiles) outranks an
- *  importance-scored place — Zürich HB with 17 lines over the restaurant
- *  beside it (owner 2026-11-01: "Zurich HB is still last in the list") —
- *  while anything else without importance ranks last.
- *  Render order (topmost-first) puts whichever tile feature draws last
- *  on top — not the one the user wants. Pure and input-preserving. */
+/** The order a map click resolves its stacked items in (owner 2026-12-19:
+ *  the overview should be by importance; 2026-11-01: "Zurich HB is still
+ *  last in the list"): group first — transit stops, importance-scored
+ *  places, anything unscored — then the group's own score (importance, or
+ *  routes for the stop rows), then the name. Pure and input-preserving.
+ *  The rank is a lexicographic key, never a pairwise rule (see
+ *  `stackRank`). */
 export function orderFromMapItems(items: readonly FromMapItem[]): FromMapItem[] {
   if (items.length <= 1) return [...items];
   return [...items].sort(
@@ -211,7 +208,10 @@ export function orderFromMapItems(items: readonly FromMapItem[]): FromMapItem[] 
  *  → routes" rule could cycle: stop < scored place < unscored place <
  *  stop).
  *  - 0: a transit stop (its tiles carry no importance) — most routes
- *       first, the main station.
+ *       first, the main station. Should the backend ever put an
+ *       importance on Transitland tiles, stops move to group 1 and the
+ *       importance decides — the "stop first" rule is a consequence of
+ *       the missing score, not a policy of its own.
  *  - 1: a place with the tile's importance — highest first.
  *  - 2: anything else without importance — after both. */
 function stackRank(item: FromMapItem): [group: number, score: number] {

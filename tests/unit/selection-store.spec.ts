@@ -438,7 +438,7 @@ describe('selection store state machine', () => {
     expect(ids).toContain('nameless-b');
   });
 
-  it('orderFromMapItems ranks by the tile importance, then routes, then name', () => {
+  it('orderFromMapItems ranks stops first, then by the tile importance, then routes, then name', () => {
     const item = (id: string, props: Record<string, unknown>) => ({
       target: { ...target(id), props: { domain: 'amenity', name: id, ...props } },
       entry: popupOnly,
