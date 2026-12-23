@@ -113,18 +113,28 @@ function isTransportItem(item: FromMapItem): boolean {
   return typeof (item.target.props as Record<string, unknown>).stop_name === 'string';
 }
 
-/** A place name as the twin compare sees it: trimmed, lower-case, with
- *  the German umlauts in ONE spelling — Transitland feeds carry the same
- *  stop as "Zürich HB" and "Zuerich HB". */
+/** A place name as the twin compare sees it — ONE key for the spellings
+ *  one place arrives in: diacritics stripped ("Genève" = "Geneve", a
+ *  decomposed ü included), the German transliterations and the stripped
+ *  forms folded back ("Zuerich" = "Zürich" = "Zurich", "Baeregg" =
+ *  "Bäregg"), ß = ss = s. Transitland feeds spell one stop all three
+ *  ways (owner 2026-11-01: "Zurich HB"), and a hut tile and its geoplace
+ *  differ by locale. Equality of keys still needs the 50 m gate. */
+function nameKey(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '') // combining marks: ü → u, é → e
+    .toLowerCase()
+    .replace(/ß/g, 'ss')
+    .replace(/ae/g, 'a')
+    .replace(/oe/g, 'o')
+    .replace(/ue/g, 'u')
+    .replace(/ss/g, 's');
+}
+
 function normalizedName(item: FromMapItem): string {
   const props = item.target.props as Record<string, unknown>;
-  return String(props.stop_name ?? props.name ?? '')
-    .trim()
-    .toLowerCase()
-    .replaceAll('ä', 'ae')
-    .replaceAll('ö', 'oe')
-    .replaceAll('ü', 'ue')
-    .replaceAll('ß', 'ss');
+  return nameKey(String(props.stop_name ?? props.name ?? '').trim());
 }
 
 /** Two records naming the same place: the SAME id, or the same name
@@ -191,22 +201,29 @@ function collapseStackedTwins(sorted: readonly FromMapItem[]): FromMapItem[] {
 export function orderFromMapItems(items: readonly FromMapItem[]): FromMapItem[] {
   if (items.length <= 1) return [...items];
   return [...items].sort(
-    (a, b) =>
-      compareImportance(a, b) ||
-      candidateImportance(b) - candidateImportance(a) ||
-      candidateSortLabel(a).localeCompare(candidateSortLabel(b))
+    (a, b) => compareStackRank(a, b) || candidateSortLabel(a).localeCompare(candidateSortLabel(b))
   );
 }
 
-function compareImportance(a: FromMapItem, b: FromMapItem): number {
-  const ia = tileImportance(a);
-  const ib = tileImportance(b);
-  if (ia !== null && ib !== null) return ib - ia;
-  if (ia === ib) return 0; // both null: the transport heuristic and the name decide
-  // exactly one carries an importance: a stop without one ranks first, anything else without one last
-  const without = ia === null ? a : b;
-  const first = without === a ? -1 : 1;
-  return isTransportItem(without) ? first : -first;
+/** The rank key of a stacked item: group first, then the group's own
+ *  score — a lexicographic key, so the comparator is a consistent total
+ *  order for `Array.prototype.sort` (a pairwise "both without importance
+ *  → routes" rule could cycle: stop < scored place < unscored place <
+ *  stop).
+ *  - 0: a transit stop (its tiles carry no importance) — most routes
+ *       first, the main station.
+ *  - 1: a place with the tile's importance — highest first.
+ *  - 2: anything else without importance — after both. */
+function stackRank(item: FromMapItem): [group: number, score: number] {
+  const importance = tileImportance(item);
+  if (importance !== null) return [1, -importance];
+  return [isTransportItem(item) ? 0 : 2, -candidateImportance(item)];
+}
+
+function compareStackRank(a: FromMapItem, b: FromMapItem): number {
+  const [groupA, scoreA] = stackRank(a);
+  const [groupB, scoreB] = stackRank(b);
+  return groupA - groupB || scoreA - scoreB;
 }
 
 export type MapResolution =
