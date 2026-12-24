@@ -420,9 +420,14 @@ body.capacitor .preview-badge {
         </div>
 
         <!-- User / menu button (right edge, inside the pill) -->
-        <!--<button class="text-icon" :aria-label="$t('menu')" @click="menuDrawerOpen = !menuDrawerOpen">-->
+        <!--<button class="text-icon" :aria-label="$t('menu.title')" @click="menuDrawerOpen = !menuDrawerOpen">-->
         <div class="wd-topbar__menu">
-          <q-btn flat round :aria-label="$t('menu')" @click="menuDrawerOpen = !menuDrawerOpen">
+          <q-btn
+            flat
+            round
+            :aria-label="$t('menu.title')"
+            @click="menuDrawerOpen = !menuDrawerOpen"
+          >
             <q-icon size="sm" class="text-icon" name="wd-menu" />
           </q-btn>
         </div>

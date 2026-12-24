@@ -28,10 +28,35 @@ export function entryForNearPlace(place: NearPlace): Presentation {
   return parent === 'accommodation' ? accommodationEntry : amenityEntry;
 }
 
+/** The overlay icon layer a near row would render in (`wd-<subtree>` —
+ *  the category tree IS the overlay subtree, except accommodations), or
+ *  null without a category. Whether that layer is on the map is the
+ *  caller's question. */
+export function overlayLayerIdOfNearPlace(place: NearPlace): string | null {
+  const tree = place.identifier?.split('.')[0];
+  if (!tree) return null;
+  return `wd-${tree === 'accommodation' ? 'accommodations' : tree}`;
+}
+
+/** The map layer a near row is drawn by, resolved by the adapter
+ *  (`source`/`sourceLayer` read off the live style). */
+export interface NearOverlayLayer {
+  layerId: string;
+  source: string;
+  sourceLayer?: string;
+}
+
 /** Map one near row to a place target anchored at the tap position
  *  (row positions are unknown client-side — the popup re-anchors once
- *  real tile data is available). */
-export function nearPlaceTarget(place: NearPlace, anchor: { lat: number; lon: number }): MapTarget {
+ *  real tile data is available). With the row's overlay layer on the
+ *  map the target carries its feature handle + layer: a chooser pick
+ *  then rings the place and raises its selected-icon twin even where the
+ *  raw icon is zoom-gated out (feature ids are slugs — promoteId). */
+export function nearPlaceTarget(
+  place: NearPlace,
+  anchor: { lat: number; lon: number },
+  overlayLayer?: NearOverlayLayer | null
+): MapTarget {
   return {
     key: targetKey({ source: 'geoplace', id: place.slug }),
     source: 'geoplace',
@@ -45,5 +70,18 @@ export function nearPlaceTarget(place: NearPlace, anchor: { lat: number; lon: nu
       category_identifier: place.identifier,
       elevation: place.elevation ?? undefined,
     },
+    ...(overlayLayer
+      ? {
+          layerId: overlayLayer.layerId,
+          featureRef: {
+            engine: 'maplibre' as const,
+            handle: {
+              source: overlayLayer.source,
+              sourceLayer: overlayLayer.sourceLayer,
+              id: place.slug,
+            },
+          },
+        }
+      : {}),
   };
 }

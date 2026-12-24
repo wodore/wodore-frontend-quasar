@@ -27,7 +27,7 @@ import { WD_HUTS_SOURCE } from '@selection/map-layer-ids';
 // store → entries (entries are store-free — eslint-enforced boundary).
 import '@selection/entries';
 import { stageSeed } from '@composables/usePlaceDetail';
-import type { FeatureRef, MapTarget, Presentation } from '@selection/types';
+import type { FeatureRef, LatLng, MapTarget, Presentation } from '@selection/types';
 
 /** Interim content-type kept for the legacy componentMap (removed with
  *  the PR1a entry/panel-composition task group). */
@@ -278,6 +278,19 @@ export const useSelectionStore = defineStore('selection', () => {
     () => [detailHighlightTarget.value, popupHighlightTarget.value].filter(Boolean) as MapTarget[]
   );
 
+  /** A popup open that ALSO asks the camera to go to the place (a picked
+   *  cluster member): the map watches it and reveals ONCE — the open and
+   *  its camera move are one decision (owner 2026-12-24). `layerId` names
+   *  the overlay layer whose "everything renders" zoom the reveal flies
+   *  to. Popups alone never move the map. */
+  const revealIntent = shallowRef<{
+    id: string;
+    location: LatLng;
+    layerId: string;
+    token: number;
+  } | null>(null);
+  let revealToken = 0;
+
   // ── Routed detail state ─────────────────────────────────────────────
   /** The target whose detail is routed (null on cold deep links — the
    *  host/resolver owns building it from the slug). */
@@ -380,7 +393,14 @@ export const useSelectionStore = defineStore('selection', () => {
    *  (the stacked-places shell flips its card on `popup` only). */
   async function open(
     target: MapTarget,
-    opts: { via?: OpenVia; entry?: Presentation; highlight?: boolean; pick?: boolean } = {}
+    opts: {
+      via?: OpenVia;
+      entry?: Presentation;
+      highlight?: boolean;
+      pick?: boolean;
+      /** Popup opens only: reveal the place at `layerId`'s all-raw zoom. */
+      reveal?: { layerId: string };
+    } = {}
   ): Promise<OpenOutcome> {
     const via: OpenVia = opts.via ?? 'map';
     const entry = opts.entry ?? defaultRegistry().resolve(target);
@@ -422,6 +442,14 @@ export const useSelectionStore = defineStore('selection', () => {
       // `highlight: false` — the stacked-places chooser opens on the first
       // candidate WITHOUT picking it: nothing is highlighted until a row is.
       applyPopupHighlight(opts.highlight === false ? null : target);
+      if (opts.reveal && target.location) {
+        revealIntent.value = {
+          id: target.id,
+          location: target.location,
+          layerId: opts.reveal.layerId,
+          token: ++revealToken,
+        };
+      }
       return 'popup';
     }
 
@@ -564,6 +592,7 @@ export const useSelectionStore = defineStore('selection', () => {
   return {
     // Ephemeral
     popupTarget,
+    revealIntent,
     popupEntry,
     candidates,
     candidateIndex,

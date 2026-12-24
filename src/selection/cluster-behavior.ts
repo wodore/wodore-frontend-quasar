@@ -121,6 +121,81 @@ export function categoryTreeOfSubtree(subtree: string): string {
   return subtree === 'accommodations' ? 'accommodation' : subtree;
 }
 
+/** Highest zoom a cluster-member reveal flies to (the map's practical
+ *  detail ceiling — beyond it the street grid only blurs). */
+export const MEMBER_REVEAL_MAX_ZOOM = 17;
+
+/** Zoom steps above a raw layer's floor when its filter carries no
+ *  importance gate (the owner-agreed fallback). */
+export const MEMBER_REVEAL_FLOOR_STEPS = 3;
+
+/**
+ * The zoom at which an overlay's raw layer draws EVERY place — the zoom
+ * of the LAST stop of the importance gate in the layer filter
+ * (`["step", ["zoom"], 60, 14, 60, 15, 48, 16, 0]` → 16: the stop where
+ * the threshold bottoms out). Searches the filter expression recursively
+ * for a `step` on `["zoom"]`; null when the filter has no such gate
+ * (ungated overlays — accommodations).
+ */
+export function importanceGateAllRawZoom(filter: unknown): number | null {
+  if (!Array.isArray(filter)) return null;
+  if (filter[0] === 'step' && Array.isArray(filter[1]) && filter[1][0] === 'zoom') {
+    // ['step', input, base, z1, v1, z2, v2, …] → the last stop zoom
+    const lastStop =
+      filter.length >= 5 && filter.length % 2 === 1 ? filter[filter.length - 2] : null;
+    return typeof lastStop === 'number' && Number.isFinite(lastStop) ? lastStop : null;
+  }
+  let found: number | null = null;
+  for (const part of filter) {
+    const z = importanceGateAllRawZoom(part);
+    if (z !== null) found = found === null ? z : Math.max(found, z);
+  }
+  return found;
+}
+
+/**
+ * Zoom a picked cluster member reveals at: the overlay's "all raw" zoom
+ * (gate's last stop, else raw floor + 3 — and never below the first
+ * zoom the server stops clustering, `cluster_max_zoom + 1`), kept when
+ * the user is already closer, clamped to {@link MEMBER_REVEAL_MAX_ZOOM}.
+ * Without any layer info the current zoom stands (no guess).
+ */
+export function memberRevealZoom(input: {
+  current: number;
+  /** `minzoom` of the overlay's raw layer (`wd-<subtree>`). */
+  rawMinzoom?: number | null;
+  /** The raw layer's filter expression. */
+  rawFilter?: unknown;
+  /** `cluster_max_zoom` of the overlay's tile URL, when known. */
+  clusterMaxZoom?: number | null;
+}): number {
+  const { current } = input;
+  const gate = importanceGateAllRawZoom(input.rawFilter);
+  let allRaw: number | null = gate;
+  if (
+    allRaw === null &&
+    typeof input.rawMinzoom === 'number' &&
+    Number.isFinite(input.rawMinzoom)
+  ) {
+    allRaw = input.rawMinzoom + MEMBER_REVEAL_FLOOR_STEPS;
+    if (typeof input.clusterMaxZoom === 'number' && Number.isFinite(input.clusterMaxZoom)) {
+      allRaw = Math.max(allRaw, input.clusterMaxZoom + 1);
+    }
+  }
+  if (allRaw === null) return Math.min(current, MEMBER_REVEAL_MAX_ZOOM);
+  return Math.min(Math.max(current, allRaw), MEMBER_REVEAL_MAX_ZOOM);
+}
+
+/**
+ * The count a cluster popup headline states: the members the endpoint
+ * actually returned wins over the tile `count` (on mismatch trust the
+ * endpoint — a "9" over a list of 2 was the owner's report); before the
+ * list is known (loading / failed) the tile count stands.
+ */
+export function clusterHeaderCount(tileCount: number, members: number | null): number {
+  return members === null ? tileCount : members;
+}
+
 /** Minimal rendered-feature shape the adapter intercepts (structural —
  *  satisfies MapLibre's MapGeoJSONFeature without importing GL here). */
 export interface ClusterFeatureLike {
@@ -184,6 +259,10 @@ export function clusterTargetFromFeature(
       subtree,
       tileZoom: ctx.tileZoom,
       nearParams: ctx.nearParams,
+      // tile source handle: a picked member's ring/twin are feature-state
+      // writes on THIS source (ids are the places' slugs — promoteId)
+      tileSource: feature.source ?? undefined,
+      tileSourceLayer: feature.sourceLayer ?? undefined,
       color: props.color,
       parent_color: props.parent_color,
       parent_slug: props.parent_slug,

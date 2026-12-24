@@ -39,6 +39,7 @@
     "it": "@:lang.italian"
   },
   "menu": {
+    "title": "Menu",
     "select_language": "choisir la langue",
     "select_theme": "Thème"
   },
@@ -588,7 +589,9 @@
       "copyName": "Copier le nom de la station"
     },
     "cluster": {
-      "count": "{n} lieux",
+      "count": "{n} lieu | {n} lieux",
+      "family": "{n} {family}",
+      "none": "Aucun lieu trouvé ici",
       "error": "Impossible de charger les lieux",
       "retry": "Réessayer",
       "members": "Lieux du groupe"

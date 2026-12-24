@@ -184,6 +184,30 @@ export function gatedOpacity(own: unknown): unknown {
   return gated(own);
 }
 
+/** Whether an expression holds a `step` on `["zoom"]` — the importance
+ *  gate of the presence/overlay icon layers (the declutter ladder). */
+function hasZoomStep(expr: unknown): boolean {
+  if (!Array.isArray(expr)) return false;
+  if (expr[0] === 'step' && JSON.stringify(expr[1]) === '["zoom"]') return true;
+  return expr.some(hasZoomStep);
+}
+
+/**
+ * The filter a prepared twin mirrors: the icon layer's, WITHOUT its zoom
+ * importance gate. The gate decides which places the map DRAWS at a zoom
+ * (declutter) — a SELECTED place must show its icon whatever its
+ * importance (a chooser pick or a cluster member below the family's
+ * gate), and the twin only ever draws the feature-state-selected one,
+ * so relaxing it adds quads, never visible icons. Other clauses (the
+ * raw-place `count == 1`, UI filters) are kept.
+ */
+export function twinMirrorFilter(filter: unknown): unknown {
+  if (!Array.isArray(filter) || filter[0] !== 'all') return filter;
+  const kept = filter.slice(1).filter(clause => !hasZoomStep(clause));
+  if (kept.length === filter.length - 1) return filter;
+  return kept.length === 1 ? kept[0] : ['all', ...kept];
+}
+
 /**
  * Prepare a twin for instant selection (once per style load; idempotent):
  * its filter becomes the mirrored icon layer's (the raw places — and no
@@ -193,7 +217,7 @@ export function gatedOpacity(own: unknown): unknown {
  */
 export function prepareSelectedTwin(map: TwinMap, twin: SelectedTwin): void {
   if (!map.getLayer(twin.twin) || !map.getLayer(twin.icons)) return;
-  map.setFilter(twin.twin, map.getFilter(twin.icons));
+  map.setFilter(twin.twin, twinMirrorFilter(map.getFilter(twin.icons)));
   if (twinIsGated(map, twin.twin)) return;
   map.setPaintProperty(
     twin.twin,
@@ -214,7 +238,7 @@ export function mirrorTwinFilter(map: TwinMap & StyleReader, iconsLayerId: strin
   const twin = twinForMapLayer(map, iconsLayerId);
   if (!twin || !map.getLayer(twin.twin) || !map.getLayer(twin.icons)) return;
   if (!twinIsGated(map, twin.twin)) return;
-  map.setFilter(twin.twin, map.getFilter(twin.icons));
+  map.setFilter(twin.twin, twinMirrorFilter(map.getFilter(twin.icons)));
 }
 
 /** What the raise leaves at the very top of the style, bottom first: each present twin's plate (when it has one), then its twin. */
