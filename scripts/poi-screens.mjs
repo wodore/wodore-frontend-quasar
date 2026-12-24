@@ -290,16 +290,19 @@ async function dumpLayers(page, file) {
 
 /** Mapy.com (the Mapy.cz successor) at the same views — the owner's
  *  cartographic reference. URL contract: `?x=<lng>&y=<lat>&z=<zoom>` on
- *  the base map (`zakladni`). Cookie banner + "Open in app" popup are
- *  dismissed; the frame is the MAP canvas region (their sidebar is not
- *  part of the comparison). Best-effort: a failure here is reported but
- *  never fails the run. */
+ *  the base map (`zakladni`). Mapy counts zoom on 256 px tiles, MapLibre on
+ *  512 px: Mapy zN shows the scale of MapLibre z(N−1), so a MapLibre zoom
+ *  Z is captured as Mapy z(Z+1) (advisor-verified via the scale bars).
+ *  Cookie banner + "Open in app" popup are dismissed; the frame is the MAP
+ *  canvas region (their sidebar is not part of the comparison).
+ *  Best-effort: a failure here is reported but never fails the run. */
 async function captureMapy(zoom, scene, device, file) {
   const { lat, lng } = SCENES[scene];
+  const mapyZoom = zoom + 1;
   const context = await browser.newContext({ ...DEVICE_SPECS[device], locale: 'en-US' });
   const page = await context.newPage();
   try {
-    await page.goto(`https://mapy.com/en/zakladni?x=${lng}&y=${lat}&z=${zoom}`, {
+    await page.goto(`https://mapy.com/en/zakladni?x=${lng}&y=${lat}&z=${mapyZoom}`, {
       waitUntil: 'load',
       timeout: 60_000,
     });
@@ -324,6 +327,7 @@ async function captureMapy(zoom, scene, device, file) {
       pass: 'mapy',
       scene,
       zoom,
+      mapyZoom,
       device,
       url: page.url(),
       asserted: true,
