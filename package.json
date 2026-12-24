@@ -14,6 +14,7 @@
     "test:unit": "vitest run",
     "test:unit:watch": "vitest",
     "test:visual": "node scripts/visual-matrix.mjs",
+    "test:visual:poi": "node scripts/poi-screens.mjs",
     "test:interaction": "playwright test tests/interaction/ --project=interaction && node scripts/link-allure-attachments.mjs",
     "test:unit:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
