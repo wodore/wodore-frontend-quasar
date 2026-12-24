@@ -47,6 +47,10 @@
  * One page per (device × overlay pass): the app boots once, every further
  * view is a `jumpTo` on the dev map handle — a frame costs ~2s, not a boot.
  *
+ * Env: POI_SCREENS_CHROMIUM_ARGS — extra Chromium flags (`|`-separated), e.g.
+ *      `--host-resolver-rules=MAP home 100.64.0.1` when the machine cannot
+ *      resolve the MagicDNS name the preview's API/tile URLs carry.
+ *
  * Exit code 1 when any capture could not be asserted (never trust a
  * wrong-state frame — the visual-verification rule).
  */
@@ -161,14 +165,26 @@ const IDLE = () => {
 };
 
 // ── capture ─────────────────────────────────────────────────────────────
-let browser = await chromium.launch();
+// Extra Chromium flags, `|`-separated (flag values may contain spaces),
+// e.g. on a machine that cannot resolve the Tailscale MagicDNS name the
+// preview's API/tile URLs carry:
+//   POI_SCREENS_CHROMIUM_ARGS="--host-resolver-rules=MAP home 100.64.0.1"
+const CHROMIUM_ARGS = (process.env.POI_SCREENS_CHROMIUM_ARGS || '').split('|').filter(Boolean);
+let browser = await chromium.launch({ args: CHROMIUM_ARGS });
 const failures = [];
 const captures = [];
 
 /** Boot the app once per page (deep link = the first view of the pass). */
 async function openPage(context, zoom, lat, lng) {
   const page = await context.newPage();
-  await page.goto(`${BASE}/#map=${zoom}/${lat}/${lng}`, { waitUntil: 'load', timeout: 60_000 });
+  // ?gpuTier=3 forces the vector path: headless Chromium reports a
+  // SwiftShader (software) GPU, the app's GPU-tier detection then picks
+  // the weak-GPU RASTER basemap with generic fallback markers — a frame
+  // of that shows nothing about the vector styles under review.
+  await page.goto(`${BASE}/?gpuTier=3#map=${zoom}/${lat}/${lng}`, {
+    waitUntil: 'load',
+    timeout: 60_000,
+  });
   await page.waitForSelector('.maplibregl-canvas', { timeout: 30_000 });
   // The app reveals its map on a ladder (8s/20s caps, WdMapView
   // scheduleReveal) — a frame taken before `wd-splash--out` shows the
@@ -390,7 +406,7 @@ for (const device of DEVICES) {
 await browser.close();
 
 if (MAPY) {
-  const b2 = await chromium.launch();
+  const b2 = await chromium.launch({ args: CHROMIUM_ARGS });
   browser = b2;
   mkdirSync(`${OUT}/mapy`, { recursive: true });
   for (const device of DEVICES) {
