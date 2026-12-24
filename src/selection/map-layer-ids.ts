@@ -57,11 +57,14 @@ export const TRANSPORT_STOP_LAYERS = [
 // everywhere (and it costs nothing after that).
 const PRESENCE_TRANSPORT = presenceLayerPrefix({ name: 'transport-stops' });
 /** Transport presence: station icons (+ their names, which live in the
- *  icon layer since backend #632) and the bus stops (z16+, #632).
- *  `stations-label` is the pre-#632 name layer — still claimed so a tap on
- *  a station name opens the place whichever backend is deployed. */
+ *  icon layer since backend #632), the other station modes (`-other`:
+ *  tram/ferry/lifts/bus stations — rail/metro always draw in their own
+ *  layer) and the bus stops (z16+). `stations-label` is the pre-#632 name
+ *  layer — still claimed so a tap on a station name opens the place
+ *  whichever backend is deployed. */
 export const TRANSPORT_PRESENCE_LAYERS = [
   `${PRESENCE_TRANSPORT}stations`,
+  `${PRESENCE_TRANSPORT}stations-other`,
   `${PRESENCE_TRANSPORT}stops`,
   `${PRESENCE_TRANSPORT}stations-label`,
 ] as const;

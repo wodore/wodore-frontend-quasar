@@ -136,6 +136,7 @@ describe('derived interactive layers', () => {
     // own layer; the pre-#632 name layers stay claimed (inert once absent).
     expect([...TRANSPORT_PRESENCE_LAYERS]).toEqual([
       'wd-basemap-transit-stations',
+      'wd-basemap-transit-stations-other',
       'wd-basemap-transit-stops',
       'wd-basemap-transit-stations-label',
     ]);
