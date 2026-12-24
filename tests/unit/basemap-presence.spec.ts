@@ -305,6 +305,34 @@ describe('presence families ↔ clickable presence claims', () => {
   });
 });
 
+// ── Backend #632 layer grammar ──────────────────────────────────────────
+// #632 moved the presence names into the icon layers, split every POI
+// family into a high band (`-icons`) and a low band under the street
+// labels (`-minor-icons`), and gave the bus stops their own layer. The
+// selection claims the new ids AND keeps the pre-#632 name layers claimed,
+// so a tap on a passive POI opens the place whichever backend is deployed
+// (a claim for a layer the applied style lacks is inert).
+describe('presence click claims across the #632 layer grammar', () => {
+  it('claims the minor band of every POI family and the accommodations presence', () => {
+    const claimed = [
+      ...AMENITY_PRESENCE_LAYERS.map(({ layer }) => layer),
+      ...ACCOMMODATIONS_PRESENCE_LAYERS,
+    ];
+    for (const family of [...AMENITY_PRESENCE_FAMILIES, 'accommodations']) {
+      expect(claimed).toContain(`wd-basemap-${family}-icons`);
+      expect(claimed).toContain(`wd-basemap-${family}-minor-icons`);
+      // the pre-#632 names — still served by older backends
+      expect(claimed).toContain(`wd-basemap-${family}-labels`);
+    }
+  });
+
+  it('claims the bus stops next to the stations and keeps the station names', () => {
+    expect(TRANSPORT_PRESENCE_LAYERS).toContain('wd-basemap-transit-stops');
+    expect(TRANSPORT_PRESENCE_LAYERS).toContain('wd-basemap-transit-stations');
+    expect(TRANSPORT_PRESENCE_LAYERS).toContain('wd-basemap-transit-stations-label');
+  });
+});
+
 // ── POI families (backend map-style-templates D5) ─────────────────────────
 // The tier-A amenity overlays' passive presence: the shared `poi-presence`
 // block — a selection plate, mono icons (floor z12) and names (z15) under

@@ -264,12 +264,14 @@ async function captureView(page, { pass, scene, zoom, device, file, boot }) {
     console.log(
       `${asserted ? 'ok ' : 'BAD'} ${pass.padEnd(26)} ${scene.padEnd(11)} z${String(zoom).padEnd(2)} ${device.padEnd(7)} ${Date.now() - started}ms`
     );
+    return true;
   } catch (err) {
     const reason = String(err && err.message ? err.message : err).split('\n')[0];
     failures.push({ file, reason });
     console.log(
       `ERR ${pass.padEnd(26)} ${scene.padEnd(11)} z${String(zoom).padEnd(2)} ${device.padEnd(7)} ${reason}`
     );
+    return false;
   }
 }
 
@@ -277,7 +279,7 @@ async function captureView(page, { pass, scene, zoom, device, file, boot }) {
 async function dumpLayers(page, file) {
   const layers = await page.evaluate(() => {
     const m = window.__wodoreMap;
-    const style = m.getStyle();
+    const style = m.getStyle() || { layers: [], sources: {}, sprite: [] };
     const L = l => l.layout || {};
     const pick = l => ({
       id: l.id,
@@ -313,7 +315,7 @@ async function dumpLayers(page, file) {
         ) ||
         id(l).startsWith('transport-stops'));
     return {
-      styleName: style.name,
+      styleName: (style && style.name) || '',
       sprites: (style.sprite || []).map(s => (typeof s === 'string' ? s : `${s.id} → ${s.url}`)),
       sources: Object.fromEntries(
         Object.entries(style.sources)
@@ -413,17 +415,32 @@ for (const device of DEVICES) {
     const dir = `${OUT}/${pass}`;
     mkdirSync(dir, { recursive: true });
     const first = SCENES[sceneKeys[0]];
-    const page = await openPage(context, ZOOMS[0], first.lat, first.lng, overlayPass(pass));
+    let page = await openPage(context, ZOOMS[0], first.lat, first.lng, overlayPass(pass));
     let booted = false;
     for (const scene of sceneKeys) {
       mkdirSync(`${dir}/${scene}`, { recursive: true });
       for (const zoom of ZOOMS) {
         const file = `${dir}/${scene}/z${String(zoom).padStart(2, '0')}-${device}.png`;
-        await captureView(page, { pass, scene, zoom, device, file, boot: !booted });
+        const ok = await captureView(page, { pass, scene, zoom, device, file, boot: !booted });
         booted = true;
+        if (!ok) {
+          // A frame that never went idle (a style reload mid-run, a source
+          // stuck loading) leaves the page unreliable — reboot on the next
+          // view instead of chaining timeouts.
+          await page.close().catch(() => {});
+          const next = SCENES[scene];
+          page = await openPage(context, zoom, next.lat, next.lng, overlayPass(pass));
+          booted = false;
+        }
       }
     }
-    await dumpLayers(page, `${OUT}/layers-${device}-${pass}.json`);
+    try {
+      await dumpLayers(page, `${OUT}/layers-${device}-${pass}.json`);
+    } catch (err) {
+      console.log(
+        `WARN layers dump failed: ${String(err && err.message ? err.message : err).split('\n')[0]}`
+      );
+    }
     await page.close();
     await context.close();
   }

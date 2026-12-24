@@ -131,12 +131,17 @@ describe('derived interactive layers', () => {
 
   it('presence ids follow the ONE naming source (legacy transit- alias included)', () => {
     // Derived from presenceLayerPrefix — a rename there follows here.
+    // Backend #632: names live in the icon layers, every POI family has a
+    // low band (`-minor-icons`) under the street labels, bus stops got their
+    // own layer; the pre-#632 name layers stay claimed (inert once absent).
     expect([...TRANSPORT_PRESENCE_LAYERS]).toEqual([
       'wd-basemap-transit-stations',
+      'wd-basemap-transit-stops',
       'wd-basemap-transit-stations-label',
     ]);
     expect([...ACCOMMODATIONS_PRESENCE_LAYERS]).toEqual([
       'wd-basemap-accommodations-icons',
+      'wd-basemap-accommodations-minor-icons',
       'wd-basemap-accommodations-labels',
     ]);
   });
@@ -261,23 +266,30 @@ describe('amenity POI presence claims (backend map-style-templates D5)', () => {
     }));
   const presenceIds = AMENITY_PRESENCE_LAYERS.map(({ layer }) => layer);
 
-  it("names every family's block from the ONE naming source — icons + labels under one floor", () => {
+  it("names every family's block from the ONE naming source — icons + the minor band + the pre-#632 labels under one floor", () => {
     expect([...AMENITY_PRESENCE.keys()]).toEqual([
       'restaurant',
       'health_and_emergency',
       'outdoor_services',
     ]);
-    // the backend composes `wd-basemap-{{layer.family}}-{icons,labels}` — no alias
+    // the backend composes `wd-basemap-{{layer.family}}-{icons,minor-icons,labels}` — no alias
     expect(AMENITY_PRESENCE.get('health_and_emergency')).toEqual({
-      layers: ['wd-basemap-health_and_emergency-icons', 'wd-basemap-health_and_emergency-labels'],
+      layers: [
+        'wd-basemap-health_and_emergency-icons',
+        'wd-basemap-health_and_emergency-minor-icons',
+        'wd-basemap-health_and_emergency-labels',
+      ],
       iconFloor: 12,
     });
     expect(AMENITY_PRESENCE_LAYERS.map(({ layer }) => layer)).toEqual([
       'wd-basemap-restaurant-icons',
+      'wd-basemap-restaurant-minor-icons',
       'wd-basemap-restaurant-labels',
       'wd-basemap-health_and_emergency-icons',
+      'wd-basemap-health_and_emergency-minor-icons',
       'wd-basemap-health_and_emergency-labels',
       'wd-basemap-outdoor_services-icons',
+      'wd-basemap-outdoor_services-minor-icons',
       'wd-basemap-outdoor_services-labels',
     ]);
     // the backend icon floor (`POI_PRESENCE_ICON_FLOOR`); the claim sits one below it
