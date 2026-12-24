@@ -86,6 +86,7 @@ const LANG = opt('lang', 'en');
 const SHEET = flag('sheet');
 const MAPY = flag('mapy');
 const SETTLE_MS = Number(opt('settle', '2500'));
+const BOOT_SETTLE_MS = Number(opt('boot-settle', '6000'));
 
 if (!BASE.startsWith('http')) {
   console.error('poi-screens: --base must be an http(s) origin');
@@ -127,14 +128,23 @@ const DEVICE_SPECS = {
   desktop: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 },
 };
 
-// ── storage presets (the app persists its map state in localStorage via
-//    Capacitor Preferences — values are JSON-encoded strings) ───────────
+// ── storage presets ─────────────────────────────────────────────────────
+// The map stores persist through Capacitor Preferences, whose web driver
+// keeps every key under `CapacitorStorage.<key>` with the JSON text of the
+// value (services/storage.ts mirrors that into a memory cache at boot). A
+// plain `localStorage.setItem('overlays', …)` is invisible to the app —
+// the first overlay/theme presets of this script were silently ignored.
 const overlayPass = pass => (pass === 'none' ? [] : pass.split('+').filter(Boolean));
 
+// NOTE: addInitScript serializes this function into the page — it must not
+// reference anything from this module (the first version closed over
+// STORAGE_PREFIX and threw a ReferenceError in the page, silently applying
+// no preset at all). Keep the prefix literal inline.
 function initScript({ overlays, basemap, dark, lang }) {
-  const set = (k, v) => window.localStorage.setItem(k, JSON.stringify(v));
-  // 'overlays' holds one {name, active, show} per catalog overlay; the
-  // store adopts the persisted flags on its FIRST catalog application.
+  const set = (k, v) => window.localStorage.setItem('CapacitorStorage.' + k, JSON.stringify(v));
+  // 'overlays' holds one {name (= catalog slug), active, show} per catalog
+  // overlay; the store adopts the persisted flags on its FIRST catalog
+  // application (anything not listed stays inactive).
   set(
     'overlays',
     overlays.map(name => ({ name, active: true, show: true }))
@@ -142,7 +152,8 @@ function initScript({ overlays, basemap, dark, lang }) {
   if (basemap) set('basemapName', basemap);
   let settings;
   try {
-    settings = JSON.parse(window.localStorage.getItem('wodore:userSettings') || '{}') || {};
+    settings =
+      JSON.parse(window.localStorage.getItem('CapacitorStorage.wodore:userSettings') || '{}') || {};
   } catch {
     settings = {};
   }
@@ -175,7 +186,7 @@ const failures = [];
 const captures = [];
 
 /** Boot the app once per page (deep link = the first view of the pass). */
-async function openPage(context, zoom, lat, lng) {
+async function openPage(context, zoom, lat, lng, overlays) {
   const page = await context.newPage();
   // ?gpuTier=3 forces the vector path: headless Chromium reports a
   // SwiftShader (software) GPU, the app's GPU-tier detection then picks
@@ -191,6 +202,20 @@ async function openPage(context, zoom, lat, lng) {
   // brand splash, not the map (the first smoke run did exactly that).
   // __wodoreMap is the dev-only map handle (WdMapView, QUASAR_DEV).
   await page.waitForFunction(IDLE, null, { timeout: 60_000, polling: 250 });
+  if (overlays.length) {
+    // Overlay passes: the catalog arrives AFTER the first idle, the active
+    // overlays' style documents are fetched and spliced in a beat later —
+    // wait until every requested overlay's layers exist, then for idle again.
+    await page.waitForFunction(
+      slugs => slugs.every(s => window.__wodoreMap.getStyle().layers.some(l => l.id === `wd-${s}`)),
+      overlays,
+      { timeout: 60_000, polling: 250 }
+    );
+    await page.waitForFunction(IDLE, null, { timeout: 60_000, polling: 250 });
+  }
+  // Sprites, fonts and the catalog-driven restyle land after the first
+  // idle; the boot frame gets a longer settle than the jumpTo frames.
+  await page.waitForTimeout(BOOT_SETTLE_MS);
   return page;
 }
 
@@ -388,7 +413,7 @@ for (const device of DEVICES) {
     const dir = `${OUT}/${pass}`;
     mkdirSync(dir, { recursive: true });
     const first = SCENES[sceneKeys[0]];
-    const page = await openPage(context, ZOOMS[0], first.lat, first.lng);
+    const page = await openPage(context, ZOOMS[0], first.lat, first.lng, overlayPass(pass));
     let booted = false;
     for (const scene of sceneKeys) {
       mkdirSync(`${dir}/${scene}`, { recursive: true });
