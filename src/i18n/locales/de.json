@@ -41,6 +41,7 @@
     "it": "@:lang.italian"
   },
   "menu": {
+    "title": "Menü",
     "select_language": "Sprache auswählen",
     "select_theme": "Farbschema"
   },
@@ -588,7 +589,9 @@
       "copyName": "Stationsname kopieren"
     },
     "cluster": {
-      "count": "{n} Orte",
+      "count": "{n} Ort | {n} Orte",
+      "family": "{n} {family}",
+      "none": "Hier wurden keine Orte gefunden",
       "error": "Orte konnten nicht geladen werden",
       "retry": "Erneut versuchen",
       "members": "Orte im Cluster"

@@ -697,7 +697,12 @@ https://stats.wodore.com` (repeat it in any HTML location that adds
   the content — when the detail closes).
 - ONE camera decision per selection: the click (or the deep link) reveals;
   the legacy deep-link watchers defer to map-opened details
-  (`routeRevealDecision`). Details only — popups never move the map.
+  (`routeRevealDecision`). Details only — popups never move the map, with
+  ONE exception: a picked cluster member passes `reveal: { layerId }` to
+  `selection.open`, the store publishes `revealIntent`, and `WdMapView`
+  reveals once at `memberRevealZoom` (the overlay's all-raw zoom: the last
+  stop of its importance gate, else raw floor + 3, clamp 17) — so the
+  member's icon exists where the map lands.
 - `useActiveDetailEntry` feeds the panel shells' three zone slots
   (title/body/actions); never flatten the zones, never resolve async
   components inside a `computed`.

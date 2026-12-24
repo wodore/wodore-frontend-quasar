@@ -36,6 +36,7 @@
     "it": "@:lang.italian"
   },
   "menu": {
+    "title": "Menu",
     "select_language": "select language",
     "select_theme": "Theme"
   },
@@ -588,7 +589,9 @@
       "copyName": "Copy station name"
     },
     "cluster": {
-      "count": "{n} places",
+      "count": "{n} place | {n} places",
+      "family": "{n} {family}",
+      "none": "No places found here",
       "error": "Places could not be loaded",
       "retry": "Try again",
       "members": "Cluster members"

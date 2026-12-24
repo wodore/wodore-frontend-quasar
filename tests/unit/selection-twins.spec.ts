@@ -17,6 +17,7 @@ import {
   twinForMapLayer,
   twinIsGated,
   mirrorTwinFilter,
+  twinMirrorFilter,
   rememberSelectedTwins,
   selectedTwinsFor,
   type SelectedTwin,
@@ -309,5 +310,26 @@ describe('the remembered twins', () => {
   it('is empty for a map that cannot read a style', () => {
     expect(selectedTwinsFor({})).toEqual([]);
     expect(twinForMapLayer({}, 'wd-huts')).toBeNull();
+  });
+});
+
+describe('twinMirrorFilter — the twin shows a selected place below the icon gate', () => {
+  const COUNT = ['==', ['get', 'count'], 1];
+  const GATE = ['>=', ['get', 'importance'], ['step', ['zoom'], 60, 14, 60, 15, 0]];
+
+  it('drops the zoom importance gate, keeps the raw-place clause', () => {
+    expect(twinMirrorFilter(['all', COUNT, GATE])).toEqual(COUNT);
+  });
+
+  it('keeps every other clause (UI filters) in an all', () => {
+    const ui = ['in', ['get', 'category_identifier'], ['literal', ['groceries.bakery']]];
+    expect(twinMirrorFilter(['all', COUNT, GATE, ui])).toEqual(['all', COUNT, ui]);
+  });
+
+  it('leaves ungated filters untouched', () => {
+    expect(twinMirrorFilter(COUNT)).toBe(COUNT);
+    const plain = ['all', COUNT, ['has', 'name']];
+    expect(twinMirrorFilter(plain)).toBe(plain);
+    expect(twinMirrorFilter(undefined)).toBeUndefined();
   });
 });

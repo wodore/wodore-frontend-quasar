@@ -90,12 +90,19 @@ import {
   clusterTargetFromFeature,
   isClusterLayerId,
   isClusterProps,
+  memberRevealZoom,
   servedTileZoom,
   type ClusterClickContext,
 } from '@selection/cluster-behavior';
 import { amenityClusterEntry } from '@selection/entries/amenity-cluster';
 import { fetchWhatsHere } from '@services/cluster-members';
-import { entryForNearPlace, nearPlaceTarget } from '@selection/near-places';
+import {
+  entryForNearPlace,
+  nearPlaceTarget,
+  overlayLayerIdOfNearPlace,
+  type NearOverlayLayer,
+} from '@selection/near-places';
+import type { NearPlace } from '@services/cluster-members';
 import { useSelectionStore, resolveFromMapItems } from '@stores/map/selection-store';
 
 // MapLibre v6 resolves its web worker via import.meta.url, which breaks under
@@ -189,6 +196,9 @@ void mapCatalogStore.initOverlays();
 // cached tier gives correct constructor values immediately.
 const _cachedGpuTier = storageGet('gpuTier') as { tier: number; gpu?: string | null } | null;
 const initialMapProfile = mapProfileForTier(_cachedGpuTier);
+// maxParallelImageRequests is a MapLibre GLOBAL setter, not a Map option —
+// passing it as an <MglMap> attribute only raised Vue's extraneous-attrs warning.
+setMaxParallelImageRequests(initialMapProfile.maxParallelImageRequests);
 
 // validateStyle: schema validation only in non-production envs
 const validateStyle = getEnv('WODORE_ENV') !== 'production';
@@ -1469,6 +1479,15 @@ function clusterClickContext(map: Map, feature: RenderedFeatureLike): ClusterCli
 // pan / wheel cancels keep working unchanged).
 let whatsHereController: AbortController | null = null;
 
+/** The overlay layer drawing a near row, when it is on the map. */
+function nearOverlayLayer(place: NearPlace): NearOverlayLayer | null {
+  const map = mapRef.map;
+  const layerId = overlayLayerIdOfNearPlace(place);
+  const layer = map && layerId ? map.getLayer(layerId) : undefined;
+  if (!layerId || !layer?.source) return null;
+  return { layerId, source: layer.source, sourceLayer: layer.sourceLayer };
+}
+
 async function whatsHereLookup(lngLat: { lat: number; lng: number }): Promise<void> {
   // Single flight, latest wins: a rapid second tap aborts the first probe.
   if (whatsHereController) whatsHereController.abort();
@@ -1498,7 +1517,7 @@ async function whatsHereLookup(lngLat: { lat: number; lng: number }): Promise<vo
     const anchor = { lat: lngLat.lat, lon: lngLat.lng };
     selectionStore.openFromMap(
       places.map(place => ({
-        target: nearPlaceTarget(place, anchor),
+        target: nearPlaceTarget(place, anchor, nearOverlayLayer(place)),
         entry: entryForNearPlace(place),
       }))
     );
@@ -1609,8 +1628,16 @@ function revealFrame(map: Map, assumeOpen: boolean): RevealFrame {
  *  - `initial`: a deep link / search — centre in the free area;
  *  - `sheet`: the mobile sheet snapped up under the selected place — centre in what is left.
  */
-function revealPlace(map: Map, lngLat: LngLatLike, mode: 'initial' | 'click' | 'sheet'): void {
-  const frame = revealFrame(map, true);
+function revealPlace(
+  map: Map,
+  lngLat: LngLatLike,
+  mode: 'initial' | 'click' | 'sheet',
+  /** `zoom`: also zoom IN to this level (a picked cluster member must land
+   *  where its icon renders); `popup`: the surface that opens is a popup
+   *  — no sheet/card is predicted, the free area is the bare viewport. */
+  opts: { zoom?: number; popup?: boolean } = {}
+): void {
+  const frame = revealFrame(map, !opts.popup);
   const free = freeArea(frame);
   // A map not laid out yet (0×0 canvas) has no free area either — but it
   // can still be centred; only a real viewport without room stops us.
@@ -1624,11 +1651,13 @@ function revealPlace(map: Map, lngLat: LngLatLike, mode: 'initial' | 'click' | '
     return;
   }
   const point = map.project(lngLat);
-  const centred = isMobileView() || mode !== 'click';
+  // A zoom-in the place needs to render is a move in itself: centre it.
+  const zoomsIn = opts.zoom !== undefined && opts.zoom > map.getZoom() + 0.01;
+  const centred = isMobileView() || mode !== 'click' || zoomsIn;
   // A CLICK that finds the place revealed already leaves the map alone —
   // on mobile too (deep links and the sheet re-reveal always centre).
   const target = centred
-    ? mode === 'click' && isRevealed(point, frame)
+    ? mode === 'click' && !zoomsIn && isRevealed(point, frame)
       ? null
       : freeAreaCenter(frame)
     : nudgedPoint(point, frame); // null when revealed already
@@ -1641,7 +1670,7 @@ function revealPlace(map: Map, lngLat: LngLatLike, mode: 'initial' | 'click' | '
     lngLat,
     target,
     centred,
-    revealZoom(map.getZoom(), MIN_FLY_ZOOM, INITIAL_ZOOM),
+    zoomsIn ? (opts.zoom as number) : revealZoom(map.getZoom(), MIN_FLY_ZOOM, INITIAL_ZOOM),
     mode === 'sheet' ? SHEET_REVEAL_DURATION : FLY_DURATION,
     frame
   );
@@ -1736,6 +1765,44 @@ watch(
   }
 );
 
+// A popup open that also wants the camera (a picked cluster member): the
+// ONE reveal of that selection — the member's place, at the zoom where the
+// overlay draws every place individually (so its icon + ring exist).
+watch(
+  () => selectionStore.revealIntent,
+  intent => {
+    const map = mapRef.map;
+    if (!intent || !map) return;
+    const rawLayer = map.getLayer(intent.layerId);
+    const zoom = memberRevealZoom({
+      current: map.getZoom(),
+      rawMinzoom: rawLayer?.minzoom,
+      rawFilter: rawLayer ? map.getFilter(intent.layerId) : undefined,
+      clusterMaxZoom: clusterMaxZoomOfLayer(map, intent.layerId),
+    });
+    revealPlace(map, [intent.location.lon, intent.location.lat], 'click', {
+      zoom,
+      popup: true,
+    });
+    revealedByClick = intent.id;
+  }
+);
+
+/** `cluster_max_zoom` of the tile URL behind a layer's source (null unknown). */
+function clusterMaxZoomOfLayer(map: Map, layerId: string): number | null {
+  try {
+    const sourceId = (map.getLayer(layerId) as { source?: string } | undefined)?.source;
+    const tiles = (map.getStyle()?.sources?.[sourceId ?? ''] as { tiles?: unknown } | undefined)
+      ?.tiles;
+    const url = Array.isArray(tiles) && typeof tiles[0] === 'string' ? tiles[0] : null;
+    const raw = clusterParamsFromTilesUrl(url).cluster_max_zoom;
+    const n = raw === undefined ? NaN : Number(raw);
+    return Number.isFinite(n) ? n : null;
+  } catch {
+    return null;
+  }
+}
+
 // The base padding returns when the detail closes — WITHOUT moving the
 // content: ease to the location currently at the canvas centre with zero
 // padding. (A bare setPadding would jump by half the padding; a leftover
@@ -1744,7 +1811,9 @@ watch(
   () => selectionStore.mode,
   (mode, was) => {
     const map = mapRef.map;
-    if (was !== 'detail' || mode === 'detail' || !map) return;
+    // (a popup reveal — picked cluster member — pads the same way)
+    if (was === 'closed' || mode === 'detail' || (was === 'popup' && mode === 'popup') || !map)
+      return;
     const padding = map.getPadding();
     if (!padding.top && !padding.right && !padding.bottom && !padding.left) return;
     const bounds = map.getCanvas().getBoundingClientRect();
@@ -2415,7 +2484,6 @@ function onMapStyledata(e: MglEvent<'styledata'>) {
         :pixel-ratio="initialMapProfile.pixelRatio"
         :fade-duration="initialMapProfile.fadeDuration"
         :max-tile-cache-size="initialMapProfile.maxTileCacheSize"
-        :max-parallel-image-requests="initialMapProfile.maxParallelImageRequests"
       >
         <!-- ── Map controls (v2 clean layout) ──────────────────────────── -->
         <!-- Overlay strip lives OUTSIDE the maplibre-only subtree (after
