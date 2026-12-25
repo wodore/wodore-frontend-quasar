@@ -136,13 +136,18 @@ describe('derived interactive layers', () => {
     // own layer; the pre-#632 name layers stay claimed (inert once absent).
     expect([...TRANSPORT_PRESENCE_LAYERS]).toEqual([
       'wd-basemap-transit-stations',
+      'wd-basemap-transit-stations-hover',
       'wd-basemap-transit-stations-other',
+      'wd-basemap-transit-stations-other-hover',
       'wd-basemap-transit-stops',
+      'wd-basemap-transit-stops-hover',
       'wd-basemap-transit-stations-label',
     ]);
     expect([...ACCOMMODATIONS_PRESENCE_LAYERS]).toEqual([
       'wd-basemap-accommodations-icons',
+      'wd-basemap-accommodations-hover',
       'wd-basemap-accommodations-minor-icons',
+      'wd-basemap-accommodations-minor-hover',
       'wd-basemap-accommodations-labels',
     ]);
   });
@@ -192,8 +197,12 @@ describe('derived interactive layers', () => {
     try {
       const layers = derivedInteractiveLayers();
       // the overlays' own symbol layers first, each at its tier floor …
+      // … each with its hover plate (backend #632) at the same floor
       expect(layers.slice(0, AMENITY_LAYERS.length)).toEqual(
-        AMENITY_SUBTREES.map(({ subtree, minZoom }) => ({ id: `wd-${subtree}`, minZoom }))
+        AMENITY_SUBTREES.flatMap(({ subtree, minZoom }) => [
+          { id: `wd-${subtree}`, minZoom },
+          { id: `wd-${subtree}-hover`, minZoom },
+        ])
       );
       // spot-check the three tiers (backend importance bands)
       expect(layers.find(l => l.id === 'wd-restaurant')).toEqual({
@@ -267,7 +276,7 @@ describe('amenity POI presence claims (backend map-style-templates D5)', () => {
     }));
   const presenceIds = AMENITY_PRESENCE_LAYERS.map(({ layer }) => layer);
 
-  it("names every family's block from the ONE naming source — icons + the minor band + the pre-#632 labels under one floor", () => {
+  it("names every family's block from the ONE naming source — icons, hover plates, the minor band and the pre-#632 labels under one floor", () => {
     expect([...AMENITY_PRESENCE.keys()]).toEqual([
       'restaurant',
       'health_and_emergency',
@@ -277,20 +286,28 @@ describe('amenity POI presence claims (backend map-style-templates D5)', () => {
     expect(AMENITY_PRESENCE.get('health_and_emergency')).toEqual({
       layers: [
         'wd-basemap-health_and_emergency-icons',
+        'wd-basemap-health_and_emergency-hover',
         'wd-basemap-health_and_emergency-minor-icons',
+        'wd-basemap-health_and_emergency-minor-hover',
         'wd-basemap-health_and_emergency-labels',
       ],
       iconFloor: 12,
     });
     expect(AMENITY_PRESENCE_LAYERS.map(({ layer }) => layer)).toEqual([
       'wd-basemap-restaurant-icons',
+      'wd-basemap-restaurant-hover',
       'wd-basemap-restaurant-minor-icons',
+      'wd-basemap-restaurant-minor-hover',
       'wd-basemap-restaurant-labels',
       'wd-basemap-health_and_emergency-icons',
+      'wd-basemap-health_and_emergency-hover',
       'wd-basemap-health_and_emergency-minor-icons',
+      'wd-basemap-health_and_emergency-minor-hover',
       'wd-basemap-health_and_emergency-labels',
       'wd-basemap-outdoor_services-icons',
+      'wd-basemap-outdoor_services-hover',
       'wd-basemap-outdoor_services-minor-icons',
+      'wd-basemap-outdoor_services-minor-hover',
       'wd-basemap-outdoor_services-labels',
     ]);
     // the backend icon floor (`POI_PRESENCE_ICON_FLOOR`); the claim sits one below it
