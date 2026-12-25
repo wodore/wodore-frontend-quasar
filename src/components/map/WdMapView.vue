@@ -86,6 +86,7 @@ import { targetsFromFeatures, type RenderedFeatureLike } from '@selection/props-
 import {
   CLUSTER_ZOOM_STEP,
   clusterClickAction,
+  builtTileZoom,
   clusterCountOf,
   clusterParamsFromTilesUrl,
   clusterTargetFromFeature,
@@ -1495,7 +1496,12 @@ function clusterClickContext(map: Map, feature: RenderedFeatureLike): ClusterCli
       // style not readable (mid-swap) — floor(zoom) is still a sane grid
     }
   }
-  return { tileZoom: servedTileZoom(map.getZoom(), sourceMaxZoom), nearParams };
+  // The grid the near endpoint must snap to is the one the clicked
+  // feature's tile was BUILT for (an overzoomed ancestor), not the
+  // camera's — see builtTileZoom.
+  const cameraZoom = servedTileZoom(map.getZoom(), sourceMaxZoom);
+  const built = builtTileZoom(feature);
+  return { tileZoom: built === null ? cameraZoom : Math.min(built, cameraZoom), nearParams };
 }
 
 // ── What's here (2026-11): deliberate gesture → proximity lookup ─────

@@ -41,6 +41,22 @@ export function servedTileZoom(zoom: number, sourceMaxZoom?: number): number {
   return Math.min(z, Math.max(0, Math.floor(sourceMaxZoom)));
 }
 
+/**
+ * The zoom of the tile a queried feature was RENDERED from: MapLibre
+ * attaches `tile: {z, x, y}` to `queryRenderedFeatures` results, and an
+ * overzoomed source serves an ANCESTOR tile (a z13.05 camera renders the
+ * z12-built cluster of a `maxzoom`-capped source). The near endpoint must
+ * snap to that grid, not the camera's — else it recomputes a different
+ * cell and lists the wrong members (owner report: "9 places" over 2
+ * rows). Null when the feature carries no usable tile (fallback
+ * renderer, geojson sources with fractional zooms are floored).
+ */
+export function builtTileZoom(feature: unknown): number | null {
+  const tile = (feature as { tile?: { z?: unknown } } | null | undefined)?.tile;
+  const z = tile && typeof tile === 'object' ? tile.z : undefined;
+  return typeof z === 'number' && Number.isFinite(z) ? Math.max(0, Math.floor(z)) : null;
+}
+
 /** Cluster-shaping tile-URL params the near endpoint accepts in cluster
  *  mode (forwarded verbatim so the grid snap sees the SAME cluster
  *  configuration the tiles were built with). */
