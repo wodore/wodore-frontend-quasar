@@ -47,6 +47,64 @@ export interface TapQueryMap {
    *  layer's layout through these properties when it builds the layer);
    *  `undefined` when none is set. */
   getLayoutProperty(id: string, name: string): unknown;
+  /** A feature's state entry (MapLibre `map.getFeatureState`) — the
+   *  hover plates' visibility lives in `hovered`; `null`/`undefined` when
+   *  the feature carries no state. */
+  getFeatureState(
+    target: { source?: string; sourceLayer?: string; id?: unknown },
+    state: string
+  ): FeatureStateLike;
+}
+
+/** A feature-state snapshot as the tap pipeline reads it. */
+export type FeatureStateLike = Partial<Record<string, unknown>> | null | undefined;
+
+/** One `queryRenderedFeatures` hit, as the tap pipeline reads it. */
+export interface TapHitLike {
+  layer?: { id?: string } | null;
+  source?: string;
+  sourceLayer?: string;
+  id?: unknown;
+}
+
+/** Hover-plate layer id suffix (backend #632: `*-hover`, the white plate
+ *  under a pointed icon — paint opacity 0 unless the feature is hovered). */
+export const HOVER_PLATE_SUFFIX = '-hover';
+export function isHoverPlateLayerId(id: string | undefined | null): boolean {
+  return typeof id === 'string' && id.endsWith(HOVER_PLATE_SUFFIX);
+}
+
+/**
+ * The tap hits that are VISIBLE: a hit from a hover-plate layer counts
+ * only while its feature is hovered. A plate's paint is opacity 0 at
+ * rest, yet `queryRenderedFeatures` answers with its geometry — without
+ * this an unrendered place (a bus stop at z12, whose plate exists at
+ * every zoom) is tappable out of nothing (owner 2026-12-25: "I can click
+ * stuff which is not visible"). Invisible geometry stays reachable
+ * through the deliberate gesture only (right-click / long-press → what's
+ * here). Hits that carry no layer (fallback renderer, tests) pass.
+ */
+export function visibleTapHits<T extends TapHitLike>(map: TapQueryMap, hits: readonly T[]): T[] {
+  // A plain loop, not filter: the stubs (and the fallback renderer) hand
+  // over sparse arrays / bare entries, and every hit without a plate id
+  // must survive — `filter` would drop the holes.
+  const visible: T[] = [];
+  for (const hit of hits) {
+    if (!isHoverPlateLayerId(hit?.layer?.id)) {
+      visible.push(hit);
+      continue;
+    }
+    try {
+      const state = map.getFeatureState(
+        { source: hit.source, sourceLayer: hit.sourceLayer, id: hit.id },
+        'hovered'
+      );
+      if (state?.hovered === true) visible.push(hit);
+    } catch {
+      // style mid-swap — nothing is shown
+    }
+  }
+  return visible;
 }
 
 /** A registry entry's compiled claim: gate + target-building data. */
@@ -138,7 +196,12 @@ export function tapTargetsInteractiveLayer(
   const ids = interactiveLayerIdsNow(map, layers);
   if (ids.length === 0) return false;
   try {
-    return map.queryRenderedFeatures([x, y], { layers: ids }).length > 0;
+    return (
+      visibleTapHits(
+        map,
+        map.queryRenderedFeatures([x, y], { layers: ids }) as readonly TapHitLike[]
+      ).length > 0
+    );
   } catch {
     // Style not loaded / mid-basemap-switch — treat as empty map
     return false;
