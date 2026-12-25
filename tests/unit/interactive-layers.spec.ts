@@ -5,6 +5,8 @@ import {
   derivedInteractiveLayers,
   interactiveLayerIdsNow,
   tapTargetsInteractiveLayer,
+  visibleTapHits,
+  type TapHitLike,
   type TapQueryMap,
 } from '@stores/map/utils/interactive-layers';
 import { MIN_HUT_CLICK_ZOOM } from '@stores/map/utils/map-constants';
@@ -39,12 +41,20 @@ function stubMap(opts: {
   layers: string[];
   hits?: number;
   hidden?: string[];
+  /** The hits `queryRenderedFeatures` answers with (default: `hits`
+   *  empty slots — layers without a layer object pass every filter). */
+  hitsWith?: TapHitLike[];
+  /** Feature ids whose `hovered` state is true. */
+  hovered?: unknown[];
 }): TapQueryMap {
   return {
     getZoom: () => opts.zoom,
     getLayer: (id: string) => (opts.layers.includes(id) ? ({ id } as StyleLayer) : undefined),
     getLayoutProperty: (id: string) => ((opts.hidden ?? []).includes(id) ? 'none' : undefined),
-    queryRenderedFeatures: vi.fn(() => new Array(opts.hits ?? 0)),
+    queryRenderedFeatures: vi.fn(() => opts.hitsWith ?? new Array(opts.hits ?? 0)),
+    getFeatureState: vi.fn((target: { id?: unknown }) => ({
+      hovered: (opts.hovered ?? []).includes(target.id),
+    })),
   };
 }
 
@@ -500,5 +510,61 @@ describe('interactiveLayerIdsNow', () => {
       hidden: ['wd-accommodations'],
     });
     expect(interactiveLayerIdsNow(map, LAYERS)).toEqual(['wd-huts']);
+  });
+});
+
+// ── Invisible geometry is not tappable ───────────────────────────────────
+// Hover plates (`*-hover`, backend #632) are circle layers whose paint is
+// opacity 0 unless the feature is hovered, yet queryRenderedFeatures
+// answers with their geometry at every zoom. Owner 2026-12-25: a plain tap
+// opened "Brig, Weri" (a bus stop) out of nothing at z12.78 — a plate hit
+// counts only while the feature is hovered; invisible places stay reachable
+// through right-click / long-press ("what's here") only.
+describe('visibleTapHits', () => {
+  const plate = (id: string, layer: string): TapHitLike => ({
+    layer: { id: layer },
+    source: 'wd-basemap-transitland-stops',
+    sourceLayer: 'stops',
+    id,
+  });
+
+  it('drops hover-plate hits whose feature is not hovered and keeps hovered ones', () => {
+    const map = stubMap({ zoom: 12.8, layers: [], hitsWith: [], hovered: ['weri'] });
+    const hits = [
+      plate('weri', 'wd-basemap-transit-stops-hover'),
+      plate('other', 'wd-basemap-transit-stops-hover'),
+      plate('s1', 'wd-basemap-transit-stations'),
+    ];
+    expect(visibleTapHits(map, hits).map(h => h.id)).toEqual(['weri', 's1']);
+  });
+
+  it('passes icon-layer hits and hits without a layer object (fallback renderer, stubs)', () => {
+    const map = stubMap({ zoom: 15, layers: [], hitsWith: [] });
+    expect(
+      visibleTapHits(map, [{ layer: { id: 'wd-groceries' }, id: 'a' }, {} as TapHitLike])
+    ).toHaveLength(2);
+  });
+
+  it('keeps the tap guard honest: an unhovered plate does not make the map interactive there', () => {
+    setDefaultRegistry(createRegistry([accommodationEntry]));
+    try {
+      const ids = derivedInteractiveLayers().map(l => l.id);
+      const unhovered = stubMap({
+        zoom: 12.8,
+        layers: ids,
+        hitsWith: [plate('x', 'wd-basemap-accommodations-hover')],
+        hovered: [],
+      });
+      const hovered = stubMap({
+        zoom: 12.8,
+        layers: ids,
+        hitsWith: [plate('x', 'wd-basemap-accommodations-hover')],
+        hovered: ['x'],
+      });
+      expect(tapTargetsInteractiveLayer(unhovered, 10, 10)).toBe(false);
+      expect(tapTargetsInteractiveLayer(hovered, 10, 10)).toBe(true);
+    } finally {
+      setDefaultRegistry(createRegistry([]));
+    }
   });
 });
