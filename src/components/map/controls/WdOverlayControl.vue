@@ -800,6 +800,9 @@ const miniLayers = computed(() => {
 // LINGER_MS before dropping away — switch it back on inside the window and
 // it simply stays (no accidental-loss moment, no hunt through the list).
 const LINGER_MS = 6000;
+/** Hover delay before a collapsed chip's name tooltip appears (long enough
+ *  that a passing pointer over the rail never flickers a label). */
+const OVERLAY_TOOLTIP_DELAY_MS = 450;
 const lingeringSlugs = ref(new Set<string>());
 const lingerTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -2390,6 +2393,19 @@ onBeforeUnmount(() => {
                     </svg>
                   </span>
                 </span>
+                <!-- Collapsed box: the chip has no label — name it on hover,
+                     after a short delay, to the LEFT of the chip (the box sits
+                     on the map's right edge). On the ROW: the icon span takes
+                     no pointer events. Expanded rows show the label inline. -->
+                <q-tooltip
+                  v-if="!expanded"
+                  :delay="OVERLAY_TOOLTIP_DELAY_MS"
+                  anchor="top left"
+                  self="top right"
+                  :offset="[0, 4]"
+                  class="wd-ovl__chip-tooltip"
+                  >{{ item.label }}</q-tooltip
+                >
               </div>
               <!-- ONE separator under the group rows: the title sits ON the
                line; the mini box shows the line only (label hidden). -->
@@ -2515,6 +2531,19 @@ onBeforeUnmount(() => {
                     </svg>
                   </span>
                 </span>
+                <!-- Collapsed box: the chip has no label — name it on hover,
+                     after a short delay, to the LEFT of the chip (the box sits
+                     on the map's right edge). On the ROW: the icon span takes
+                     no pointer events. Expanded rows show the label inline. -->
+                <q-tooltip
+                  v-if="!expanded"
+                  :delay="OVERLAY_TOOLTIP_DELAY_MS"
+                  anchor="top left"
+                  self="top right"
+                  :offset="[0, 4]"
+                  class="wd-ovl__chip-tooltip"
+                  >{{ item.label }}</q-tooltip
+                >
               </div>
             </TransitionGroup>
             <!-- Insertion marker: a real dashed line pinned to the target
