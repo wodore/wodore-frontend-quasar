@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   MEMBER_REVEAL_MAX_ZOOM,
+  builtTileZoom,
   clusterHeaderCount,
   clusterSkeletonRows,
   importanceGateAllRawZoom,
@@ -99,5 +100,29 @@ describe("memberFlyTarget (where a picked member's one camera move goes)", () =>
       location: ANCHOR,
       exact: false,
     });
+  });
+});
+
+// ── The grid a cluster click snaps to ────────────────────────────────────
+// MapLibre attaches the rendering tile to queried features; an overzoomed
+// source serves an ANCESTOR tile, and the near endpoint must snap to the
+// grid that tile was built for (owner report: a "9 places" cluster whose
+// cell, recomputed at the camera zoom, held 2).
+describe('builtTileZoom', () => {
+  it('is the zoom of the tile the feature was rendered from', () => {
+    expect(builtTileZoom({ tile: { z: 12, x: 2132, y: 1454 } })).toBe(12);
+    expect(builtTileZoom({ tile: { z: 13.0, x: 1, y: 1 } })).toBe(13);
+  });
+
+  it('floors fractional tile zooms (geojson sources) and never goes below 0', () => {
+    expect(builtTileZoom({ tile: { z: 12.75, x: 0, y: 0 } })).toBe(12);
+    expect(builtTileZoom({ tile: { z: -0.5, x: 0, y: 0 } })).toBe(0);
+  });
+
+  it('is null without a usable tile (fallback renderer, plain features)', () => {
+    expect(builtTileZoom({})).toBeNull();
+    expect(builtTileZoom({ tile: undefined })).toBeNull();
+    expect(builtTileZoom({ tile: { z: '12' } })).toBeNull();
+    expect(builtTileZoom(null)).toBeNull();
   });
 });
