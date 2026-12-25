@@ -48,7 +48,7 @@ describe('fetchClusterMembers (cluster mode: exact tile-grid snap)', () => {
     expect(url.searchParams.get('category_tree')).toBe('restaurant');
     expect(url.searchParams.get('limit')).toBe('3');
     expect(url.searchParams.get('fields')).toBe(
-      'slug,name,importance,category_identifier,color,parent_color,elevation'
+      'slug,name,importance,category_identifier,color,parent_color,elevation,lat,lon,location'
     );
     expect(url.searchParams.get('lang')).toBeTruthy();
     // proximity-mode params are NOT sent in cluster mode
@@ -141,6 +141,33 @@ describe('fetchClusterMembers (cluster mode: exact tile-grid snap)', () => {
         elevation: null,
         identifier: 'accommodation.bhotel',
       },
+    ]);
+  });
+
+  it('carries a row coordinates (backend #632 `location`, or a top-level lat/lon pair)', async () => {
+    responseBody = JSON.stringify({
+      data: [
+        { slug: 'a-1', name: 'A', location: { lat: 46.2233965, lon: 7.3016451 } },
+        { slug: 'b-1', name: 'B', lat: 46.2, lon: 7.3 },
+        { slug: 'c-1', name: 'C' },
+        { slug: 'd-1', name: 'D', location: { lat: '46.2', lon: 7.3 } },
+        { slug: 'e-1', name: 'E', lat: 46.2 },
+      ],
+      count: 5,
+    });
+    const result = await fetchClusterMembers({
+      subtree: 'restaurant',
+      lat: 46.5,
+      lon: 8.0,
+      tileZoom: 8,
+      count: 5,
+    });
+    expect(result.places.map(p => p.location)).toEqual([
+      { lat: 46.2233965, lon: 7.3016451 },
+      { lat: 46.2, lon: 7.3 },
+      undefined, // a backend before #632: no coordinates on the row
+      undefined, // non-numeric coordinates are no coordinates
+      undefined, // a half pair
     ]);
   });
 });

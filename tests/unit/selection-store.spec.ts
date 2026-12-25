@@ -561,6 +561,71 @@ describe('selection store state machine', () => {
     ]);
     expect(store.highlightTargets.map(t => t.id)).toEqual(['solo']);
   });
+
+  // ── a picked cluster member: ONE camera move, at or after the open ──
+  describe('a picked cluster member (owner 2026-12-24)', () => {
+    const ANCHOR = { lat: 46.2304, lon: 7.3516 };
+    const OWN = { lat: 46.2317698, lon: 7.3520982 };
+    const member = (location: { lat: number; lon: number }) => ({
+      ...target('delision', {
+        featureRef: { engine: 'maplibre', handle: { source: 'wd-groceries', id: 'delision' } },
+      }),
+      location,
+    });
+
+    it('open({ reveal }) publishes the intent for the opened target (the near row named the position)', async () => {
+      await router.push('/');
+      const store = instantiate(pinia, router);
+      expect(store.revealIntent).toBeNull();
+      await store.open(member(OWN), {
+        via: 'map',
+        entry: popupOnly,
+        reveal: { layerId: 'wd-groceries' },
+      });
+      expect(store.revealIntent).toMatchObject({
+        id: 'delision',
+        location: OWN,
+        layerId: 'wd-groceries',
+      });
+    });
+
+    it('revealPopup publishes the ONE reveal of a popup that opened at the cluster anchor — nothing without (or on another) popup', async () => {
+      await router.push('/');
+      const store = instantiate(pinia, router);
+      store.revealPopup('delision', OWN, 'wd-groceries');
+      expect(store.revealIntent).toBeNull();
+      await store.open(member(ANCHOR), { via: 'map', entry: popupOnly });
+      expect(store.revealIntent).toBeNull(); // opened without a reveal
+      store.revealPopup('someone-else', OWN, 'wd-groceries'); // the user moved on
+      expect(store.revealIntent).toBeNull();
+      store.revealPopup('delision', OWN, 'wd-groceries');
+      expect(store.revealIntent).toMatchObject({ id: 'delision', location: OWN });
+    });
+
+    it('retargetPopupLocation moves the open popup to the exact position: same key, same highlight, no reveal', async () => {
+      await router.push('/');
+      const store = instantiate(pinia, router);
+      await store.open(member(ANCHOR), { via: 'map', entry: popupOnly });
+      const before = store.popupTarget;
+      store.retargetPopupLocation('delision', OWN);
+      expect(store.popupTarget).not.toBe(before); // a new object: the shell re-anchors on identity
+      expect(store.popupTarget?.key).toBe(before?.key); // same place — no refetch
+      expect(store.popupTarget?.location).toEqual(OWN);
+      expect(store.highlightTargets.map(t => t.id)).toEqual(['delision']);
+      expect(store.highlightRef).toEqual([before?.featureRef]);
+      expect(store.revealIntent).toBeNull(); // never a camera move
+    });
+
+    it('retargetPopupLocation ignores another target and the position it is already at', async () => {
+      await router.push('/');
+      const store = instantiate(pinia, router);
+      await store.open(member(ANCHOR), { via: 'map', entry: popupOnly });
+      const before = store.popupTarget;
+      store.retargetPopupLocation('someone-else', OWN);
+      store.retargetPopupLocation('delision', ANCHOR);
+      expect(store.popupTarget).toBe(before);
+    });
+  });
   // ── resolveFromMapItems: the ONE answer the store and the click handler read ──
   it('resolveFromMapItems: a stack whose top item is detail-only is a CHOOSER — the click handler must not reveal it', () => {
     const stack = [

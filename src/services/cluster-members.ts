@@ -15,7 +15,8 @@
  *
  * Response envelope: `{ data: [...], count }` where `count` is the
  * total BEFORE `limit` (consistency check against the feature's count —
- * on mismatch, trust the endpoint).
+ * on mismatch, trust the endpoint). Rows carry the place's coordinates
+ * (`location`, backend #632) when the endpoint knows them.
  *
  * The endpoint is not yet in the generated API client; the URL/param
  * construction and the row mapping live HERE so the swap to the typed
@@ -28,8 +29,12 @@ import { currentLocale } from '@services/locale';
 import { categoryTreeOfSubtree, type ForwardableClusterParam } from '@selection/cluster-behavior';
 
 /** Field projection both popup modes render (one constant — the popup
- *  contract with the endpoint). */
-const NEAR_FIELDS = 'slug,name,importance,category_identifier,color,parent_color,elevation';
+ *  contract with the endpoint). `lat,lon,location`: the row's coordinates
+ *  (backend #632) — a cluster member's exact position, so its pick flies
+ *  there at once instead of waiting for a place-detail lookup. A backend
+ *  before #632 ignores the unknown fields (no `location` on the row). */
+const NEAR_FIELDS =
+  'slug,name,importance,category_identifier,color,parent_color,elevation,lat,lon,location';
 
 /** One near-result place row as used by popups (member lists, what's
  *  here). */
@@ -42,6 +47,25 @@ export interface NearPlace {
   color?: string;
   parentColor?: string;
   elevation?: number | null;
+  /** The place's position when the endpoint sent it (`location`, or a
+   *  top-level `lat`/`lon` pair) — absent on a backend before #632. */
+  location?: { lat: number; lon: number };
+}
+
+/** A row's coordinates: the `location` object, else the top-level
+ *  `lat`/`lon` pair; null unless both are finite numbers. */
+export function locationFromRow(row: Record<string, unknown>): NearPlace['location'] | null {
+  const read = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isFinite(value) ? value : null;
+  if (typeof row.location === 'object' && row.location !== null) {
+    const loc = row.location as Record<string, unknown>;
+    const lat = read(loc.lat);
+    const lon = read(loc.lon);
+    if (lat !== null && lon !== null) return { lat, lon };
+  }
+  const lat = read(row.lat);
+  const lon = read(row.lon);
+  return lat !== null && lon !== null ? { lat, lon } : null;
 }
 
 export interface NearResult {
@@ -70,6 +94,8 @@ function placeFromRow(row: unknown): NearPlace | null {
   const elevationRaw = r.elevation;
   place.elevation =
     typeof elevationRaw === 'number' && Number.isFinite(elevationRaw) ? elevationRaw : null;
+  const location = locationFromRow(r);
+  if (location) place.location = location;
   return place;
 }
 

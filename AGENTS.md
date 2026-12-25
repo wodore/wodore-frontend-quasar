@@ -702,7 +702,31 @@ https://stats.wodore.com` (repeat it in any HTML location that adds
   `selection.open`, the store publishes `revealIntent`, and `WdMapView`
   reveals once at `memberRevealZoom` (the overlay's all-raw zoom: the last
   stop of its importance gate, else raw floor + 3, clamp 17) — so the
-  member's icon exists where the map lands.
+  member's icon exists where the map lands. The member's position is the
+  near row's `location` (backend #632 — `NEAR_FIELDS` requests
+  `lat,lon,location`), so the fly starts AT ONCE; a backend without it
+  opens the popup at the cluster anchor first, reveals when the detail
+  names the position (`revealPopup` — same intent, still one move) and
+  caps that wait at 400 ms (`MEMBER_LOCATION_WAIT_MS`), re-anchoring the
+  popup in place (`retargetPopupLocation`, no camera) when the detail
+  lands late. The ring is a feature-state write by slug on the overlay
+  source; MapLibre carries committed state onto tiles that load later,
+  and `selection-tile-watch.ts` re-applies the selection (ring, plate,
+  twin raise) once a highlighted source reports its tiles loaded — a
+  write that landed before the source existed is only an error EVENT.
+  Staging caveat (2026-12-24): the overlay TILES' slugs (`delision-ut9zdh`)
+  and the API's (`delision-5drvet`) disagreed — every tile slug 404'd on
+  `/v1/geo/places/`, so no member pick could ever ring; verify with the
+  slugs remapped (the Playwright harness) before blaming the frontend.
+- The anchored popup (`WdMapPopup.vue`) is positioned through the CSS
+  `translate` PROPERTY, never `transform`: the individual properties apply
+  BEFORE `scale`, so the card scales/rises about its anchor at its place
+  (through `transform` the enter scale dragged the position along and the
+  card slid in from the screen's top-left). Its enter/leave rise 8 px from
+  the pin (`transform-origin` = `--wd-stem-x` + the anchor gap), scale
+  0.95→1, opacity; `prefers-reduced-motion` keeps the fade only. The
+  cluster popup reserves its final height while loading (skeleton rows of
+  the real rows' geometry — `clusterSkeletonRows`).
 - `useActiveDetailEntry` feeds the panel shells' three zone slots
   (title/body/actions); never flatten the zones, never resolve async
   components inside a `computed`.
