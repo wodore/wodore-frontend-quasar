@@ -101,11 +101,13 @@ if (ZOOMS.some(z => Number.isNaN(z))) {
 // Centers chosen for POI density: the Bern frame mirrors the owner's
 // 2026-12-24 phone screenshot (Neufeld / Lorraine / Mattenhof at z14).
 const SCENES = {
-  bern: { lat: 46.9535, lng: 7.443, label: 'Bern (Neufeld–Lorraine–Mattenhof)' },
+  // Bern: the HB station area — the old centre (Lorraine, on the Aare)
+  // showed water at z16–17 and nothing to judge there (advisor note).
+  bern: { lat: 46.949, lng: 7.4392, label: 'Bern (HB / old town)' },
   zurich: { lat: 47.3769, lng: 8.5417, label: 'Zürich HB' },
   basel: { lat: 47.5596, lng: 7.5886, label: 'Basel SBB / center' },
   lucerne: { lat: 47.0502, lng: 8.3093, label: 'Luzern center' },
-  interlaken: { lat: 46.6845, lng: 7.8775, label: 'Interlaken Ost' },
+  interlaken: { lat: 46.686, lng: 7.863, label: 'Interlaken (Höheweg)' },
   kandersteg: { lat: 46.4947, lng: 7.674, label: 'Kandersteg (alpine village)' },
 };
 const sceneKeys = SCENES_WANTED.length ? SCENES_WANTED : Object.keys(SCENES);
