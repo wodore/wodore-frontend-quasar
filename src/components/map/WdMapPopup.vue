@@ -23,11 +23,17 @@
  *
  * Anchoring (rAF discipline, place-popup spec): the adapter's projector
  * returns VIEWPORT px; map `move` events set a dirty flag; ONE rAF loop
- * drains the flag while open. Position writes are IMPERATIVE style
- * transforms. clampToViewport keeps the card clear of chrome insets,
- * flipping above/below the pin. transform-origin sits at the PIN's
- * x-offset (pop-from-the-dot). Measurement uses offsetWidth/offsetHeight
- * (layout size — never the scale-transformed visual box).
+ * drains the flag while open. Position writes are IMPERATIVE — through
+ * the `translate` PROPERTY, never `transform`: the individual properties
+ * apply before `scale`, so the card scales about its anchor AT ITS
+ * POSITION (through `transform` the enter animation's scale took the
+ * position with it and the card slid in from the screen's top-left —
+ * owner 2026-12-24). clampToViewport keeps the card clear of chrome
+ * insets, flipping above/below the pin. transform-origin sits ON the pin
+ * (`--wd-stem-x`, the anchor gap beyond the stem edge): the card rises
+ * from its anchor — a short translate toward the pin + fade + scale
+ * 0.95→1 (WdMapPopup's enter/leave). Measurement uses
+ * offsetWidth/offsetHeight (layout size — never the scaled visual box).
  */
 import {
   computed,
@@ -44,7 +50,7 @@ import { useRafFn, useResizeObserver } from '@vueuse/core';
 import WdCategoryIcon from '@components/categories/WdCategoryIcon.vue';
 import { useSelectionStore } from '@stores/map/selection-store';
 import { useProjector } from '@selection/projector';
-import { clampToViewport, type ViewportChrome } from '@selection/clamp-viewport';
+import { clampToViewport, POPUP_ANCHOR_GAP, type ViewportChrome } from '@selection/clamp-viewport';
 import { currentLocale } from '@services/locale';
 import type { EntrySurfaces } from '@selection/types';
 import { leadTransportCategory } from '@selection/entries/transport/modes';
@@ -106,14 +112,11 @@ function updateAnchor(): void {
     { width: window.innerWidth, height: window.innerHeight },
     CHROME
   );
-  card.style.transform = `translate(${clamped.x}px, ${clamped.y}px)`;
+  card.style.translate = `${clamped.x}px ${clamped.y}px`;
   side.value = clamped.side;
-  // transform-origin is CSS-owned (data-side rules) — 50% of the card
-  // width at the stem edge. The animation grows from the CENTER of the
-  // stem edge (upward when above, downward when below), not from the
-  // exact pin x-offset (owner 2026-11-01: "grow from bottom center").
-  // Stem sits at the anchor's x position — compute the offset inline
-  // (originX was removed with the transform-origin override).
+  // The stem sits at the anchor's x — its offset from the card's left
+  // edge feeds the stem AND the transform-origin (the pin, the anchor
+  // gap beyond the stem edge: the card enters and leaves from there).
   const stemX = Math.max(
     card.offsetWidth * 0.2,
     Math.min(card.offsetWidth * 0.8, anchor.x - clamped.x)
@@ -341,6 +344,7 @@ onScopeDispose(() => {
           'wd-map-popup--pending': !popupContent && !(hasCandidates && choosing),
         }"
         :data-side="side"
+        :style="{ '--wd-anchor-gap': `${POPUP_ANCHOR_GAP}px` }"
         role="dialog"
         :aria-label="
           hasCandidates && choosing
@@ -456,8 +460,9 @@ onScopeDispose(() => {
   // content — the old 80px floor left the single popup bottom-heavy.
   min-height: 0;
   // Only these two ever transition on the base card: the off-screen
-  // hide/reveal (transform stays untransitioned — a base transform
-  // transition made the enter animation start from the wrong place).
+  // hide/reveal. The position (`translate`) never transitions — a base
+  // transform transition made the enter animation start from the wrong
+  // place.
   transition:
     opacity 0.15s ease-out,
     scale 0.15s ease-out;
@@ -787,10 +792,10 @@ body.body--dark .wd-map-popup :deep(.wd-cat-icon:not(.wd-cat-icon--shield)) {
 
 // ── Off-screen hide/reveal (animated fade+scale) ───────────────────────
 // The card stays in the DOM; the class toggles on/off as the anchor
-// leaves/re-enters the viewport. Same pop easing as the enter/leave —
-// the reveal reads as a second pop from the pin. The BASE card has NO
-// transition (the enter/leave and off-screen classes own it — a base
-// transition made the enter animation start from the wrong position).
+// leaves/re-enters the viewport. Same easing as the enter/leave — the
+// reveal reads as a second pop from the pin (the transform-origin).
+// The BASE card transitions only these two (the position never: it is
+// the `translate` property, outside the transition list).
 .wd-map-popup--off-screen {
   opacity: 0;
   scale: 0.6;
@@ -802,41 +807,51 @@ body.body--dark .wd-map-popup :deep(.wd-cat-icon:not(.wd-cat-icon--shield)) {
 
 // (Retarget animation removed with the Transition.)
 
-// ── Enter/leave: pop from the pin ──────────────────────────────────────
+// ── Enter/leave: rise from the anchor ────────────────────────────────
+// The origin is the PIN — the anchor gap beyond the stem edge, at the
+// stem's x — so the scale below keeps the card attached to its anchor.
 .wd-map-popup[data-side='above'] {
-  transform-origin: 50% calc(100% - 8px);
+  transform-origin: var(--wd-stem-x, 50%) calc(100% + var(--wd-anchor-gap, 12px));
 }
 
 .wd-map-popup[data-side='below'] {
-  transform-origin: 50% 8px;
+  transform-origin: var(--wd-stem-x, 50%) calc(-1 * var(--wd-anchor-gap, 12px));
 }
 
+// Enter: a short rise from the pin (translate toward it → 0) with a
+// fade and a 0.95→1 scale about it; leave is the reverse. Only `transform`
+// carries the rise — the position lives in the `translate` property and
+// never animates.
 .wd-popup-enter-active {
   transition:
-    opacity 0.14s ease-out,
-    scale 0.18s cubic-bezier(0.22, 1.15, 0.36, 1);
+    opacity 0.15s ease-out,
+    scale 0.2s cubic-bezier(0.22, 1.15, 0.36, 1),
+    transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .wd-popup-leave-active {
   transition:
     opacity 0.12s ease-in,
-    scale 0.14s ease-in;
+    scale 0.14s ease-in,
+    transform 0.14s ease-in;
 }
 
-// GROW from the stem edge: the CSS transform-origin (50% at the stem)
-// makes the card unfold upward (side=above) or downward (side=below).
-// Scale 0.4→1.0 gives a clear vertical grow; the opacity runs slightly
-// ahead of the scale so the card becomes visible before it reaches
-// full size (owner: "grow from bottom center, with alpha combined").
-.wd-popup-enter-from {
-  opacity: 0;
-  scale: 0.4;
-}
-
-// SHRINK back toward the stem — the reverse of the enter.
+.wd-popup-enter-from,
 .wd-popup-leave-to {
   opacity: 0;
-  scale: 0.4;
+  scale: 0.95;
+}
+
+// Above the pin: the card starts 8px lower, toward the pin, and rises.
+.wd-map-popup[data-side='above'].wd-popup-enter-from,
+.wd-map-popup[data-side='above'].wd-popup-leave-to {
+  transform: translateY(8px);
+}
+
+// Below the pin: it starts 8px higher and settles down toward it.
+.wd-map-popup[data-side='below'].wd-popup-enter-from,
+.wd-map-popup[data-side='below'].wd-popup-leave-to {
+  transform: translateY(-8px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -848,6 +863,7 @@ body.body--dark .wd-map-popup :deep(.wd-cat-icon:not(.wd-cat-icon--shield)) {
   .wd-popup-enter-from,
   .wd-popup-leave-to {
     scale: 1;
+    transform: none;
   }
 }
 </style>

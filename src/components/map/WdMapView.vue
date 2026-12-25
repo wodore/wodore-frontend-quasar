@@ -26,8 +26,9 @@ import { useOverlayStore } from '@stores/map/overlay-store';
 import { useMapCatalogStore } from '@stores/map/map-catalog-store';
 import { startRevealLoop } from './reveal-scheduler';
 import { createPoiPlate, namesFeature } from './poi-selection-plate';
-import { twinForMapLayer } from './selection-twins';
+import { raiseSelectedTwins, selectedTwinsFor, twinForMapLayer } from './selection-twins';
 import { createFeatureHover } from './feature-hover';
+import { createSelectionTileWatch } from './selection-tile-watch';
 import {
   cameraMotion,
   freeArea,
@@ -704,6 +705,7 @@ function scheduleReveal(map: Map): void {
     applyFeatureHighlights([]); // engine teardown clears all highlights
     poiPlate.reset(); // … and the plate's map is gone with it
     featureHover.reset(); // … and nobody is hovered on a fresh engine
+    selectionTiles.disarm(); // … and no tile listener outlives the engine
   });
 }
 
@@ -1183,6 +1185,10 @@ function applyFeatureHighlights(handles: FeatureHandle[]): void {
 // callback must never touch a `let` declared further down (TDZ the day
 // it becomes `immediate`).
 const poiPlate = createPoiPlate();
+/** Re-applies the selection when the tiles of a highlighted source arrive
+ *  late (selection-tile-watch.ts) — declared with the plate, before the
+ *  watcher below that arms it. */
+const selectionTiles = createSelectionTileWatch();
 /** Bumped on every style load: feature-state lives in the style's sources,
  *  so a basemap switch (or any `setStyle`) drops the ring while the
  *  popup stays open — the highlights are re-applied onto the new style. */
@@ -1209,9 +1215,34 @@ watch(
       .filter(Boolean) as FeatureHandle[];
     applyFeatureHighlights(handles);
     const map = mapRef.map;
-    if (map) plateHighlights(map);
+    if (map) {
+      plateHighlights(map);
+      replateWhenTilesArrive(map, handles);
+    }
   }
 );
+
+/** The ring outlives tile loads (owner 2026-12-24: a picked cluster
+ *  member showed none after its fly): a feature-state write that landed
+ *  while its source was still loading tiles — or before the source was
+ *  on the style — is only REPORTED by MapLibre, so the plate stays empty.
+ *  Every highlight names its not-yet-loaded sources here; the selection
+ *  is re-applied once when their tiles arrive (and the icon twins raised
+ *  after that), and the watch is dropped on the next highlight change. */
+function replateWhenTilesArrive(map: Map, handles: FeatureHandle[]): void {
+  const sources = [...new Set(handles.map(h => h.source).filter((s): s is string => !!s))];
+  selectionTiles.arm(
+    map,
+    sources.filter(source => !map.isSourceLoaded(source)),
+    () => {
+      const live = mapRef.map;
+      if (!live) return;
+      applyFeatureHighlights(appliedHandles);
+      plateHighlights(live);
+      raiseSelectedTwins(live, [...selectedTwinsFor(live)]);
+    }
+  );
+}
 
 /** The selection plate follows the highlights and NOTHING else: the
  *  first highlighted target that carries an engine handle is plated (ring

@@ -196,6 +196,56 @@ export function clusterHeaderCount(tileCount: number, members: number | null): n
   return members === null ? tileCount : members;
 }
 
+/**
+ * Rows the cluster popup RESERVES while its members load: the tile
+ * `count` (a cluster of n members lists n rows), at least one, never
+ * more than the longest list a popup opens (`CLUSTER_LIST_MAX - 1`). The
+ * skeleton rows share the real rows' geometry, so the card is its final
+ * height from the first frame and does not grow when the list lands —
+ * a list of a different length settles to its own rows.
+ */
+export function clusterSkeletonRows(tileCount: number): number {
+  if (!Number.isFinite(tileCount) || tileCount <= 0) return 1;
+  return Math.min(Math.floor(tileCount), CLUSTER_LIST_MAX - 1);
+}
+
+/** Longest a member pick waits for the place-detail lookup that names its
+ *  position (only on a backend whose near rows carry no coordinates). */
+export const MEMBER_LOCATION_WAIT_MS = 400;
+
+/** Where a picked member's ONE camera move goes. */
+export interface MemberFlyTarget {
+  location: { lat: number; lon: number };
+  /** The place's own position (the near row's coordinates, or a resolved
+   *  detail) — `false` for the cluster's anchor, which the member merely
+   *  lies near: the popup opens there and re-anchors when the position
+   *  is known. */
+  exact: boolean;
+}
+
+/**
+ * The fly target of a picked cluster member: its own position when the
+ * near row carries one (backend #632 — the fly starts at once), else the
+ * cluster's anchor (the member lies in the cluster's grid cell; inexact
+ * by up to the cluster radius, so the caller may refine it).
+ */
+export function memberFlyTarget(
+  member: { location?: { lat: number; lon: number } | null },
+  anchor: { lat: number; lon: number }
+): MemberFlyTarget {
+  const loc = member.location;
+  if (
+    loc &&
+    Number.isFinite(loc.lat) &&
+    Number.isFinite(loc.lon) &&
+    Math.abs(loc.lat) <= 90 &&
+    Math.abs(loc.lon) <= 180
+  ) {
+    return { location: { lat: loc.lat, lon: loc.lon }, exact: true };
+  }
+  return { location: { lat: anchor.lat, lon: anchor.lon }, exact: false };
+}
+
 /** Minimal rendered-feature shape the adapter intercepts (structural —
  *  satisfies MapLibre's MapGeoJSONFeature without importing GL here). */
 export interface ClusterFeatureLike {
