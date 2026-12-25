@@ -53,6 +53,20 @@ import {
   mapCatalogBasemap,
 } from './utils/catalog-mapping';
 import { whenMapIdle, type IdleMapLike } from './utils/idle-apply';
+import {
+  classifyGpuTier,
+  readGpuHardwareSignals,
+  resolveGpuTier,
+  type GpuTierResult,
+} from './utils/gpu-tier';
+// Re-exported for the existing importers (WdMapView, the specs) — the
+// tier vocabulary moved to utils/gpu-tier.ts with the hardware probe.
+export {
+  classifyGpuTier,
+  mapProfileForTier,
+  type GpuTierClass,
+  type MapRenderProfile,
+} from './utils/gpu-tier';
 // NOTE: whenIdle is no longer imported here — the catalog style wave
 // fired at boot idle exactly when the map's first render runs and
 // starved it (see the catalog warm-up comment in runBasemapInit).
@@ -207,122 +221,11 @@ const t = i18n.global.t;
 const DEFAULT_BASEMAP_NAME = 'wd-outdoor-base-mtk-hill';
 
 // ── Tier-adaptive render profile ─────────────────────────────────────────
-
-const SOFTWARE_GPU_NAMES = ['swiftshader', 'llvmpipe', 'software', 'mesa offscreen', 'softpipe'];
-
-/** The render-decision bucket a detect-gpu result falls into — the
- * single vocabulary shared by mapProfileForTier, shouldUseRaster and
- * the `gpu-tier` Umami event, so what analytics reports is exactly
- * what the renderer did. Order matters and mirrors the historical
- * branch order of mapProfileForTier/shouldUseRaster. */
-export type GpuTierClass =
-  | 'non-webgl' // detect-gpu type WEBGL_UNSUPPORTED (tier -1) — no WebGL context at all
-  | 'software-renderer' // known software rasterizer (SwiftShader, llvmpipe, …)
-  | 'no-gpu-name' // detect-gpu couldn't identify the GPU (no renderer string)
-  | 'detection-failed' // tier < 0 — detection failure or the GPU-detect timeout race
-  | 'weak' // tier ≤ 1 — confirmed weak GPU hardware
-  | 'medium' // tier 2
-  | 'high'; // tier 3+
-
-/** Classify a detect-gpu TierResult into its GpuTierClass. Pure —
- * safe outside a component (analytics, unit tests). Accepts the
- * trimmed cached shape ({ tier, gpu }) too: `type`/`fps`/`isMobile`
- * are optional, exactly like the persisted localStorage entry.
- *
- * tier < 0 is checked FIRST, mirroring shouldUseRaster's capable-
- * failure doctrine adopted on main: WEBGL_UNSUPPORTED is its own
- * bucket, every other tier<0 outcome — blocklisted, benchmark fetch
- * failed, and the store's own GPU-detect timeout fallback
- * ({tier: -1, type: 'FALLBACK'}, never cached) — is
- * 'detection-failed' = treated as capable hardware (vector). */
-export function classifyGpuTier(gpuTier: {
-  tier: number;
-  type?: string;
-  gpu?: string | null;
-}): GpuTierClass {
-  if (gpuTier.tier < 0) {
-    return gpuTier.type === 'WEBGL_UNSUPPORTED' ? 'non-webgl' : 'detection-failed';
-  }
-  if (!gpuTier.gpu) return 'no-gpu-name';
-  const gpuName = gpuTier.gpu.toLowerCase();
-  if (SOFTWARE_GPU_NAMES.some(s => gpuName.includes(s))) return 'software-renderer';
-  if (gpuTier.tier < 2) return 'weak';
-  if (gpuTier.tier === 2) return 'medium';
-  return 'high';
-}
-
-export interface MapRenderProfile {
-  pixelRatio: number;
-  fadeDuration: number;
-  maxTileCacheSize: number;
-  maxParallelImageRequests: number;
-}
-
-/**
- * Returns the MapLibre render profile for the detected GPU tier.
- * Pass null (first visit, no cached tier) to get HIGH defaults — real
- * basemap tiles only load after gpuSpecReady resolves, so the HIGH
- * window on first visit is effectively zero.
- */
-export function mapProfileForTier(
-  gpuTier: { tier: number; gpu?: string | null } | null,
-  dpr = typeof window !== 'undefined' ? window.devicePixelRatio : 1
-): MapRenderProfile {
-  if (!gpuTier) {
-    return {
-      pixelRatio: dpr,
-      fadeDuration: 300,
-      maxTileCacheSize: 400,
-      maxParallelImageRequests: 32,
-    };
-  }
-
-  switch (classifyGpuTier(gpuTier)) {
-    // No GPU name (detect-gpu couldn't identify), a known software
-    // renderer, or no WebGL at all — treat as lowest-spec
-    case 'non-webgl':
-    case 'no-gpu-name':
-    case 'software-renderer':
-      return { pixelRatio: 1, fadeDuration: 0, maxTileCacheSize: 100, maxParallelImageRequests: 8 };
-
-    // Detection failure — capable hardware that detect-gpu couldn't classify
-    case 'detection-failed':
-      return {
-        pixelRatio: Math.min(dpr, 2),
-        fadeDuration: 0,
-        maxTileCacheSize: 100,
-        maxParallelImageRequests: 8,
-      };
-
-    // LOW: confirmed weak GPU hardware
-    case 'weak':
-      return {
-        pixelRatio: Math.min(dpr, 1.5),
-        fadeDuration: 0,
-        maxTileCacheSize: 100,
-        maxParallelImageRequests: 8,
-      };
-
-    // MEDIUM
-    case 'medium':
-      return {
-        pixelRatio: Math.min(dpr, 2),
-        fadeDuration: 300,
-        maxTileCacheSize: 200,
-        maxParallelImageRequests: 16,
-      };
-
-    // HIGH (tier 3+)
-    case 'high':
-      return {
-        pixelRatio: dpr,
-        fadeDuration: 300,
-        maxTileCacheSize: 400,
-        maxParallelImageRequests: 32,
-      };
-  }
-}
-
+// The tier vocabulary (classifyGpuTier, mapProfileForTier, the software-
+// renderer names) and the hardware probe for GPUs detect-gpu cannot
+// identify live in utils/gpu-tier.ts (pure, store-free, unit-tested
+// without booting the map) and are re-exported from the import block
+// above for the existing importers (WdMapView, the specs).
 // Keyless plain OSM raster (tile.openstreetmap.org) — style for the weak-GPU
 // raster variant of "Switzerland Topo Light". Deliberately NOT MapTiler
 // raster tiles: those are key-metered and exhausted the free quota —
@@ -1170,7 +1073,7 @@ export const useBasemapStore = defineStore('basemap', () => {
   }
 
   // Helper to determine if we should use raster basemaps based on GPU capabilities
-  function shouldUseRaster(gpuTier: Awaited<ReturnType<typeof getGPUTier>>): boolean {
+  function shouldUseRaster(gpuTier: GpuTierResult): boolean {
     // Raster exactly for no-gpu-name / software-renderer / weak —
     // classifyGpuTier is the shared decision vocabulary. Detection
     // failures (tier < 0, incl. the GPU-detect timeout race below) are
@@ -1358,7 +1261,7 @@ export const useBasemapStore = defineStore('basemap', () => {
     const twoDaysInMs = 2 * 24 * 60 * 60 * 1000;
     const now = Date.now();
 
-    let gpuTier: Awaited<ReturnType<typeof getGPUTier>>;
+    let gpuTier: GpuTierResult;
     const usedCache = Boolean(
       cachedGpuTier && cachedGpuTierTime && now - cachedGpuTierTime < twoDaysInMs
     );
@@ -1369,7 +1272,7 @@ export const useBasemapStore = defineStore('basemap', () => {
     if (usedCache) {
       // Use cached result
       console.debug('Using cached GPU tier:', cachedGpuTier);
-      gpuTier = cachedGpuTier as Awaited<ReturnType<typeof getGPUTier>>;
+      gpuTier = cachedGpuTier as GpuTierResult;
     } else {
       // Run GPU detection, raced against a deadline: detect-gpu's
       // tier-list download (unpkg.com) has no built-in timeout, and this
@@ -1385,7 +1288,7 @@ export const useBasemapStore = defineStore('basemap', () => {
       let gpuDetectTimer: ReturnType<typeof setTimeout> | undefined;
       gpuTier = await Promise.race([
         getGPUTier(),
-        new Promise<Awaited<ReturnType<typeof getGPUTier>>>(resolve => {
+        new Promise<GpuTierResult>(resolve => {
           gpuDetectTimer = setTimeout(() => {
             gpuDetectTimedOut = true;
             resolve({ tier: -1, type: 'FALLBACK' });
@@ -1398,12 +1301,41 @@ export const useBasemapStore = defineStore('basemap', () => {
           `[basemap] GPU detection timed out after ${GPU_DETECT_TIMEOUT_MS}ms — ` +
             'using the capable fallback tier (not cached; the next visit retries)'
         );
-      } else {
-        // Cache the result — never the timeout fallback.
-        storageSet('gpuTier', gpuTier);
-        storageSet('gpuTierTime', now);
-        console.debug('Detected and cached GPU tier:', gpuTier.tier);
       }
+    }
+
+    // detect-gpu could not identify the GPU (type FALLBACK /
+    // BENCHMARK_FETCH_FAILED — its tier 1 is a default, not a
+    // measurement: Brave's fingerprint protection reports the renderer as
+    // "Brave", off-table GPUs, or unpkg was unreachable) → probe the
+    // hardware instead (WebGL2, MAX_TEXTURE_SIZE, cores/memory —
+    // utils/gpu-tier.ts). Runs on the FRESH and the CACHED result alike,
+    // so a cache entry written before the probe existed is upgraded in
+    // place. Measured, blocklisted, software and failed (tier < 0,
+    // the timeout race) results pass through untouched — the timeout
+    // semantics are unchanged. The one WebGL2 context also feeds the
+    // `[perf]` diagnostic below.
+    const hardware = readGpuHardwareSignals();
+    const resolved = resolveGpuTier(gpuTier, hardware);
+    gpuTier = resolved.gpuTier;
+    if (resolved.probed) {
+      console.info(
+        `[basemap] GPU "${gpuTier.gpu}" is not in detect-gpu's benchmark table — ` +
+          `hardware probe (webgl2 ${hardware.webgl2}, max texture ${hardware.maxTextureSize}, ` +
+          `${hardware.hardwareConcurrency} cores, ${hardware.deviceMemory} GB) → tier ${gpuTier.tier}`
+      );
+    }
+
+    // Cache a fresh detection — never the timeout fallback — and a probe
+    // verdict whenever one ran (also over a stale unidentified cache
+    // entry). The probe reads deterministic hardware state, not a network
+    // lookup, so BOTH verdicts (capable and weak) are cached: Brave must
+    // not re-probe on every boot, and the 2-day window re-evaluates it
+    // anyway (a browser update can change the signals).
+    if (!gpuDetectTimedOut && (!usedCache || resolved.probed)) {
+      storageSet('gpuTier', gpuTier);
+      storageSet('gpuTierTime', now);
+      console.debug('Detected and cached GPU tier:', gpuTier.tier);
     }
 
     // `?gpuTier=0..3` boot override (services/gpu-override.ts): force a
@@ -1430,29 +1362,22 @@ export const useBasemapStore = defineStore('basemap', () => {
     // with the correct spec — see gpuSpecReady).
     resolveGpuSpec(gpuSpec(useRaster));
 
-    // GPU + optimization status (user-facing console diagnostics)
-    let webgl2: boolean;
-    let unmaskedGpuName: string;
-    {
-      const gl = document.createElement('canvas').getContext('webgl2');
-      webgl2 = gl !== null;
-      const renderer = gl?.getExtension('WEBGL_debug_renderer_info');
-      unmaskedGpuName = renderer
-        ? String(gl!.getParameter(renderer.UNMASKED_RENDERER_WEBGL))
-        : gpuTier.gpu || 'unknown';
-      console.info(
-        `[perf] GPU: ${unmaskedGpuName} | tier: ${gpuTier.tier} | fps: ${gpuTier.fps || 'n/a'} | ` +
-          `weak: ${weakGpu} | ` +
-          `optimizations: ${[
-            'ao_max+dramatic removed (all)',
-            weakGpu ? 'ao_med hidden (weak GPU)' : 'ao_med active',
-            weakGpu ? 'raster basemap (weak GPU)' : 'vector basemap',
-            'local glyphs/sprites (SW-cacheable)',
-            'idle style prewarm (catalog-derived)',
-          ].join(', ')}`
-      );
-      if (gl) gl.getExtension('WEBGL_lose_context')?.loseContext();
-    }
+    // GPU + optimization status (user-facing console diagnostics). The
+    // WebGL2 context was read by the hardware probe above — no second
+    // one is opened here.
+    const webgl2 = hardware.webgl2;
+    const unmaskedGpuName = hardware.unmaskedRenderer || gpuTier.gpu || 'unknown';
+    console.info(
+      `[perf] GPU: ${unmaskedGpuName} | tier: ${gpuTier.tier} | fps: ${gpuTier.fps || 'n/a'} | ` +
+        `weak: ${weakGpu} | ` +
+        `optimizations: ${[
+          'ao_max+dramatic removed (all)',
+          weakGpu ? 'ao_med hidden (weak GPU)' : 'ao_med active',
+          weakGpu ? 'raster basemap (weak GPU)' : 'vector basemap',
+          'local glyphs/sprites (SW-cacheable)',
+          'idle style prewarm (catalog-derived)',
+        ].join(', ')}`
+    );
 
     // Umami: one `gpu-tier` event per session, reporting the FULL tier
     // outcome — not just the tier number but every fallback bucket
@@ -1475,16 +1400,20 @@ export const useBasemapStore = defineStore('basemap', () => {
       raster: useRaster,
       // How the session's tier came to be: the ?gpuTier= URL override
       // wins (QA knob; -1 = forced Leaflet fallback), then the
-      // GPU-detect timeout fallback, then the 2-day cache, then a
-      // fresh detection.
+      // GPU-detect timeout fallback, then a hardware probe that ran THIS
+      // session (an unidentified GPU — fresh or a stale pre-probe cache
+      // entry), then the 2-day cache (incl. an earlier probe's verdict,
+      // told apart by type HARDWARE_PROBE), then a fresh detection.
       source:
         tierOverride !== null
           ? 'override'
           : gpuDetectTimedOut
             ? 'timeout'
-            : usedCache
-              ? 'cached'
-              : 'detected',
+            : resolved.probed
+              ? 'probe'
+              : usedCache
+                ? 'cached'
+                : 'detected',
       webgl2,
     };
     if (tierOverride !== null) gpuEventData.override = tierOverride;

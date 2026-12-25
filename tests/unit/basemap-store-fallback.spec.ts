@@ -70,9 +70,16 @@ vi.mock('@indoorequal/vue-maplibre-gl', () => ({
 
 // Deterministic capable GPU → weak-GPU raster paths never engage. The
 // hoisted promise is MUTABLE so the gpu-tier event tests can hang it
-// (detect-timeout race) or vary the result per test.
+// (detect-timeout race) or vary the result per test — typed as the
+// store's GpuTierResult so a detect-gpu FALLBACK/BLOCKLISTED shape fits.
 const { detectGpuResult, DEFAULT_DETECT_RESULT } = vi.hoisted(() => {
-  const DEFAULT_DETECT_RESULT = Promise.resolve({ tier: 3, gpu: 'Test GPU', fps: 60 });
+  const DEFAULT_DETECT_RESULT: Promise<{
+    tier: number;
+    type?: string;
+    gpu?: string | null;
+    fps?: number;
+    isMobile?: boolean;
+  }> = Promise.resolve({ tier: 3, gpu: 'Test GPU', fps: 60 });
   return { detectGpuResult: { value: DEFAULT_DETECT_RESULT }, DEFAULT_DETECT_RESULT };
 });
 vi.mock('@pmndrs/detect-gpu', () => ({
@@ -439,7 +446,32 @@ describe('basemap store — gpu-tier Umami event (runBasemapInit wiring)', () =>
 
   afterEach(() => {
     delete process.env.WODORE_API_HOST;
+    // the hardware-probe tests below stub the WebGL2 context
+    vi.restoreAllMocks();
+    window.location.href = 'http://localhost/';
   });
+
+  /** Stub the ONE WebGL2 context the hardware probe reads (happy-dom
+   *  has none — an un-stubbed canvas reads as "no WebGL2", i.e. weak).
+   *  happy-dom's navigator reports 8 cores, so the probe's outcome
+   *  hinges on the context: 16384-texture WebGL2 = a capable desktop. */
+  const stubWebgl2 = (capable: boolean): void => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(
+      () =>
+        (capable
+          ? {
+              MAX_TEXTURE_SIZE: 3379,
+              getParameter: (p: number) => (p === 3379 ? 16384 : p === 37446 ? 'Brave' : null),
+              getExtension: (name: string) =>
+                name === 'WEBGL_debug_renderer_info'
+                  ? { UNMASKED_RENDERER_WEBGL: 37446 }
+                  : name === 'WEBGL_lose_context'
+                    ? { loseContext: () => {} }
+                    : null,
+            }
+          : null) as WebGL2RenderingContext | null
+    );
+  };
 
   const eventCall = async (timeout = 4000): Promise<[string, Record<string, unknown>]> => {
     await vi.waitFor(() => expect(trackWhenUmamiReady).toHaveBeenCalledTimes(1), { timeout });
@@ -524,6 +556,146 @@ describe('basemap store — gpu-tier Umami event (runBasemapInit wiring)', () =>
       spec: 'low',
       raster: true,
       source: 'cached',
+    });
+  });
+
+  // ── Unidentified GPU → hardware probe (owner's desktop Brave, 2026-12) ──
+  // detect-gpu's real answer for Brave's masked renderer "Brave":
+  // { tier: 1, type: 'FALLBACK', gpu: 'brave (Brave)' } — tier 1 is its
+  // default for an off-table GPU, not a measurement. Read as weak it put
+  // a capable machine on the raster path; the probe decides instead.
+  const BRAVE_FALLBACK = { tier: 1, type: 'FALLBACK', gpu: 'brave (Brave)', isMobile: false };
+
+  it('Brave-masked renderer on capable hardware: probe → tier 2, vector, cached (source=probe)', async () => {
+    detectGpuResult.value = Promise.resolve(BRAVE_FALLBACK);
+    stubWebgl2(true);
+    bootStore();
+    const [, data] = await eventCall();
+    expect(data).toMatchObject({
+      tier: 2,
+      type: 'HARDWARE_PROBE',
+      classification: 'medium',
+      spec: 'high',
+      raster: false,
+      source: 'probe',
+      webgl2: true,
+    });
+    // the PROBE verdict is what gets cached (not detect-gpu's default),
+    // so the next visit consumes it without re-probing
+    expect(storageState.get('gpuTier')).toEqual({
+      ...BRAVE_FALLBACK,
+      tier: 2,
+      type: 'HARDWARE_PROBE',
+    });
+    expect(typeof storageState.get('gpuTierTime')).toBe('number');
+  });
+
+  it('Brave-masked renderer without WebGL2: probe → tier 1, raster, cached too (a decision, not a default)', async () => {
+    detectGpuResult.value = Promise.resolve(BRAVE_FALLBACK);
+    stubWebgl2(false);
+    bootStore();
+    const [, data] = await eventCall();
+    expect(data).toMatchObject({
+      tier: 1,
+      type: 'HARDWARE_PROBE',
+      classification: 'weak',
+      spec: 'low',
+      raster: true,
+      source: 'probe',
+      webgl2: false,
+    });
+    expect(storageState.get('gpuTier')).toMatchObject({ tier: 1, type: 'HARDWARE_PROBE' });
+  });
+
+  it('a measured weak tier is never probed, whatever the hardware says', async () => {
+    // detect-gpu measured this GPU (BENCHMARK): its tier is trusted even
+    // on a machine whose hardware signals look capable
+    detectGpuResult.value = Promise.resolve({
+      tier: 1,
+      type: 'BENCHMARK',
+      gpu: 'qualcomm adreno 505',
+      fps: 15,
+      isMobile: true,
+    });
+    stubWebgl2(true);
+    bootStore();
+    const [, data] = await eventCall();
+    expect(data).toMatchObject({
+      tier: 1,
+      type: 'BENCHMARK',
+      classification: 'weak',
+      raster: true,
+      source: 'detected',
+    });
+    expect(storageState.get('gpuTier')).toMatchObject({ tier: 1, type: 'BENCHMARK' });
+  });
+
+  it('SwiftShader (headless harness) stays on the raster path even with capable-looking signals', async () => {
+    // BLOCKLISTED is a statement about the GPU: no probe, raster, and
+    // the raw blocklisted result is what gets cached
+    detectGpuResult.value = Promise.resolve({ tier: 0, type: 'BLOCKLISTED', gpu: 'swiftshader' });
+    stubWebgl2(true);
+    bootStore();
+    const [, data] = await eventCall();
+    expect(data).toMatchObject({
+      tier: 0,
+      type: 'BLOCKLISTED',
+      classification: 'software-renderer',
+      spec: 'low',
+      raster: true,
+      source: 'detected',
+    });
+    expect(storageState.get('gpuTier')).toEqual({
+      tier: 0,
+      type: 'BLOCKLISTED',
+      gpu: 'swiftshader',
+    });
+  });
+
+  it("a stale pre-probe cache entry (detect-gpu's FALLBACK tier 1) is re-probed and overwritten", async () => {
+    // the owner's browser already holds this entry from before the fix
+    storageState.set('gpuTier', BRAVE_FALLBACK);
+    storageState.set('gpuTierTime', Date.now());
+    stubWebgl2(true);
+    bootStore();
+    const [, data] = await eventCall();
+    expect(data).toMatchObject({ tier: 2, type: 'HARDWARE_PROBE', raster: false, source: 'probe' });
+    expect(storageState.get('gpuTier')).toEqual({
+      ...BRAVE_FALLBACK,
+      tier: 2,
+      type: 'HARDWARE_PROBE',
+    });
+  });
+
+  it('a cached probe verdict is consumed as-is (source=cached, no re-probe)', async () => {
+    storageState.set('gpuTier', { ...BRAVE_FALLBACK, tier: 2, type: 'HARDWARE_PROBE' });
+    storageState.set('gpuTierTime', Date.now());
+    // hardware now reads as weak — irrelevant until the 2-day window lapses
+    stubWebgl2(false);
+    bootStore();
+    const [, data] = await eventCall();
+    expect(data).toMatchObject({
+      tier: 2,
+      type: 'HARDWARE_PROBE',
+      classification: 'medium',
+      raster: false,
+      source: 'cached',
+    });
+    expect(storageState.get('gpuTier')).toMatchObject({ tier: 2, type: 'HARDWARE_PROBE' });
+  });
+
+  it('?gpuTier=1 override still wins over a probed-capable result (resolve runs before the override)', async () => {
+    window.location.href = 'http://localhost/?gpuTier=1';
+    detectGpuResult.value = Promise.resolve(BRAVE_FALLBACK);
+    stubWebgl2(true);
+    bootStore();
+    const [, data] = await eventCall();
+    expect(data).toMatchObject({
+      tier: 1,
+      classification: 'weak',
+      raster: true,
+      source: 'override',
+      override: 1,
     });
   });
 
