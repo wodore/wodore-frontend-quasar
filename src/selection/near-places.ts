@@ -19,6 +19,7 @@ import { targetKey, type MapTarget, type Presentation } from './types';
 import type { NearPlace } from '@services/cluster-members';
 import { accommodationEntry } from './entries/accommodation';
 import { amenityEntry } from './entries/amenity';
+import { ACCOMMODATIONS_PRESENCE_LAYERS, AMENITY_PRESENCE } from './map-layer-ids';
 
 /** Owning entry for a near row: accommodation kinds open the hut
  *  details view (the 404→geoplace wrap), everything else the amenity
@@ -36,6 +37,28 @@ export function overlayLayerIdOfNearPlace(place: NearPlace): string | null {
   const tree = place.identifier?.split('.')[0];
   if (!tree) return null;
   return `wd-${tree === 'accommodation' ? 'accommodations' : tree}`;
+}
+
+/** The map layers a near row can be drawn by, best first: its overlay's
+ *  icon layer (`wd-<tree>`), then its family's PASSIVE basemap presence —
+ *  the clickable presence layers of that family (icons, the minor band,
+ *  the pre-#632 names; map-layer-ids.ts). With the overlay OFF the
+ *  presence IS the family's POI layer, and a row resolved against nothing
+ *  carried no feature handle: the popup opened without ring or plate
+ *  (advisor 2026-12-25, the phone path). The adapter takes the first
+ *  candidate that is on the map and shown. */
+export function nearPlaceLayerIds(place: NearPlace): string[] {
+  const overlay = overlayLayerIdOfNearPlace(place);
+  const ids = overlay ? [overlay] : [];
+  const family = place.identifier?.split('.')[0];
+  const presence =
+    family === 'accommodation'
+      ? ACCOMMODATIONS_PRESENCE_LAYERS
+      : family
+        ? AMENITY_PRESENCE.get(family)?.layers
+        : undefined;
+  if (presence) ids.push(...presence);
+  return ids;
 }
 
 /** The map layer a near row is drawn by, resolved by the adapter
