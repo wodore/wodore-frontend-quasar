@@ -100,8 +100,8 @@ import { amenityClusterEntry } from '@selection/entries/amenity-cluster';
 import { fetchWhatsHere } from '@services/cluster-members';
 import {
   entryForNearPlace,
+  nearPlaceLayerIds,
   nearPlaceTarget,
-  overlayLayerIdOfNearPlace,
   type NearOverlayLayer,
 } from '@selection/near-places';
 import type { NearPlace } from '@services/cluster-members';
@@ -1525,13 +1525,22 @@ function clusterClickContext(map: Map, feature: RenderedFeatureLike): ClusterCli
 // pan / wheel cancels keep working unchanged).
 let whatsHereController: AbortController | null = null;
 
-/** The overlay layer drawing a near row, when it is on the map. */
+/** The layer drawing a near row, when one is on the map: its overlay's
+ *  icon layer first, then its family's shown passive presence (the
+ *  clickable `wd-basemap-<family>-icons` / `-minor-icons` — near-places.ts
+ *  names the candidates). With the overlay OFF the presence is the
+ *  family's POI layer; a row resolved against nothing carried no feature
+ *  handle, so the popup opened without ring or plate. */
 function nearOverlayLayer(place: NearPlace): NearOverlayLayer | null {
   const map = mapRef.map;
-  const layerId = overlayLayerIdOfNearPlace(place);
-  const layer = map && layerId ? map.getLayer(layerId) : undefined;
-  if (!layerId || !layer?.source) return null;
-  return { layerId, source: layer.source, sourceLayer: layer.sourceLayer };
+  if (!map) return null;
+  for (const layerId of nearPlaceLayerIds(place)) {
+    const layer = map.getLayer(layerId);
+    if (layer?.source && interactiveLayerIsShown(map, layerId)) {
+      return { layerId, source: layer.source, sourceLayer: layer.sourceLayer };
+    }
+  }
+  return null;
 }
 
 async function whatsHereLookup(lngLat: { lat: number; lng: number }): Promise<void> {
