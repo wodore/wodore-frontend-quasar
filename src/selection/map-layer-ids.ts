@@ -61,14 +61,12 @@ const PRESENCE_TRANSPORT = presenceLayerPrefix({ name: 'transport-stops' });
  *  tram/ferry/lifts/bus stations — rail/metro always draw in their own
  *  layer) and the bus stops (z16+). `stations-label` is the pre-#632 name
  *  layer — still claimed so a tap on a station name opens the place
- *  whichever backend is deployed. */
+ *  whichever backend is deployed. The `*-hover` plates are NOT claimed
+ *  (see presenceBlock). */
 export const TRANSPORT_PRESENCE_LAYERS = [
   `${PRESENCE_TRANSPORT}stations`,
-  `${PRESENCE_TRANSPORT}stations-hover`,
   `${PRESENCE_TRANSPORT}stations-other`,
-  `${PRESENCE_TRANSPORT}stations-other-hover`,
   `${PRESENCE_TRANSPORT}stops`,
-  `${PRESENCE_TRANSPORT}stops-hover`,
   `${PRESENCE_TRANSPORT}stations-label`,
 ] as const;
 /** Transport presence icon floor the click gate trusts (the gate is
@@ -87,26 +85,26 @@ export interface PresenceBlock {
   readonly iconFloor: number;
 }
 
-/** `<prefix>icons` + `<prefix>hover` (its hover plate, backend #632)
- *  + `<prefix>minor-icons` + `<prefix>minor-hover` (the low band under the
+/** `<prefix>icons` + `<prefix>minor-icons` (the low band under the
  *  street labels) + `<prefix>labels` (pre-#632 names) of one family — ids
  *  derived from the ONE naming source (presenceLayerPrefix), so a
- *  rename there follows here. The `-selected` plates and their icon twins
- *  are NOT part of a block: their opacity is gated on feature-state
- *  `selected`/the twin raise (the ring around a CLICKED icon —
- *  `setSelectedPoi` writes it), they are nothing to click. A claim for a
- *  layer the applied style lacks is inert (the interactive-layer filter
- *  drops ids that do not exist; the dev drift guard notes them). */
+ *  rename there follows here. The `-hover` plates (backend #632) are NOT
+ *  part of a block: a circle answers `queryRenderedFeatures` with its
+ *  geometry for EVERY feature while a symbol layer answers only for the
+ *  symbols it PLACED — claiming the plate made collision-culled places
+ *  hoverable (the plate lit up) and clickable out of nothing (advisor
+ *  measurement 2026-12-25: 125 restaurant plates vs 50 placed icons at
+ *  Bern z15). Hover, cursor, tap guard and click read PLACED symbols
+ *  only; the click's ±10 px box covers the plate's margin. The
+ *  `-selected` plates and their icon twins are nothing to click either:
+ *  their opacity is gated on feature-state `selected`/the twin raise.
+ *  A claim for a layer the applied style lacks is inert (the
+ *  interactive-layer filter drops ids that do not exist; the dev drift
+ *  guard notes them). */
 function presenceBlock(family: string, iconFloor: number): PresenceBlock {
   const prefix = presenceLayerPrefix({ name: family });
   return {
-    layers: [
-      `${prefix}icons`,
-      `${prefix}hover`,
-      `${prefix}minor-icons`,
-      `${prefix}minor-hover`,
-      `${prefix}labels`,
-    ],
+    layers: [`${prefix}icons`, `${prefix}minor-icons`, `${prefix}labels`],
     iconFloor,
   };
 }
@@ -142,11 +140,6 @@ export const WD_ACCOMMODATIONS_CLUSTER_LAYER = 'wd-accommodations-clusters';
 /** Cluster render-layer id suffix (backend naming convention — the
  *  cluster COUNT badge uses `-cluster-count`, see overlay-clusters.ts). */
 export const CLUSTER_LAYER_SUFFIX = '-clusters';
-/** Hover-plate layer id suffix (backend #632: the white plate + neutral
- *  ring under a hovered icon; same features as its icon layer). */
-export const HOVER_LAYER_SUFFIX = '-hover';
-/** Accommodations overlay's hover plate (clickable like its icon). */
-export const WD_ACCOMMODATIONS_HOVER_LAYER = 'wd-accommodations-hover';
 
 /** The ten amenity subtrees with their interaction zoom floors (= the
  *  style symbol-layer minzooms, importance-tiered by the backend):
@@ -164,15 +157,12 @@ export const AMENITY_SUBTREES: ReadonlyArray<{ subtree: string; minZoom: number 
   { subtree: 'automotive', minZoom: 13 },
 ];
 
-/** Amenity symbol layer claims (`wd-<subtree>`, count==1 features) and
- *  their hover plates (`wd-<subtree>-hover`, backend #632: a white plate
- *  with a neutral ring under the pointed icon — a tap on the plate's
- *  margin is a tap on the place, not on the map). */
+/** Amenity symbol layer claims (`wd-<subtree>`, count==1 features).
+ *  The `wd-<subtree>-hover` plates (backend #632) are NOT claimed — the
+ *  same reason as the presence blocks (see presenceBlock): a plate answers
+ *  a query for every feature, placed or culled. */
 export const AMENITY_LAYERS: ReadonlyArray<{ layer: string; minZoom: number }> =
-  AMENITY_SUBTREES.flatMap(({ subtree, minZoom }) => [
-    { layer: `wd-${subtree}`, minZoom },
-    { layer: `wd-${subtree}${HOVER_LAYER_SUFFIX}`, minZoom },
-  ]);
+  AMENITY_SUBTREES.map(({ subtree, minZoom }) => ({ layer: `wd-${subtree}`, minZoom }));
 
 /** Amenity cluster layer claims (`wd-<subtree>-clusters`, count>1
  *  features — cluster clicks, not individual targets). */

@@ -5,8 +5,6 @@ import {
   derivedInteractiveLayers,
   interactiveLayerIdsNow,
   tapTargetsInteractiveLayer,
-  visibleTapHits,
-  type TapHitLike,
   type TapQueryMap,
 } from '@stores/map/utils/interactive-layers';
 import { MIN_HUT_CLICK_ZOOM } from '@stores/map/utils/map-constants';
@@ -41,20 +39,12 @@ function stubMap(opts: {
   layers: string[];
   hits?: number;
   hidden?: string[];
-  /** The hits `queryRenderedFeatures` answers with (default: `hits`
-   *  empty slots — layers without a layer object pass every filter). */
-  hitsWith?: TapHitLike[];
-  /** Feature ids whose `hovered` state is true. */
-  hovered?: unknown[];
 }): TapQueryMap {
   return {
     getZoom: () => opts.zoom,
     getLayer: (id: string) => (opts.layers.includes(id) ? ({ id } as StyleLayer) : undefined),
     getLayoutProperty: (id: string) => ((opts.hidden ?? []).includes(id) ? 'none' : undefined),
-    queryRenderedFeatures: vi.fn(() => opts.hitsWith ?? new Array(opts.hits ?? 0)),
-    getFeatureState: vi.fn((target: { id?: unknown }) => ({
-      hovered: (opts.hovered ?? []).includes(target.id),
-    })),
+    queryRenderedFeatures: vi.fn(() => new Array(opts.hits ?? 0)),
   };
 }
 
@@ -108,6 +98,10 @@ describe('derived interactive layers', () => {
     try {
       const layers = derivedInteractiveLayers();
       expect(layers).toContainEqual({ id: WD_ACCOMMODATIONS_LAYER, minZoom: 5 });
+      // … and NOT its hover plate (backend #632): a plate answers a query
+      // for every feature, placed or culled — only placed symbols are
+      // tappable; the click's ±10 px box covers the plate's margin
+      expect(layers.map(l => l.id)).not.toContain('wd-accommodations-hover');
       // Both claim families resolve to the SAME entry (the accommodation
       // detail surface serves huts and geoplace accommodations alike).
       const claims = derivedClaimedLayers();
@@ -146,18 +140,13 @@ describe('derived interactive layers', () => {
     // own layer; the pre-#632 name layers stay claimed (inert once absent).
     expect([...TRANSPORT_PRESENCE_LAYERS]).toEqual([
       'wd-basemap-transit-stations',
-      'wd-basemap-transit-stations-hover',
       'wd-basemap-transit-stations-other',
-      'wd-basemap-transit-stations-other-hover',
       'wd-basemap-transit-stops',
-      'wd-basemap-transit-stops-hover',
       'wd-basemap-transit-stations-label',
     ]);
     expect([...ACCOMMODATIONS_PRESENCE_LAYERS]).toEqual([
       'wd-basemap-accommodations-icons',
-      'wd-basemap-accommodations-hover',
       'wd-basemap-accommodations-minor-icons',
-      'wd-basemap-accommodations-minor-hover',
       'wd-basemap-accommodations-labels',
     ]);
   });
@@ -207,13 +196,13 @@ describe('derived interactive layers', () => {
     try {
       const layers = derivedInteractiveLayers();
       // the overlays' own symbol layers first, each at its tier floor …
-      // … each with its hover plate (backend #632) at the same floor
+      // … and WITHOUT their hover plates (backend #632): a plate answers a
+      // query for every feature, placed or culled — only placed symbols
+      // are tappable (advisor measurement 2026-12-25)
       expect(layers.slice(0, AMENITY_LAYERS.length)).toEqual(
-        AMENITY_SUBTREES.flatMap(({ subtree, minZoom }) => [
-          { id: `wd-${subtree}`, minZoom },
-          { id: `wd-${subtree}-hover`, minZoom },
-        ])
+        AMENITY_SUBTREES.map(({ subtree, minZoom }) => ({ id: `wd-${subtree}`, minZoom }))
       );
+      expect(layers.some(l => l.id.endsWith('-hover'))).toBe(false);
       // spot-check the three tiers (backend importance bands)
       expect(layers.find(l => l.id === 'wd-restaurant')).toEqual({
         id: 'wd-restaurant',
@@ -286,7 +275,7 @@ describe('amenity POI presence claims (backend map-style-templates D5)', () => {
     }));
   const presenceIds = AMENITY_PRESENCE_LAYERS.map(({ layer }) => layer);
 
-  it("names every family's block from the ONE naming source — icons, hover plates, the minor band and the pre-#632 labels under one floor", () => {
+  it("names every family's block from the ONE naming source — icons, the minor band and the pre-#632 labels under one floor, no hover plates", () => {
     expect([...AMENITY_PRESENCE.keys()]).toEqual([
       'restaurant',
       'health_and_emergency',
@@ -296,30 +285,30 @@ describe('amenity POI presence claims (backend map-style-templates D5)', () => {
     expect(AMENITY_PRESENCE.get('health_and_emergency')).toEqual({
       layers: [
         'wd-basemap-health_and_emergency-icons',
-        'wd-basemap-health_and_emergency-hover',
         'wd-basemap-health_and_emergency-minor-icons',
-        'wd-basemap-health_and_emergency-minor-hover',
         'wd-basemap-health_and_emergency-labels',
       ],
       iconFloor: 12,
     });
     expect(AMENITY_PRESENCE_LAYERS.map(({ layer }) => layer)).toEqual([
       'wd-basemap-restaurant-icons',
-      'wd-basemap-restaurant-hover',
       'wd-basemap-restaurant-minor-icons',
-      'wd-basemap-restaurant-minor-hover',
       'wd-basemap-restaurant-labels',
       'wd-basemap-health_and_emergency-icons',
-      'wd-basemap-health_and_emergency-hover',
       'wd-basemap-health_and_emergency-minor-icons',
-      'wd-basemap-health_and_emergency-minor-hover',
       'wd-basemap-health_and_emergency-labels',
       'wd-basemap-outdoor_services-icons',
-      'wd-basemap-outdoor_services-hover',
       'wd-basemap-outdoor_services-minor-icons',
-      'wd-basemap-outdoor_services-minor-hover',
       'wd-basemap-outdoor_services-labels',
     ]);
+    // The `*-hover` plates (backend #632) are NOT claimed anywhere: a
+    // circle answers queryRenderedFeatures with its geometry for EVERY
+    // feature while a symbol layer answers only for the symbols it
+    // PLACED — a claimed plate made collision-culled places hoverable
+    // (the plate lit up under nothing) and clickable out of nothing.
+    const claimed = derivedInteractiveLayers().map(l => l.id);
+    expect(claimed.filter(id => id.endsWith('-hover'))).toEqual([]);
+    expect(claimed).toContain('wd-restaurant'); // the icon layers themselves
     // the backend icon floor (`POI_PRESENCE_ICON_FLOOR`); the claim sits one below it
     expect(AMENITY_PRESENCE_MIN_ZOOM).toBe(12);
     expect(AMENITY_PRESENCE_LAYERS.every(({ minZoom }) => minZoom === 11)).toBe(true);
@@ -510,61 +499,5 @@ describe('interactiveLayerIdsNow', () => {
       hidden: ['wd-accommodations'],
     });
     expect(interactiveLayerIdsNow(map, LAYERS)).toEqual(['wd-huts']);
-  });
-});
-
-// ── Invisible geometry is not tappable ───────────────────────────────────
-// Hover plates (`*-hover`, backend #632) are circle layers whose paint is
-// opacity 0 unless the feature is hovered, yet queryRenderedFeatures
-// answers with their geometry at every zoom. Owner 2026-12-25: a plain tap
-// opened "Brig, Weri" (a bus stop) out of nothing at z12.78 — a plate hit
-// counts only while the feature is hovered; invisible places stay reachable
-// through right-click / long-press ("what's here") only.
-describe('visibleTapHits', () => {
-  const plate = (id: string, layer: string): TapHitLike => ({
-    layer: { id: layer },
-    source: 'wd-basemap-transitland-stops',
-    sourceLayer: 'stops',
-    id,
-  });
-
-  it('drops hover-plate hits whose feature is not hovered and keeps hovered ones', () => {
-    const map = stubMap({ zoom: 12.8, layers: [], hitsWith: [], hovered: ['weri'] });
-    const hits = [
-      plate('weri', 'wd-basemap-transit-stops-hover'),
-      plate('other', 'wd-basemap-transit-stops-hover'),
-      plate('s1', 'wd-basemap-transit-stations'),
-    ];
-    expect(visibleTapHits(map, hits).map(h => h.id)).toEqual(['weri', 's1']);
-  });
-
-  it('passes icon-layer hits and hits without a layer object (fallback renderer, stubs)', () => {
-    const map = stubMap({ zoom: 15, layers: [], hitsWith: [] });
-    expect(
-      visibleTapHits(map, [{ layer: { id: 'wd-groceries' }, id: 'a' }, {} as TapHitLike])
-    ).toHaveLength(2);
-  });
-
-  it('keeps the tap guard honest: an unhovered plate does not make the map interactive there', () => {
-    setDefaultRegistry(createRegistry([accommodationEntry]));
-    try {
-      const ids = derivedInteractiveLayers().map(l => l.id);
-      const unhovered = stubMap({
-        zoom: 12.8,
-        layers: ids,
-        hitsWith: [plate('x', 'wd-basemap-accommodations-hover')],
-        hovered: [],
-      });
-      const hovered = stubMap({
-        zoom: 12.8,
-        layers: ids,
-        hitsWith: [plate('x', 'wd-basemap-accommodations-hover')],
-        hovered: ['x'],
-      });
-      expect(tapTargetsInteractiveLayer(unhovered, 10, 10)).toBe(false);
-      expect(tapTargetsInteractiveLayer(hovered, 10, 10)).toBe(true);
-    } finally {
-      setDefaultRegistry(createRegistry([]));
-    }
   });
 });
