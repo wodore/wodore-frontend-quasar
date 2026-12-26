@@ -70,6 +70,36 @@ describe('fetchClusterMembers (cluster mode: exact tile-grid snap)', () => {
     expect(url.searchParams.get('cluster_radius_m')).toBe('5000');
   });
 
+  it("pins the cell with the clicked cluster's category_identifier + cell_x/cell_y (absent → unpinned)", async () => {
+    await fetchClusterMembers({
+      subtree: 'groceries',
+      lat: 46.23795,
+      lon: 7.3585,
+      tileZoom: 13,
+      count: 3,
+      categoryIdentifier: 'groceries.supermarket',
+      cellX: 13442,
+      cellY: 9071,
+    });
+    let url = lastUrl();
+    expect(url.searchParams.get('category_identifier')).toBe('groceries.supermarket');
+    expect(url.searchParams.get('cell_x')).toBe('13442');
+    expect(url.searchParams.get('cell_y')).toBe('9071');
+
+    // a target built from a tile without the pin props (older backend)
+    await fetchClusterMembers({
+      subtree: 'groceries',
+      lat: 46.23795,
+      lon: 7.3585,
+      tileZoom: 13,
+      count: 3,
+    });
+    url = lastUrl();
+    expect(url.searchParams.get('category_identifier')).toBeNull();
+    expect(url.searchParams.get('cell_x')).toBeNull();
+    expect(url.searchParams.get('cell_y')).toBeNull();
+  });
+
   it('maps the accommodations subtree onto the accommodation category tree', async () => {
     await fetchClusterMembers({
       subtree: 'accommodations',

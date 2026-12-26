@@ -262,6 +262,31 @@ export function memberFlyTarget(
   return { location: { lat: anchor.lat, lon: anchor.lon }, exact: false };
 }
 
+/** The cluster's PIN off a feature's property bag — what the member
+ *  fetch needs besides the anchor (services/cluster-members.ts): the
+ *  tile's `category_identifier` (clusters group by category AND cell —
+ *  one cell holds several category clusters) and its emitted `cell_x` /
+ *  `cell_y` (MVT quantization of the anchor can cross a cell boundary,
+ *  so anchor snapping alone may miss singleton clusters). Only well-typed
+ *  values travel, under the prop names WdClusterPopup reads. */
+export function clusterPinOf(props: Record<string, unknown> | null | undefined): {
+  category_identifier?: string;
+  cell_x?: number;
+  cell_y?: number;
+} {
+  const pin: { category_identifier?: string; cell_x?: number; cell_y?: number } = {};
+  const category = props?.category_identifier;
+  if (typeof category === 'string' && category !== '') pin.category_identifier = category;
+  const cell = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isFinite(value);
+  const { cell_x, cell_y } = props ?? {};
+  if (cell(cell_x) && cell(cell_y)) {
+    pin.cell_x = cell_x;
+    pin.cell_y = cell_y;
+  }
+  return pin;
+}
+
 /** Minimal rendered-feature shape the adapter intercepts (structural —
  *  satisfies MapLibre's MapGeoJSONFeature without importing GL here). */
 export interface ClusterFeatureLike {
@@ -332,6 +357,10 @@ export function clusterTargetFromFeature(
       color: props.color,
       parent_color: props.parent_color,
       parent_slug: props.parent_slug,
+      // the pin the member fetch needs, under the prop names WdClusterPopup
+      // reads (not passed before 2026-12-25: the near request went out
+      // without it and listed the wrong members)
+      ...clusterPinOf(props),
     },
     featureRef: usableFeatureId
       ? {
