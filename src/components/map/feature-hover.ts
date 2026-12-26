@@ -108,8 +108,10 @@ export interface FeatureHover {
   /**
    * The selection highlights changed: a highlighted feature is never
    * hovered. One-way on purpose: a deselect with the cursor still
-   * resting on the icon leaves it un-hovered until the next mouse move
-   * restores it — do not "fix" that by re-hovering here.
+   * resting on the icon leaves it un-hovered here — the adapter's idle
+   * re-evaluation (`WdMapView` onMapIdle) or the next mouse move restores
+   * it; do not "fix" that by re-hovering here (the highlight watcher runs
+   * on every highlight change, the idle path only once the map settles).
    */
   reconcile(map: HoverMap, highlighted: readonly PlateHandle[]): void;
   /** Forget the hover without touching a map — engine teardown (a new
