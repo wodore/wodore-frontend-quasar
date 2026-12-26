@@ -799,6 +799,11 @@ function onMapLoad(e: MglEvent<'load'>) {
   // each other on stacked spots and answered for hidden layers.
   e.map.on('mousemove', onMapHoverMove);
   e.map.on('mouseout', onMapHoverOut);
+  // A camera move re-places the symbols: the hover is released when the
+  // map starts moving and re-evaluated at the pointer's position once it
+  // is idle — a plate never outlives the icon it belongs to.
+  e.map.on('movestart', onMapMoveStart);
+  e.map.on('idle', onMapIdle);
   // WHAT'S HERE is a deliberate gesture (owner 2026-11): MapLibre fires
   // ONE `contextmenu` map event for mouse right-click AND touch
   // long-press — the only paths that probe for places the active layers
@@ -2142,20 +2147,47 @@ watch(
   { immediate: true } // Run on component mount
 );
 
+/** The pointer's last position over the map (CSS px, canvas space) —
+ *  where hover is re-evaluated once a camera move settles. Null once the
+ *  pointer left the map. Recorded on EVERY mousemove, drags included: a
+ *  drag pans the map under a pointer that hovers nothing meanwhile, and
+ *  the position after the drag is where the re-evaluation must look. */
+let hoverPoint: ScreenPoint | null = null;
+
 /** Mouse moved over the map: hover the topmost interactive feature under
  *  the pointer (feature-hover.ts runs the pointer-kind gate, the shown /
  *  zoom-gated layer list and the selected-wins rule). `appliedHandles`
  *  are the controller's current selection highlights. */
 function onMapHoverMove(e: MapLayerEventType['mousemove']): void {
+  hoverPoint = { x: e.point.x, y: e.point.y };
   // A drag-pan fires mousemove with a button held: nothing under a moving
   // map is worth hovering (it only flickers); the next free move settles it.
   if ((e.originalEvent as MouseEvent).buttons !== 0) return;
   featureHover.move(e.target, e.point.x, e.point.y, appliedHandles);
 }
 
-/** Pointer left the map: clear cursor and hover. */
+/** Pointer left the map: clear cursor and hover — and the position a
+ *  settling move would otherwise re-evaluate. */
 function onMapHoverOut(e: MapLayerEventType['mouseout']): void {
+  hoverPoint = null;
   featureHover.leave(e.target);
+}
+
+/** The camera starts moving (wheel, drag, a reveal fly): the icons the
+ *  pointer saw are about to be re-placed — a plate left on a feature the
+ *  zoom culls out stayed lit with nothing under it (advisor measurement
+ *  2026-12-25). Released here, re-evaluated where the pointer is once
+ *  the map is idle (placement is incremental — at `moveend` the new
+ *  zoom's symbols are not placed yet). */
+function onMapMoveStart(e: { target: Map }): void {
+  featureHover.leave(e.target);
+}
+
+/** The map settled: hover whatever is under the pointer now (the same
+ *  `move()` a pointer move runs — cursor, selected-wins and all). */
+function onMapIdle(e: { target: Map }): void {
+  if (!hoverPoint) return;
+  featureHover.move(e.target, hoverPoint.x, hoverPoint.y, appliedHandles);
 }
 
 // ── Focus mode ─────────────────────────────────────────────────────────
