@@ -660,22 +660,47 @@ https://stats.wodore.com` (repeat it in any HTML location that adds
   until a row is picked (`selectCandidate` resolves to whether the row
   opened in the popup — the shell flips its card on that only).
 - **Selection twins = layer order, not z-index** (backend #631):
-  `metadata["wd:selected_twins"]` `{plate, twin, icons, id}` names
-  plate + `*-selected-icon` twin and the tile property that names a
-  place (`slug`; `onestop_id` for Transitland); styles without it keep
+  `metadata["wd:selected_twins"]` `{plate, twin, icons, id, filter}`
+  names plate + `*-selected-icon` twin and the tile property that names
+  a place (`slug`; `onestop_id` for Transitland); styles without it keep
   the `<source>-selected-icon` suffix rule. `selection-twins.ts` raises
-  plate + twin to the top and PREPARES each twin once (filter := the
-  mirrored icon layer's, `icon-opacity` gated on feature-state
-  `selected`) so selecting is one feature-state write — a `setFilter`
-  on selection re-parses the whole source (seconds at Bern). Rules that
-  keep that true: the plate reads a twin's preparation LIVE
-  (`twinIsGated`), every `setFilter` on a mirrored icon layer is
-  mirrored onto the twin (`mirrorTwinFilter`, `applyFilter`), the twins
-  are remembered per style load (no `getStyle()` per raise; `moveLayer`
-  only when not already top), and `style.load` re-plates the open
-  selection (feature-state dies with the old sources). At-rest price:
-  one icon-only symbol bucket per tile per twin family (~675 instances
-  at Bern z15).
+  the twins to the top — EVERY plate first, then EVERY twin (a plate is
+  an opaque disc; one drawn above another family's twin blanked that
+  twin's selected icon) — and PREPARES each twin once (`icon-opacity`
+  gated on feature-state `selected`) so selecting is one feature-state
+  write — a `setFilter` on selection re-parses the whole source (seconds
+  at Bern). The prepared twin's filter is the manifest's `filter`
+  VERBATIM (backend #632 `41346b6e34`: the icon layer's without every
+  zoom-dependent clause; `twinFilterFor`); manifests without one fall
+  back to `twinMirrorFilter` (drops `step` gates and any clause reading
+  `["zoom"]`). `map.getStyle()` carries the BASE document's metadata
+  only — `WdOverlayControl.raiseSelectionPlates` merges every ADDED
+  overlay's own manifest (`mergeSelectedTwins`; the transport overlay's
+  two `onestop_id` twins were invisible before, and the suffix rule
+  guessed a layer that does not exist), the suffix rule covers styles
+  without a manifest. Rules that keep it true: the plate reads a twin's
+  preparation LIVE (`twinIsGated`), every UI `setFilter` on a mirrored
+  icon layer is mirrored onto the prepared twin (`mirrorTwinFilter`,
+  `applyFilter` — the overlay type filter narrows the plates directly),
+  the twins are remembered per style load (no `getStyle()` per raise;
+  `moveLayer` only when not already top), and `style.load` re-plates the
+  open selection (feature-state dies with the old sources). At-rest
+  price: one icon-only symbol bucket per tile per twin family (~675
+  instances at Bern z15).
+- **Hover plates are never claimed** (`*-hover`, backend #632): a circle
+  answers `queryRenderedFeatures` with its geometry for EVERY feature,
+  a symbol layer only for the symbols it PLACED (Bern z15: 111
+  restaurant plates vs 29 placed icons) — a claimed plate made
+  collision-culled places hoverable (the plate lit up under nothing) and
+  clickable out of nothing. Hover, cursor, the tap guard and the click
+  read placed symbols only; the click's ±10 px box covers the plate's
+  margin. Hover is released on `movestart` and re-evaluated at the
+  pointer's last position on `idle` (`WdMapView` — placement is
+  incremental, so not at `moveend`): a plate never outlives the icon the
+  zoom culled. What's-here rows (`nearPlaceLayerIds`) resolve against the
+  shown overlay icon layer first, then the family's shown passive
+  presence, so a right-click on a presence icon carries a feature handle
+  (ring + twin) with the overlay off too.
 
 ### Map reveal (selected places vs. the floating panels)
 
