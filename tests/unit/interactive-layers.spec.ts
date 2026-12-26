@@ -98,6 +98,10 @@ describe('derived interactive layers', () => {
     try {
       const layers = derivedInteractiveLayers();
       expect(layers).toContainEqual({ id: WD_ACCOMMODATIONS_LAYER, minZoom: 5 });
+      // … and NOT its hover plate (backend #632): a plate answers a query
+      // for every feature, placed or culled — only placed symbols are
+      // tappable; the click's ±10 px box covers the plate's margin
+      expect(layers.map(l => l.id)).not.toContain('wd-accommodations-hover');
       // Both claim families resolve to the SAME entry (the accommodation
       // detail surface serves huts and geoplace accommodations alike).
       const claims = derivedClaimedLayers();
@@ -131,12 +135,18 @@ describe('derived interactive layers', () => {
 
   it('presence ids follow the ONE naming source (legacy transit- alias included)', () => {
     // Derived from presenceLayerPrefix — a rename there follows here.
+    // Backend #632: names live in the icon layers, every POI family has a
+    // low band (`-minor-icons`) under the street labels, bus stops got their
+    // own layer; the pre-#632 name layers stay claimed (inert once absent).
     expect([...TRANSPORT_PRESENCE_LAYERS]).toEqual([
       'wd-basemap-transit-stations',
+      'wd-basemap-transit-stations-other',
+      'wd-basemap-transit-stops',
       'wd-basemap-transit-stations-label',
     ]);
     expect([...ACCOMMODATIONS_PRESENCE_LAYERS]).toEqual([
       'wd-basemap-accommodations-icons',
+      'wd-basemap-accommodations-minor-icons',
       'wd-basemap-accommodations-labels',
     ]);
   });
@@ -186,9 +196,13 @@ describe('derived interactive layers', () => {
     try {
       const layers = derivedInteractiveLayers();
       // the overlays' own symbol layers first, each at its tier floor …
+      // … and WITHOUT their hover plates (backend #632): a plate answers a
+      // query for every feature, placed or culled — only placed symbols
+      // are tappable (advisor measurement 2026-12-25)
       expect(layers.slice(0, AMENITY_LAYERS.length)).toEqual(
         AMENITY_SUBTREES.map(({ subtree, minZoom }) => ({ id: `wd-${subtree}`, minZoom }))
       );
+      expect(layers.some(l => l.id.endsWith('-hover'))).toBe(false);
       // spot-check the three tiers (backend importance bands)
       expect(layers.find(l => l.id === 'wd-restaurant')).toEqual({
         id: 'wd-restaurant',
@@ -261,25 +275,40 @@ describe('amenity POI presence claims (backend map-style-templates D5)', () => {
     }));
   const presenceIds = AMENITY_PRESENCE_LAYERS.map(({ layer }) => layer);
 
-  it("names every family's block from the ONE naming source — icons + labels under one floor", () => {
+  it("names every family's block from the ONE naming source — icons, the minor band and the pre-#632 labels under one floor, no hover plates", () => {
     expect([...AMENITY_PRESENCE.keys()]).toEqual([
       'restaurant',
       'health_and_emergency',
       'outdoor_services',
     ]);
-    // the backend composes `wd-basemap-{{layer.family}}-{icons,labels}` — no alias
+    // the backend composes `wd-basemap-{{layer.family}}-{icons,minor-icons,labels}` — no alias
     expect(AMENITY_PRESENCE.get('health_and_emergency')).toEqual({
-      layers: ['wd-basemap-health_and_emergency-icons', 'wd-basemap-health_and_emergency-labels'],
+      layers: [
+        'wd-basemap-health_and_emergency-icons',
+        'wd-basemap-health_and_emergency-minor-icons',
+        'wd-basemap-health_and_emergency-labels',
+      ],
       iconFloor: 12,
     });
     expect(AMENITY_PRESENCE_LAYERS.map(({ layer }) => layer)).toEqual([
       'wd-basemap-restaurant-icons',
+      'wd-basemap-restaurant-minor-icons',
       'wd-basemap-restaurant-labels',
       'wd-basemap-health_and_emergency-icons',
+      'wd-basemap-health_and_emergency-minor-icons',
       'wd-basemap-health_and_emergency-labels',
       'wd-basemap-outdoor_services-icons',
+      'wd-basemap-outdoor_services-minor-icons',
       'wd-basemap-outdoor_services-labels',
     ]);
+    // The `*-hover` plates (backend #632) are NOT claimed anywhere: a
+    // circle answers queryRenderedFeatures with its geometry for EVERY
+    // feature while a symbol layer answers only for the symbols it
+    // PLACED — a claimed plate made collision-culled places hoverable
+    // (the plate lit up under nothing) and clickable out of nothing.
+    const claimed = derivedInteractiveLayers().map(l => l.id);
+    expect(claimed.filter(id => id.endsWith('-hover'))).toEqual([]);
+    expect(claimed).toContain('wd-restaurant'); // the icon layers themselves
     // the backend icon floor (`POI_PRESENCE_ICON_FLOOR`); the claim sits one below it
     expect(AMENITY_PRESENCE_MIN_ZOOM).toBe(12);
     expect(AMENITY_PRESENCE_LAYERS.every(({ minZoom }) => minZoom === 11)).toBe(true);

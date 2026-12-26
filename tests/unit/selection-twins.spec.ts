@@ -10,13 +10,16 @@ import {
   TWIN_SELECTED_GATE,
   gatedOpacity,
   legacyTwin,
+  mergeSelectedTwins,
   prepareSelectedTwin,
   raiseSelectedTwins,
   selectedTwins,
+  twinFilterFor,
   twinForLayer,
   twinForMapLayer,
   twinIsGated,
   mirrorTwinFilter,
+  twinMirrorFilter,
   rememberSelectedTwins,
   selectedTwinsFor,
   type SelectedTwin,
@@ -47,6 +50,19 @@ const PRESENCE: SelectedTwin = {
   icons: 'wd-basemap-restaurant-icons',
   id: 'slug',
 };
+/** The transport overlay's manifest entry as backend #632 `41346b6e34`
+ *  serves it: the twin's UNGATED filter travels with the entry. */
+const STOP_PINNED: SelectedTwin = {
+  ...STOP,
+  filter: [
+    'case',
+    ['==', ['get', 'location_type'], 1],
+    true,
+    ['!', ['has', 'parent_station']],
+    true,
+    false,
+  ],
+};
 const styleWith = (...twins: unknown[]) => ({ metadata: { [SELECTED_TWINS_METADATA_KEY]: twins } });
 
 describe('selectedTwins — the manifest', () => {
@@ -63,6 +79,20 @@ describe('selectedTwins — the manifest', () => {
     expect(
       selectedTwins(styleWith(HUTS, { plate: 'x', twin: 'y' }, { ...PRESENCE, id: 7 }, null))
     ).toEqual([HUTS]);
+  });
+
+  it("carries the entry's ungated `filter` (backend #632 41346b6e34) — an expression or a boolean; a malformed one is dropped, not fatal", () => {
+    expect(selectedTwins(styleWith(STOP_PINNED))).toEqual([STOP_PINNED]);
+    expect(selectedTwins(styleWith({ ...STOP, filter: true }))).toEqual([
+      { ...STOP, filter: true },
+    ]);
+    // older manifests: no filter key at all
+    expect(selectedTwins(styleWith(HUTS))).toEqual([HUTS]);
+    expect(selectedTwins(styleWith(HUTS))[0]).not.toHaveProperty('filter');
+    // garbage: the entry survives without a filter (the icon layer is the fallback)
+    expect(
+      selectedTwins(styleWith({ ...STOP, filter: 'count == 1' }, { ...HUTS, filter: 42 }))
+    ).toEqual([STOP, HUTS]);
   });
 });
 
@@ -147,6 +177,51 @@ describe('raiseSelectedTwins', () => {
     expect(map.paintState['wd-huts-selected-icon.icon-opacity']).toEqual(TWIN_SELECTED_GATE);
   });
 
+  it("takes the manifest's ungated filter VERBATIM at the first preparation — the icon layer's gated filter is not consulted", () => {
+    // the transport overlay: icons gated on mode, twin named by onestop_id ''
+    const map = fakeMap(
+      ['transport-stops-icons', 'transport-stops-selected', 'transport-stops-selected-icon'],
+      {
+        'transport-stops-icons': [
+          'case',
+          ['==', ['get', 'location_type'], 1],
+          true,
+          ['!', ['has', 'parent_station']],
+          true,
+          false,
+        ],
+        'transport-stops-selected-icon': ['==', ['get', 'onestop_id'], ''],
+      }
+    );
+    rememberSelectedTwins(map, [STOP_PINNED]); // what the overlay control does
+    raiseSelectedTwins(map, [STOP_PINNED]);
+    expect(map.filterState['transport-stops-selected-icon']).toEqual(STOP_PINNED.filter);
+    expect(twinIsGated(map, 'transport-stops-selected-icon')).toBe(true);
+    // a re-raise leaves a prepared twin on its manifest filter — even if
+    // the icon layer's live filter has changed since (a UI type filter
+    // reaches the twin through mirrorTwinFilter, which the config store
+    // calls right after the raise; the backend's form must win here)
+    map.setFilter('transport-stops-icons', ['in', ['get', 'route_type'], ['literal', [2]]]);
+    raiseSelectedTwins(map, [STOP_PINNED]);
+    expect(map.filterState['transport-stops-selected-icon']).toEqual(STOP_PINNED.filter);
+    // … and the UI path does carry the live filter onto the prepared twin
+    mirrorTwinFilter(map, 'transport-stops-icons');
+    expect(map.filterState['transport-stops-selected-icon']).toEqual([
+      'in',
+      ['get', 'route_type'],
+      ['literal', [2]],
+    ]);
+  });
+
+  it("twinFilterFor: the manifest filter wins, the icon layer's zoom-dropped filter is the fallback", () => {
+    const COUNT = ['==', ['get', 'count'], 1];
+    const GATE = ['>=', ['get', 'importance'], ['step', ['zoom'], 60, 14, 60, 15, 0]];
+    expect(twinFilterFor(STOP_PINNED, ['anything'])).toEqual(STOP_PINNED.filter);
+    expect(twinFilterFor({ ...PRESENCE, filter: true }, ['all', COUNT, GATE])).toBe(true);
+    expect(twinFilterFor(PRESENCE, ['all', COUNT, GATE])).toEqual(COUNT);
+    expect(twinFilterFor(legacyTwin('wd-bookings'), undefined)).toBeUndefined();
+  });
+
   it('folds the gate into a zoom fade stop by stop (zoom may only sit at the top of an interpolate)', () => {
     const fade = ['interpolate', ['linear'], ['zoom'], 8, 0.9, 14, 0.6, 22, 0.5];
     const map = fakeMap(
@@ -189,7 +264,10 @@ describe('raiseSelectedTwins', () => {
     expect(twinIsGated(map, 'wd-huts-selected-icon')).toBe(false);
   });
 
-  it('moves each present plate first, then its twin, to the top — in the given order', () => {
+  it('moves every present plate, then every twin, to the top — in the given order', () => {
+    // ALL plates below ALL twins: a plate is an opaque disc, and one
+    // drawn above another family's twin would blank that twin's selected
+    // icon (the `-minor-selected` plate matched main-band places too).
     const map = fakeMap([
       'labels',
       'wd-huts-selected',
@@ -205,9 +283,29 @@ describe('raiseSelectedTwins', () => {
       'wd-huts',
       'transport-stops-icons',
       'wd-huts-selected',
-      'wd-huts-selected-icon',
       'transport-stops-selected',
+      'wd-huts-selected-icon',
       'transport-stops-selected-icon',
+    ]);
+    // the main-band twin stays above a family's minor plate (same source,
+    // the plate that blanked the selected main-band icon)
+    const MINOR: SelectedTwin = {
+      ...PRESENCE,
+      plate: 'wd-basemap-restaurant-minor-selected',
+      twin: 'wd-basemap-restaurant-minor-selected-icon',
+    };
+    const bands = fakeMap([
+      'wd-basemap-restaurant-selected',
+      'wd-basemap-restaurant-selected-icon',
+      'wd-basemap-restaurant-minor-selected',
+      'wd-basemap-restaurant-minor-selected-icon',
+    ]);
+    raiseSelectedTwins(bands, [PRESENCE, MINOR]);
+    expect(bands.order.slice(-4)).toEqual([
+      'wd-basemap-restaurant-selected',
+      'wd-basemap-restaurant-minor-selected',
+      'wd-basemap-restaurant-selected-icon',
+      'wd-basemap-restaurant-minor-selected-icon',
     ]);
   });
 
@@ -230,8 +328,8 @@ describe('raiseSelectedTwins', () => {
       'labels',
       'wd-huts',
       'wd-huts-selected',
-      'wd-huts-selected-icon',
       'transport-stops-selected',
+      'wd-huts-selected-icon',
       'transport-stops-selected-icon',
     ]);
     raiseSelectedTwins(map, [HUTS, STOP]);
@@ -242,8 +340,8 @@ describe('raiseSelectedTwins', () => {
     expect(map.moves).toBe(4);
     expect(map.order.slice(-4)).toEqual([
       'wd-huts-selected',
-      'wd-huts-selected-icon',
       'transport-stops-selected',
+      'wd-huts-selected-icon',
       'transport-stops-selected-icon',
     ]);
   });
@@ -309,5 +407,73 @@ describe('the remembered twins', () => {
   it('is empty for a map that cannot read a style', () => {
     expect(selectedTwinsFor({})).toEqual([]);
     expect(twinForMapLayer({}, 'wd-huts')).toBeNull();
+  });
+});
+
+describe('twinMirrorFilter — the twin shows a selected place below the icon gate', () => {
+  const COUNT = ['==', ['get', 'count'], 1];
+  const GATE = ['>=', ['get', 'importance'], ['step', ['zoom'], 60, 14, 60, 15, 0]];
+
+  it('drops the zoom importance gate, keeps the raw-place clause', () => {
+    expect(twinMirrorFilter(['all', COUNT, GATE])).toEqual(COUNT);
+  });
+
+  it('keeps every other clause (UI filters) in an all', () => {
+    const ui = ['in', ['get', 'category_identifier'], ['literal', ['groceries.bakery']]];
+    expect(twinMirrorFilter(['all', COUNT, GATE, ui])).toEqual(['all', COUNT, ui]);
+  });
+
+  it('leaves ungated filters untouched', () => {
+    expect(twinMirrorFilter(COUNT)).toBe(COUNT);
+    const plain = ['all', COUNT, ['has', 'name']];
+    expect(twinMirrorFilter(plain)).toBe(plain);
+    expect(twinMirrorFilter(undefined)).toBeUndefined();
+  });
+
+  it("drops any clause that reads zoom, whatever its operator — the transit stations' zoom arms (belt and braces)", () => {
+    // the backend's `wd-basemap-transit-stations` filter: the route-type
+    // gate is an `any` whose arms carry [">=", ["zoom"], n] (no `step`)
+    const isStation = ['==', ['get', 'location_type'], 1];
+    const foreignFeed = [
+      '!',
+      [
+        'all',
+        ['==', ['get', 'adm0_iso'], 'CH'],
+        ['!=', ['get', 'feed_onestop_id'], 'f-u0-switzerland'],
+      ],
+    ];
+    const earlyTypes = [
+      'any',
+      ['all', ['any', ['in', '[2]', ['get', 'route_types_basic']]], ['>=', ['zoom'], 12]],
+      ['>=', ['zoom'], 15],
+    ];
+    const chTypes = ['any', ['in', '[1]', ['get', 'route_types_basic']]];
+    const filter = ['all', isStation, foreignFeed, earlyTypes, chTypes];
+    expect(twinMirrorFilter(filter)).toEqual(['all', isStation, foreignFeed, chTypes]);
+  });
+
+  it('a filter that is nothing but a gate opens the twin to every place', () => {
+    expect(twinMirrorFilter(['all', GATE])).toBe(true);
+    expect(twinMirrorFilter(['all', ['>=', ['zoom'], 12]])).toBe(true);
+  });
+});
+
+describe('mergeSelectedTwins — several style documents on one map', () => {
+  it('adds the entries of a further document by twin id — known ones stay, the rest follow in order', () => {
+    // the map's getStyle() carries the BASE document's metadata; the
+    // transport overlay's manifest lives in its own document only
+    const twins = mergeSelectedTwins(
+      [...selectedTwins(styleWith(PRESENCE))],
+      selectedTwins(styleWith(STOP, STOP_DETAIL))
+    );
+    expect(twins).toEqual([PRESENCE, STOP, STOP_DETAIL]);
+    // the overlay control re-merges on every raise: no duplicates
+    expect(mergeSelectedTwins(twins, selectedTwins(styleWith(STOP, STOP_DETAIL)))).toEqual([
+      PRESENCE,
+      STOP,
+      STOP_DETAIL,
+    ]);
+    // a document without a manifest adds nothing (the suffix rule covers it)
+    expect(mergeSelectedTwins([...twins], [])).toHaveLength(3);
   });
 });

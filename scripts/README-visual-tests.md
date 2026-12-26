@@ -56,3 +56,35 @@ Output in `.visual-tests/<timestamp>/`:
 4. Add new states to the `STATES` array in `scripts/visual-matrix.mjs`
    (id + interaction + assertion selector; `optional: true` when the
    selector is brittle and a capture is still useful).
+
+## POI screenshot matrix (cartography review)
+
+`scripts/poi-screens.mjs` captures the SAME map views before and after a
+backend style change — scene × zoom × device × overlay state — so POI
+density, icon size, collisions and label placement can be judged frame by
+frame. It drives the app through the map deep link and the dev-only map
+handle (`window.__wodoreMap`, `jumpTo`), waits until the map is idle AND
+the splash is gone, asserts the camera, and saves full-res PNGs plus a
+`manifest.json` and `layers-<device>-<pass>.json` (the served POI layers'
+floors, icon ladders, overlap flags — the "size and when" facts).
+
+```bash
+pnpm dev -p 9000                                    # app origin (--base)
+pnpm test:visual:poi -- --tag after-1 --scenes bern,zurich --zooms 13,14,15,16,17 --devices mobile
+node scripts/poi-screens.mjs --tag before --sheet --mapy   # + contact sheet, + Mapy.com reference frames
+```
+
+| Flag         | Meaning                                                                                                                        |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `--scenes`   | `bern,zurich,basel,lucerne,interlaken,kandersteg` (default all)                                                                |
+| `--zooms`    | integer zooms (default `12..17`)                                                                                               |
+| `--devices`  | `mobile` (360×800 @3, the owner's phone aspect), `desktop` (1440×900)                                                          |
+| `--overlays` | passes: `none` (passive presence only) and/or `+slug+slug` (`accommodations`, `restaurant+transport-stops`); `-` = no app pass |
+| `--dark`     | dark theme (the owner's)                                                                                                       |
+| `--mapy`     | also capture Mapy.com at the same views into `mapy/` (best-effort)                                                             |
+| `--sheet`    | human contact sheet (`sheet.html` → `SHEET.png`), index only                                                                   |
+
+Output: `.poi-screens/<tag>-<timestamp>/` (gitignored). The app's API host
+is baked at dev-server start — run the capture against a dev server that
+talks to the backend whose styles you want to see. Exit code 1 when a
+frame's camera could not be asserted.

@@ -56,9 +56,17 @@ export const TRANSPORT_STOP_LAYERS = [
 // icons — so transport keeps 13 until the raised floor is deployed
 // everywhere (and it costs nothing after that).
 const PRESENCE_TRANSPORT = presenceLayerPrefix({ name: 'transport-stops' });
-/** Transport presence: station icons + their names. */
+/** Transport presence: station icons (+ their names, which live in the
+ *  icon layer since backend #632), the other station modes (`-other`:
+ *  tram/ferry/lifts/bus stations — rail/metro always draw in their own
+ *  layer) and the bus stops (z16+). `stations-label` is the pre-#632 name
+ *  layer — still claimed so a tap on a station name opens the place
+ *  whichever backend is deployed. The `*-hover` plates are NOT claimed
+ *  (see presenceBlock). */
 export const TRANSPORT_PRESENCE_LAYERS = [
   `${PRESENCE_TRANSPORT}stations`,
+  `${PRESENCE_TRANSPORT}stations-other`,
+  `${PRESENCE_TRANSPORT}stops`,
   `${PRESENCE_TRANSPORT}stations-label`,
 ] as const;
 /** Transport presence icon floor the click gate trusts (the gate is
@@ -70,20 +78,35 @@ export const TRANSPORT_PRESENCE_MIN_ZOOM = 13;
  *  / `poi-presence` grammar: the clickable layers and the icon floor the
  *  click gate trusts. */
 export interface PresenceBlock {
-  /** The layers a click opens the place from — icons, then their names. */
+  /** The layers a click opens the place from — the icon layers (names
+   *  render inside them since backend #632) and the pre-#632 name layer. */
   readonly layers: readonly string[];
   /** The LOWEST icon floor the backend has served for the family. */
   readonly iconFloor: number;
 }
 
-/** `<prefix>icons` + `<prefix>labels` of one family — ids derived from
- *  the ONE naming source (presenceLayerPrefix), so a rename there
- *  follows here. The `-selected` plate is NOT part of a block: its
- *  opacity is gated on feature-state `selected` (the ring around a
- *  CLICKED icon — `setSelectedPoi` writes it), it is nothing to click. */
+/** `<prefix>icons` + `<prefix>minor-icons` (the low band under the
+ *  street labels) + `<prefix>labels` (pre-#632 names) of one family — ids
+ *  derived from the ONE naming source (presenceLayerPrefix), so a
+ *  rename there follows here. The `-hover` plates (backend #632) are NOT
+ *  part of a block: a circle answers `queryRenderedFeatures` with its
+ *  geometry for EVERY feature while a symbol layer answers only for the
+ *  symbols it PLACED — claiming the plate made collision-culled places
+ *  hoverable (the plate lit up) and clickable out of nothing (advisor
+ *  measurement 2026-12-25: 125 restaurant plates vs 50 placed icons at
+ *  Bern z15). Hover, cursor, tap guard and click read PLACED symbols
+ *  only; the click's ±10 px box covers the plate's margin. The
+ *  `-selected` plates and their icon twins are nothing to click either:
+ *  their opacity is gated on feature-state `selected`/the twin raise.
+ *  A claim for a layer the applied style lacks is inert (the
+ *  interactive-layer filter drops ids that do not exist; the dev drift
+ *  guard notes them). */
 function presenceBlock(family: string, iconFloor: number): PresenceBlock {
   const prefix = presenceLayerPrefix({ name: family });
-  return { layers: [`${prefix}icons`, `${prefix}labels`], iconFloor };
+  return {
+    layers: [`${prefix}icons`, `${prefix}minor-icons`, `${prefix}labels`],
+    iconFloor,
+  };
 }
 
 /** Click claims of a presence block: every layer gated at floor − 1 (the
@@ -134,12 +157,12 @@ export const AMENITY_SUBTREES: ReadonlyArray<{ subtree: string; minZoom: number 
   { subtree: 'automotive', minZoom: 13 },
 ];
 
-/** Amenity symbol layer claims (`wd-<subtree>`, count==1 features). */
+/** Amenity symbol layer claims (`wd-<subtree>`, count==1 features).
+ *  The `wd-<subtree>-hover` plates (backend #632) are NOT claimed — the
+ *  same reason as the presence blocks (see presenceBlock): a plate answers
+ *  a query for every feature, placed or culled. */
 export const AMENITY_LAYERS: ReadonlyArray<{ layer: string; minZoom: number }> =
-  AMENITY_SUBTREES.map(({ subtree, minZoom }) => ({
-    layer: `wd-${subtree}`,
-    minZoom,
-  }));
+  AMENITY_SUBTREES.map(({ subtree, minZoom }) => ({ layer: `wd-${subtree}`, minZoom }));
 
 /** Amenity cluster layer claims (`wd-<subtree>-clusters`, count>1
  *  features — cluster clicks, not individual targets). */
@@ -169,8 +192,10 @@ export const AMENITY_PRESENCE_FAMILIES: readonly string[] = [
   'outdoor_services',
 ];
 
-/** The icon floor of every amenity presence row (backend
- *  `POI_PRESENCE_ICON_FLOOR`; the names follow at z15). */
+/** The icon floor of every amenity presence row — the LOWEST floor the
+ *  backend has served (z12 before #632; #632 raised the families to
+ *  13/14/15 — the click gate only has to be at or below the rendered
+ *  floor, so it keeps the lowest). */
 export const AMENITY_PRESENCE_MIN_ZOOM = 12;
 
 /** family (overlay slug) → its passive presence block. */
@@ -180,8 +205,8 @@ export const AMENITY_PRESENCE: ReadonlyMap<string, PresenceBlock> = new Map(
   )
 );
 
-/** Amenity presence layer claims — every family's icons + labels, each
- *  gated at the floor − 1. */
+/** Amenity presence layer claims — every family's icon layers (+ the
+ *  pre-#632 names), each gated at the floor − 1. */
 export const AMENITY_PRESENCE_LAYERS: ReadonlyArray<{ layer: string; minZoom: number }> = [
   ...AMENITY_PRESENCE.values(),
 ].flatMap(presenceClaims);
