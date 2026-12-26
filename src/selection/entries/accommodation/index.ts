@@ -23,7 +23,6 @@ import {
   ACCOMMODATIONS_PRESENCE_LAYERS,
   ACCOMMODATIONS_PRESENCE_MIN_ZOOM,
   MIN_HUT_CLICK_ZOOM,
-  WD_ACCOMMODATIONS_HOVER_LAYER,
   WD_ACCOMMODATIONS_LAYER,
   WD_HUTS_CLICK_LAYERS,
 } from '@selection/map-layer-ids';
@@ -119,9 +118,9 @@ export const accommodationEntry = definePresentation<HutDetails>({
       idProp: 'slug',
     })),
     { layer: WD_ACCOMMODATIONS_LAYER, minZoom: 5, idProp: 'slug' },
-    // its hover plate (backend #632): a tap on the plate's margin is a tap
-    // on the place, not on the map
-    { layer: WD_ACCOMMODATIONS_HOVER_LAYER, minZoom: 5, idProp: 'slug' },
+    // (its `wd-accommodations-hover` plate is NOT claimed: a plate answers
+    // a query for every feature, placed or culled — the click's ±10 px box
+    // covers the plate's margin around a placed icon)
     // the family's passive basemap presence (accommodation icons +
     // names, backend #506) — clickable when the overlay is OFF; hidden
     // when it is ON (hidden layers are skipped at click/tap time —

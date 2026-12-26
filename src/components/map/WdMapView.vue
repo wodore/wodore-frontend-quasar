@@ -78,8 +78,6 @@ import { isBasemapStyleGone } from '@stores/map/utils/basemap-fallback';
 import {
   derivedClaimedLayers,
   interactiveLayerIsShown,
-  visibleTapHits,
-  type TapHitLike,
   tapTargetsInteractiveLayer,
 } from '@stores/map/utils/interactive-layers';
 import { createWhatsHereGesture } from '@stores/map/utils/whats-here-gesture';
@@ -1330,21 +1328,15 @@ function onMapClick(e: MapLayerEventType['click']): void {
       [e.point.x - t, e.point.y - t],
       [e.point.x + t, e.point.y + t],
     ];
-    // Hover plates answer with their geometry while invisible (opacity
-    // 0 at rest): only a plate under its hovered feature is a hit, so an
-    // unrendered place is never tappable out of nothing (owner
-    // 2026-12-25) — invisible geometry stays a right-click/long-press
-    // matter ("what's here").
-    const pointHits = visibleTapHits(
-      map,
-      map.queryRenderedFeatures(e.point, { layers: ids }) as readonly TapHitLike[]
-    );
-    features = visibleTapHits(
-      map,
-      pointHits.length > 0
-        ? pointHits
-        : (map.queryRenderedFeatures(box, { layers: ids }) as readonly TapHitLike[])
-    ) as unknown as readonly RenderedFeatureLike[];
+    // Only PLACED symbols answer: the `*-hover` plates are not claimed
+    // (a circle answers a query with its geometry for every feature,
+    // placed or culled — map-layer-ids.ts), so an unrendered place is
+    // never tappable out of nothing (owner 2026-12-25); the box covers
+    // the plate's margin around a placed icon.
+    const pointHits = map.queryRenderedFeatures(e.point, { layers: ids });
+    features = (
+      pointHits.length > 0 ? pointHits : map.queryRenderedFeatures(box, { layers: ids })
+    ) as readonly RenderedFeatureLike[];
   } catch {
     return; // style not loaded / mid-basemap-switch
   }
