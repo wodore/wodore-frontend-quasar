@@ -9,27 +9,32 @@
  * top of the style.
  *
  * Every style that carries twins declares them in
- * `metadata["wd:selected_twins"]` — `{ plate, twin, icons, id }` per
- * twin, where `icons` is the icon layer the twin mirrors and `id` the
+ * `metadata["wd:selected_twins"]` — `{ plate, twin, icons, id, filter }`
+ * per twin, where `icons` is the icon layer the twin mirrors, `id` the
  * tile property that names a place there (`slug`; `onestop_id` for
- * Transitland). The manifest is THE contract: which layers to raise,
- * and which property names a place. Styles served before the manifest
- * existed fall back to the suffix convention on `slug`
- * (`<source>-selected-icon`) — the amenity overlays.
+ * Transitland) and — since backend #632 `41346b6e34` — `filter` the
+ * twin's UNGATED filter: the icon layer's with every zoom-dependent
+ * clause removed (the count/kind/mode clauses kept). The manifest is THE
+ * contract: which layers to raise, which property names a place, and —
+ * backend-owned — what a prepared twin draws. Styles served before
+ * `filter` existed fall back to `twinMirrorFilter` computing the same
+ * form from the icon layer; styles served before the manifest existed
+ * fall back to the suffix convention on `slug` (`<source>-selected-icon`).
  *
  * As served, a twin matches nothing until the frontend names the place
  * with a filter — and a filter change makes MapLibre re-parse every tile
  * of the layer's source: the selected icon popped in seconds late (owner
  * 2026-12-20: "this public transport does not show an icon" — Bern's
  * dense stop tiles), after the ring. So the raise PREPARES each twin
- * once instead: its filter becomes the icon layer's own (the raw
- * places), and its opacity is gated on feature-state `selected` — the
- * ring's mechanism. A selection then is one feature-state write, no
- * re-parse; the twin appears with the ring. The at-rest price is one
- * icon-only symbol bucket per tile per twin family (measured at Bern
- * z15: 675 instances, ~100 KB in view) whose quads draw transparent —
- * a prepared twin's filter must follow its icon layer's forever
- * (`mirrorTwinFilter`), or the ring shows and the icon does not.
+ * once instead: its filter becomes the ungated form, and its opacity is
+ * gated on feature-state `selected` — the ring's mechanism. A selection
+ * then is one feature-state write, no re-parse; the twin appears with
+ * the ring. The at-rest price is one icon-only symbol bucket per tile
+ * per twin family (measured at Bern z15: 675 instances, ~100 KB in view)
+ * whose quads draw transparent — and a prepared twin must follow a UI
+ * filter on its icon layer (`mirrorTwinFilter`: the overlay type filter
+ * narrows the plates directly, the twin through the icon layer), or the
+ * ring and the icon disagree.
  */
 import type { StyleLayerRef } from './poi-selection-plate';
 
@@ -45,6 +50,16 @@ export interface SelectedTwin {
   twin: string;
   icons: string;
   id: string;
+  /** The twin's UNGATED filter, backend-owned (manifests since #632
+   *  `41346b6e34`): the icon layer's without every zoom-dependent clause.
+   *  `undefined` on older manifests — `twinMirrorFilter` computes the form
+   *  from the icon layer then. A boolean is a whole filter too (`true`). */
+  filter?: unknown;
+}
+
+/** A manifest `filter` value: an expression array or a boolean literal. */
+function isFilterSpec(value: unknown): boolean {
+  return Array.isArray(value) || typeof value === 'boolean';
 }
 
 /** The fallback id property of the suffix convention (styles without a manifest). */
@@ -62,7 +77,7 @@ export function legacyTwin(source: string): SelectedTwin {
 
 function isEntry(value: unknown): SelectedTwin | null {
   if (typeof value !== 'object' || value === null) return null;
-  const { plate, twin, icons, id } = value as Record<string, unknown>;
+  const { plate, twin, icons, id, filter } = value as Record<string, unknown>;
   if (
     typeof plate === 'string' &&
     typeof twin === 'string' &&
@@ -73,7 +88,9 @@ function isEntry(value: unknown): SelectedTwin | null {
     icons.length > 0 &&
     id.length > 0
   ) {
-    return { plate, twin, icons, id };
+    // a malformed `filter` (string, number, object) is dropped, not fatal:
+    // the entry stays, the icon layer's filter is the fallback
+    return { plate, twin, icons, id, ...(isFilterSpec(filter) ? { filter } : {}) };
   }
   return null;
 }
@@ -85,6 +102,28 @@ export function selectedTwins(style: { metadata?: unknown } | null | undefined):
   const entries = (raw as Record<string, unknown>)[SELECTED_TWINS_METADATA_KEY];
   if (!Array.isArray(entries)) return [];
   return entries.map(isEntry).filter((entry): entry is SelectedTwin => entry !== null);
+}
+
+/**
+ * Merge the manifest entries of further style documents into `twins` —
+ * by twin layer id, an entry already known stays. A map's `getStyle()`
+ * carries the BASE document's metadata only: every overlay the control
+ * adds brings its own `wd:selected_twins` in its own document (the
+ * transport overlay's two twins, the amenity overlays' one each), and
+ * those were invisible to a manifest read off the map — the suffix rule
+ * then guessed layers that do not exist (`transport-stops` on `slug`).
+ */
+export function mergeSelectedTwins(
+  twins: SelectedTwin[],
+  incoming: readonly SelectedTwin[]
+): SelectedTwin[] {
+  const known = new Set(twins.map(twin => twin.twin));
+  for (const twin of incoming) {
+    if (known.has(twin.twin)) continue;
+    known.add(twin.twin);
+    twins.push(twin);
+  }
+  return twins;
 }
 
 /** A map that can read its style document (MapLibre's `Map`). */
@@ -184,12 +223,21 @@ export function gatedOpacity(own: unknown): unknown {
   return gated(own);
 }
 
-/** Whether an expression holds a `step` on `["zoom"]` — the importance
- *  gate of the presence/overlay icon layers (the declutter ladder). */
-function hasZoomStep(expr: unknown): boolean {
+/** Whether an expression reads `zoom` — at its top or anywhere below. */
+function usesZoom(expr: unknown): boolean {
   if (!Array.isArray(expr)) return false;
-  if (expr[0] === 'step' && JSON.stringify(expr[1]) === '["zoom"]') return true;
-  return expr.some(hasZoomStep);
+  if (expr.length === 1 && expr[0] === 'zoom') return true;
+  return expr.some(usesZoom);
+}
+
+/**
+ * The filter a prepared twin draws with: the manifest's own ungated
+ * `filter` when it carries one (the backend owns that form — it also
+ * handles shapes this module's heuristic cannot see), else the icon
+ * layer's filter with its zoom gates dropped (`twinMirrorFilter`).
+ */
+export function twinFilterFor(twin: SelectedTwin, iconFilter: unknown): unknown {
+  return twin.filter !== undefined ? twin.filter : twinMirrorFilter(iconFilter);
 }
 
 /**
@@ -198,27 +246,40 @@ function hasZoomStep(expr: unknown): boolean {
  * (declutter) — a SELECTED place must show its icon whatever its
  * importance (a chooser pick or a cluster member below the family's
  * gate), and the twin only ever draws the feature-state-selected one,
- * so relaxing it adds quads, never visible icons. Other clauses (the
- * raw-place `count == 1`, UI filters) are kept.
+ * so relaxing it adds quads, never visible icons. Every top-level clause
+ * that reads `zoom` is dropped whole: the POI families' `step` ladder on
+ * `importance`, and the transit stations' `[">=", ["zoom"], n]` arms (the
+ * backend's transit twins still carry them below z15). Other clauses
+ * (the raw-place `count == 1`, UI filters) are kept. The FALLBACK for
+ * manifests without a `filter` (older backends) — and the path a UI
+ * filter on the icon layer takes onto a prepared twin, whatever its
+ * manifest (`mirrorTwinFilter`).
  */
 export function twinMirrorFilter(filter: unknown): unknown {
   if (!Array.isArray(filter) || filter[0] !== 'all') return filter;
-  const kept = filter.slice(1).filter(clause => !hasZoomStep(clause));
+  const kept = filter.slice(1).filter(clause => !usesZoom(clause));
   if (kept.length === filter.length - 1) return filter;
+  if (kept.length === 0) return true; // a bare gate: the twin shows every place
   return kept.length === 1 ? kept[0] : ['all', ...kept];
 }
 
 /**
  * Prepare a twin for instant selection (once per style load; idempotent):
- * its filter becomes the mirrored icon layer's (the raw places — and no
- * anonymous clusters), its opacity the selected gate times whatever
- * opacity the twin carried (a zoom fade, say). An identical filter is a
- * no-op in MapLibre — a real change re-parses the source.
+ * its filter becomes the ungated form (`twinFilterFor`), its opacity the
+ * selected gate times whatever opacity the twin carried (a zoom fade,
+ * say). An identical filter is a no-op in MapLibre — a real change
+ * re-parses the source. A twin already prepared is left on its filter
+ * when its manifest names one (the backend's form stands; a UI filter
+ * reaches it through `mirrorTwinFilter`); a twin without a manifest
+ * filter keeps re-mirroring its icon layer on every raise, as before.
  */
 export function prepareSelectedTwin(map: TwinMap, twin: SelectedTwin): void {
   if (!map.getLayer(twin.twin) || !map.getLayer(twin.icons)) return;
-  map.setFilter(twin.twin, twinMirrorFilter(map.getFilter(twin.icons)));
-  if (twinIsGated(map, twin.twin)) return;
+  const prepared = twinIsGated(map, twin.twin);
+  if (!prepared || twin.filter === undefined) {
+    map.setFilter(twin.twin, twinFilterFor(twin, map.getFilter(twin.icons)));
+  }
+  if (prepared) return;
   map.setPaintProperty(
     twin.twin,
     'icon-opacity',
@@ -241,15 +302,18 @@ export function mirrorTwinFilter(map: TwinMap & StyleReader, iconsLayerId: strin
   map.setFilter(twin.twin, twinMirrorFilter(map.getFilter(twin.icons)));
 }
 
-/** What the raise leaves at the very top of the style, bottom first: each present twin's plate (when it has one), then its twin. */
+/** What the raise leaves at the very top of the style, bottom first:
+ *  every present twin's plate (when it has one), THEN every present twin.
+ *  Plates are opaque discs — one drawn ABOVE another family's twin would
+ *  cover that twin's selected icon (the `-minor-selected` plate, which
+ *  matches main-band places too, blanked the selected main-band icon:
+ *  advisor measurement 2026-12-25, dark pixels 100 % → 0 % → 60 %). */
 function targetTail(map: Pick<TwinMap, 'getLayer'>, twins: readonly SelectedTwin[]): string[] {
-  const tail: string[] = [];
-  for (const twin of twins) {
-    if (!map.getLayer(twin.twin)) continue;
-    if (map.getLayer(twin.plate)) tail.push(twin.plate);
-    tail.push(twin.twin);
-  }
-  return tail;
+  const present = twins.filter(twin => map.getLayer(twin.twin));
+  return [
+    ...present.filter(twin => map.getLayer(twin.plate)).map(twin => twin.plate),
+    ...present.map(twin => twin.twin),
+  ];
 }
 
 /** The map surface the raise needs — plus the layer order, to skip moves that change nothing. */
@@ -259,7 +323,8 @@ export interface RaiseMap extends TwinMap {
 
 /**
  * Raise every twin that is on the map — prepared for instant selection:
- * its plate first, the twin above it, to the very top of the style.
+ *  the plates first, the twins above them all, to the very top of the
+ *  style (see targetTail).
  * Idempotent; layers a style lacks (another family, another basemap)
  * are skipped. Nothing moves when the twins already form the top of
  * the style: `moveLayer` marks the style changed even for a no-op move,
