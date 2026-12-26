@@ -37,6 +37,7 @@ import { withOverlayMinZoom } from '@stores/map/utils/map-constants';
 import { hasBasemapPresence, resolveOverlayAnchor } from '@stores/map/utils/basemap-presence';
 import {
   legacyTwin,
+  mergeSelectedTwins,
   raiseSelectedTwins,
   rememberSelectedTwins,
   selectedTwins,
@@ -1659,10 +1660,11 @@ let batchingAdds = false;
 /** The selected icon ABOVE everything (owner 2026-12-19): every overlay's
  *  `*-selected-icon` twin and its `*-selected` plate move to the TOP of
  *  the style once added — this MapLibre build has no per-layer z-index,
- *  order is the only lever. The plate (a white disc, opacity-gated on
- *  feature-state) goes first and the twin above it redraws the icon;
- *  both are invisible until a place is selected, so nothing else changes
- *  at rest. Huts have a plate but no twin — theirs stays in place (the
+ *  order is the only lever. Every plate (a white disc, opacity-gated on
+ *  feature-state) goes first, then every twin above them redraws the
+ *  icon (a plate above another family's twin blanked that icon); both
+ *  are invisible until a place is selected, so nothing else changes at
+ *  rest. Huts have a plate but no twin — theirs stays in place (the
  *  disc would cover the hut). Idempotent — and cheap to repeat: the
  *  manifest is remembered per style load (a `getStyle()` is a full
  *  serialize, and this runs per overlay added), and nothing moves when
@@ -1671,10 +1673,19 @@ let batchingAdds = false;
 function raiseSelectionPlates(refresh = false): void {
   const map = mapRef.map;
   if (!map || batchingAdds) return;
-  // The style's manifest (backend `wd:selected_twins`) covers every twin on
-  // the map — the basemap-owned presence twins included, which this control
-  // never added; the suffix rule keeps styles served without one working.
+  // THREE sources, in order. (1) The BASEMAP's manifest (backend
+  // `wd:selected_twins`) — the basemap-owned presence twins included,
+  // which this control never added. (2) Every ADDED overlay's own
+  // manifest: `getStyle()` carries the base document's metadata only, so
+  // an overlay's twins (transport-stops' two on `onestop_id`, the amenity
+  // overlays' one each) were never known here and the suffix rule guessed
+  // a layer that does not exist (`transport-stops` on `slug`) — a clicked
+  // stop lost its icon (advisor measurement 2026-12-25: 91 % → 0 %).
+  // (3) The suffix rule for layers a style served WITHOUT a manifest.
   const twins = [...(refresh ? selectedTwins(map.getStyle()) : selectedTwinsFor(map))];
+  for (const overlay of overlayStore.overlays) {
+    if (addedOverlays.has(overlay.name)) mergeSelectedTwins(twins, selectedTwins(overlay.style));
+  }
   for (const id of addedLayerIds) {
     if (id.endsWith('-selected-icon') && !twins.some(twin => twin.twin === id)) {
       twins.push(legacyTwin(id.slice(0, -'-icon'.length).replace(/-selected$/, '')));
