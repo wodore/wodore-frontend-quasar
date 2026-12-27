@@ -30,6 +30,7 @@ import { raiseSelectedTwins, selectedTwinsFor, twinForMapLayer } from './selecti
 import { createFeatureHover } from './feature-hover';
 import { createSelectionTileWatch } from './selection-tile-watch';
 import { createSelectionBeacon, placeIsPlaced } from './selection-beacon';
+import { warmTileUrls, warmupTileUrls, type WarmupSourceSpec } from './tile-warmup';
 import type { LatLng, MapTarget } from '@selection/types';
 import WdSelectionBeacon from './WdSelectionBeacon.vue';
 import {
@@ -1849,13 +1850,14 @@ watch(
       popup: true,
     });
     revealedByClick = intent.id;
-    // The member's highlight at once: a DOM beacon until its tile symbol
-    // is placed.
+    // The member's highlight at once (a DOM beacon until its tile symbol
+    // is placed) and its family's tiles ahead of the camera.
     armMemberBeacon(map, intent, selectionStore.popupTarget);
+    warmMemberTiles(map, intent, zoom);
   }
 );
 
-// ── Picked member: immediate beacon ─────────────────────────────────────
+// ── Picked member: immediate beacon + tile warm-up ──────────────────────
 /** What the beacon marker renders (WdSelectionBeacon) — non-null while it is up. */
 interface BeaconView {
   location: LatLng;
@@ -1924,6 +1926,32 @@ function armMemberBeacon(
     idProp: twin?.id ?? 'slug',
     layerIds: twin ? [intent.layerId, twin.twin] : [intent.layerId],
   });
+}
+
+/** Warm the browser's HTTP cache for the picked family's tiles around the
+ *  target (tile-warmup.ts): MapLibre's own requests at the target zoom are
+ *  then cache hits. `?warmTiles=0` switches it off. */
+function warmMemberTiles(
+  map: Map,
+  intent: { location: LatLng; layerId: string },
+  zoom: number
+): void {
+  if (new URL(window.location.href).searchParams.get('warmTiles') === '0') return;
+  try {
+    const sourceId = (map.getLayer(intent.layerId) as { source?: string } | undefined)?.source;
+    const spec = (sourceId ? map.getStyle()?.sources?.[sourceId] : undefined) as
+      | WarmupSourceSpec
+      | undefined;
+    const urls = warmupTileUrls(
+      spec,
+      { lng: intent.location.lon, lat: intent.location.lat },
+      zoom,
+      map.getPixelRatio()
+    );
+    if (urls.length > 0) void warmTileUrls(urls, spec);
+  } catch {
+    // style not readable (mid-swap) — no warm-up, the fly loads as before
+  }
 }
 
 /** `cluster_max_zoom` of the tile URL behind a layer's source (null unknown). */
