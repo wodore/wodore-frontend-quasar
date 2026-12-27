@@ -333,9 +333,13 @@ describe('presence click claims across the #632 layer grammar', () => {
     }
   });
 
-  it('claims the bus stops next to the stations and keeps the station names', () => {
+  it('claims the bus stops, the other modes and the plain rail halts next to the stations, and keeps the station names', () => {
     expect(TRANSPORT_PRESENCE_LAYERS).toContain('wd-basemap-transit-stops');
     expect(TRANSPORT_PRESENCE_LAYERS).toContain('wd-basemap-transit-stations');
+    expect(TRANSPORT_PRESENCE_LAYERS).toContain('wd-basemap-transit-stations-other');
+    // backend #632 26dfc51740: the third band, no hover plate
+    expect(TRANSPORT_PRESENCE_LAYERS).toContain('wd-basemap-transit-stations-halts');
+    expect(TRANSPORT_PRESENCE_LAYERS).not.toContain('wd-basemap-transit-stations-halts-hover');
     expect(TRANSPORT_PRESENCE_LAYERS).toContain('wd-basemap-transit-stations-label');
   });
 });

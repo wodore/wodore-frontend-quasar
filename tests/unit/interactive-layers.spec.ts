@@ -137,10 +137,12 @@ describe('derived interactive layers', () => {
     // Derived from presenceLayerPrefix — a rename there follows here.
     // Backend #632: names live in the icon layers, every POI family has a
     // low band (`-minor-icons`) under the street labels, bus stops got their
-    // own layer; the pre-#632 name layers stay claimed (inert once absent).
+    // own layer, plain rail halts a third band (`26dfc51740`); the pre-#632
+    // name layers stay claimed (inert once absent). No hover plates.
     expect([...TRANSPORT_PRESENCE_LAYERS]).toEqual([
       'wd-basemap-transit-stations',
       'wd-basemap-transit-stations-other',
+      'wd-basemap-transit-stations-halts',
       'wd-basemap-transit-stops',
       'wd-basemap-transit-stations-label',
     ]);
