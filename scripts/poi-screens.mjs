@@ -108,6 +108,7 @@ const SCENES = {
   basel: { lat: 47.5596, lng: 7.5886, label: 'Basel SBB / center' },
   lucerne: { lat: 47.0502, lng: 8.3093, label: 'Luzern center' },
   interlaken: { lat: 46.686, lng: 7.863, label: 'Interlaken (Höheweg)' },
+  eyholz: { lat: 46.296186, lng: 7.9156, label: 'Eyholz / Brigerbad (Valais)' },
   kandersteg: { lat: 46.4947, lng: 7.674, label: 'Kandersteg (alpine village)' },
 };
 const sceneKeys = SCENES_WANTED.length ? SCENES_WANTED : Object.keys(SCENES);
