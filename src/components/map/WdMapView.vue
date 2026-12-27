@@ -29,6 +29,9 @@ import { createPoiPlate, namesFeature } from './poi-selection-plate';
 import { raiseSelectedTwins, selectedTwinsFor, twinForMapLayer } from './selection-twins';
 import { createFeatureHover } from './feature-hover';
 import { createSelectionTileWatch } from './selection-tile-watch';
+import { createSelectionBeacon, placeIsPlaced } from './selection-beacon';
+import type { LatLng, MapTarget } from '@selection/types';
+import WdSelectionBeacon from './WdSelectionBeacon.vue';
 import {
   cameraMotion,
   freeArea,
@@ -804,6 +807,12 @@ function onMapLoad(e: MglEvent<'load'>) {
   // is idle — a plate never outlives the icon it belongs to.
   e.map.on('movestart', onMapMoveStart);
   e.map.on('idle', onMapIdle);
+  // A picked member's beacon re-reads its placement when the camera
+  // settles, when a source finishes loading and when the map is idle
+  // (selection-beacon.ts): symbol placement follows tile parsing by a
+  // frame, so the sourcedata check waits one.
+  e.map.on('moveend', () => beacon.check());
+  e.map.on('sourcedata', onMapSourceData);
   // WHAT'S HERE is a deliberate gesture (owner 2026-11): MapLibre fires
   // ONE `contextmenu` map event for mouse right-click AND touch
   // long-press — the only paths that probe for places the active layers
@@ -1840,8 +1849,82 @@ watch(
       popup: true,
     });
     revealedByClick = intent.id;
+    // The member's highlight at once: a DOM beacon until its tile symbol
+    // is placed.
+    armMemberBeacon(map, intent, selectionStore.popupTarget);
   }
 );
+
+// ── Picked member: immediate beacon ─────────────────────────────────────
+/** What the beacon marker renders (WdSelectionBeacon) — non-null while it is up. */
+interface BeaconView {
+  location: LatLng;
+  color: string | null;
+  iconUrl: string | null;
+}
+const beaconView = shallowRef<BeaconView | null>(null);
+let beaconRequest: BeaconView | null = null;
+/** The picked member's highlight BEFORE its tile symbol exists
+ *  (selection-beacon.ts): shown at the pick, dropped when the symbol is
+ *  placed — the probe reads the live map — or after the safety timeout.
+ *  Never a camera move: the reveal above is the selection's one. */
+const beacon = createSelectionBeacon({
+  isPlaced: place => {
+    const map = mapRef.map;
+    return !!map && placeIsPlaced(map, place);
+  },
+  show: () => {
+    beaconView.value = beaconRequest;
+  },
+  hide: () => {
+    beaconView.value = null;
+  },
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: handle => clearTimeout(handle),
+});
+// The selection moved on (popup closed, another place opened): the beacon
+// goes with it — read at flush time, so a re-arm in the same tick stands.
+watch(
+  () => selectionStore.popupTarget?.id,
+  id => {
+    if (beacon.current && id !== beacon.current.id) beacon.dismiss();
+  }
+);
+revealDisposers.push(() => beacon.dismiss()); // engine teardown
+
+/** The catalog glyph of the overlay family a layer belongs to (`wd-groceries`
+ *  → the groceries row's `icon_url`). */
+function overlayIconUrlOfLayer(layerId: string): string | null {
+  const subtree = layerId.startsWith('wd-') ? layerId.slice('wd-'.length) : layerId;
+  const overlays = overlayStore.overlays as Array<{
+    name: string;
+    catalogSlug?: string;
+    iconUrl?: string;
+  }>;
+  return overlays.find(o => o.name === subtree || o.catalogSlug === subtree)?.iconUrl ?? null;
+}
+
+/** Show the beacon for a picked member unless its symbol is placed already:
+ *  its raw icon layer + selected-icon twin are the placement probe, the
+ *  popup target's colour and the family's glyph the look. */
+function armMemberBeacon(
+  map: Map,
+  intent: { id: string; location: LatLng; layerId: string },
+  target: MapTarget | null
+): void {
+  const twin = twinForMapLayer(map, intent.layerId);
+  const props = target?.props as Record<string, unknown> | undefined;
+  beaconRequest = {
+    location: intent.location,
+    color: typeof props?.color === 'string' && props.color ? props.color : null,
+    iconUrl: overlayIconUrlOfLayer(intent.layerId),
+  };
+  beacon.arm({
+    id: intent.id,
+    idProp: twin?.id ?? 'slug',
+    layerIds: twin ? [intent.layerId, twin.twin] : [intent.layerId],
+  });
+}
 
 /** `cluster_max_zoom` of the tile URL behind a layer's source (null unknown). */
 function clusterMaxZoomOfLayer(map: Map, layerId: string): number | null {
@@ -2195,8 +2278,16 @@ function onMapMoveStart(e: { target: Map }): void {
 /** The map settled: hover whatever is under the pointer now (the same
  *  `move()` a pointer move runs — cursor, selected-wins and all). */
 function onMapIdle(e: { target: Map }): void {
+  beacon.check();
   if (!hoverPoint) return;
   featureHover.move(e.target, hoverPoint.x, hoverPoint.y, appliedHandles);
+}
+
+/** A source finished loading: the beacon's placement check runs next frame
+ *  (the symbols of the new tiles place in the render that follows). */
+function onMapSourceData(e: { isSourceLoaded: boolean }): void {
+  if (!e.isSourceLoaded || !beacon.shown) return;
+  requestAnimationFrame(() => beacon.check());
 }
 
 // ── Focus mode ─────────────────────────────────────────────────────────
@@ -2575,6 +2666,16 @@ function onMapStyledata(e: MglEvent<'styledata'>) {
 
         <!-- Zoom slider: focus mode only on mobile (left edge) -->
         <WdZoomSlider />
+
+        <!-- A picked cluster member's highlight before its tile symbol
+             exists (selection-beacon.ts): blind to taps, never a camera
+             move, dropped the moment the symbol is placed. -->
+        <WdSelectionBeacon
+          v-if="beaconView"
+          :location="beaconView.location"
+          :color="beaconView.color"
+          :icon-url="beaconView.iconUrl"
+        />
 
         <!-- Focus (fullscreen) toggle: desktop always visible below the
              top-right nav cluster; mobile only visible IN focus mode -->

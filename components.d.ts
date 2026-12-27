@@ -86,6 +86,7 @@ declare module 'vue' {
     WdPlaceTypeBadge: typeof import('./src/components/content/place/WdPlaceTypeBadge.vue')['default']
     WdSearchResultEntry: typeof import('./src/components/search/WdSearchResultEntry.vue')['default']
     WdSelectDate: typeof import('./src/components/WdSelectDate.vue')['default']
+    WdSelectionBeacon: typeof import('./src/components/map/WdSelectionBeacon.vue')['default']
     WdSourceButtons: typeof import('./src/components/huts/WdSourceButtons.vue')['default']
     WdStatBox: typeof import('./src/components/content/WdStatBox.vue')['default']
     WdStripeBadge: typeof import('./src/components/support/WdStripeBadge.vue')['default']
