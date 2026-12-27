@@ -173,14 +173,25 @@ export function resolveOverlayAnchor(
  *  seeds `<slug>-presence`). ONE list, aligned with the backend's
  *  presence rows — add a family here when it gains a presence. The
  *  click side is the SECOND hard-coded list a new family must join
- *  (selection/map-layer-ids.ts); the unit suite checks the two agree. */
+ *  (selection/map-layer-ids.ts); the unit suite checks the two agree.
+ *  Every POI overlay family has a presence (owner decision 2026-12-27,
+ *  coordinated with backend #632: the tier-A three first, then
+ *  groceries, shopping, tourism, services, finance, utilities and
+ *  automotive — low band under the street labels, no labels). */
 export const PRESENCE_FAMILIES: readonly string[] = [
   'accommodations',
   'transport-stops',
-  // POI families (backend map-style-templates D5, tier A)
+  // every POI family (backend map-style-templates D5)
   'restaurant',
   'health_and_emergency',
   'outdoor_services',
+  'groceries',
+  'shopping',
+  'tourism',
+  'services',
+  'finance',
+  'utilities',
+  'automotive',
 ];
 
 /** Whether an overlay's family has a basemap presence — i.e. it toggles

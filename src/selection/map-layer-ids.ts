@@ -173,29 +173,29 @@ export const AMENITY_CLUSTER_LAYERS: ReadonlyArray<{ layer: string; minZoom: num
   }));
 
 // ── Amenity POI presence (backend map-style-templates D5) ───────────────
-// The tier-A amenity overlays ship a passive basemap presence too (the
-// shared `poi-presence` template, one `<family>-presence` row each — the
-// accommodations grammar, same `slug` identity as the overlay): with
-// the overlay OFF the presence IS the family's POI layer, so a click on
-// a passive icon opens the same place the overlay's popup opens (owner
-// 2026-11-26). ONE table drives the claims — a family that gains a
-// presence is one line in AMENITY_PRESENCE_FAMILIES here plus one in
-// basemap-presence.ts PRESENCE_FAMILIES (the unit suite checks the two
-// lists agree).
+// EVERY amenity overlay ships a passive basemap presence (the shared
+// `poi-presence` template, one `<family>-presence` row each — the
+// accommodations grammar, same `slug` identity as the overlay; the
+// tier-A three since owner decision 2026-12-08, the other seven since
+// 2026-12-27, coordinated with backend #632): with the overlay OFF the
+// presence IS the family's POI layer, so a click on a passive icon opens
+// the same place the overlay's popup opens (owner 2026-11-26). The
+// families are the overlay subtrees themselves — ONE table drives the
+// claims — and each must also be in basemap-presence.ts
+// PRESENCE_FAMILIES (the unit suite checks the two lists agree).
 
 /** The amenity overlays whose passive basemap presence the backend
- *  composes into the wodore vector basemaps (owner decision 2026-12-08:
- *  tier A — the groups with the early floors). */
-export const AMENITY_PRESENCE_FAMILIES: readonly string[] = [
-  'restaurant',
-  'health_and_emergency',
-  'outdoor_services',
-];
+ *  composes into the wodore vector basemaps: every subtree, in
+ *  AMENITY_SUBTREES order (tier A first). */
+export const AMENITY_PRESENCE_FAMILIES: readonly string[] = AMENITY_SUBTREES.map(
+  ({ subtree }) => subtree
+);
 
 /** The icon floor of every amenity presence row — the LOWEST floor the
  *  backend has served (z12 before #632; #632 raised the families to
  *  13/14/15 — the click gate only has to be at or below the rendered
- *  floor, so it keeps the lowest). */
+ *  floor, so it keeps the lowest; the seven newer families's floors
+ *  13/14 lie above it too). */
 export const AMENITY_PRESENCE_MIN_ZOOM = 12;
 
 /** family (overlay slug) → its passive presence block. */

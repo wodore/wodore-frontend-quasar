@@ -684,13 +684,17 @@ https://stats.wodore.com` (repeat it in any HTML location that adds
   never-abort-shared dedup keyed `entry:id:lang`, seed cache LRU +
   epoch clear).
 - **Basemap presence ↔ overlays** (backend #506, `map-style-templates`
-  D5): a POI family with a passive basemap presence
-  (`wd-basemap-<family>-*`) must join TWO hard-coded lists —
-  `PRESENCE_FAMILIES` (`stores/map/utils/basemap-presence.ts`: its
-  overlay must not fade against the solid twin) and the click claims
-  (`selection/map-layer-ids.ts`: a passive icon opens the same popup as
-  the overlay, gated at floor − 1 for the strict `zoom >` gate). Hiding
-  itself is slug-derived (`presenceLayerPrefix`) and needs no entry;
+  D5): EVERY POI overlay family has a passive basemap presence
+  (`wd-basemap-<family>-*` — the tier-A three since 2026-12-08, the other
+  seven since 2026-12-27; deploy the frontend with or before the backend
+  rows — a claim for a layer the style lacks is inert, but without the
+  twin the no-fade rule has nothing to match). A family must join TWO
+  lists — `PRESENCE_FAMILIES` (`stores/map/utils/basemap-presence.ts`:
+  its overlay must not fade against the solid twin) and the click claims
+  (`selection/map-layer-ids.ts`, derived from `AMENITY_SUBTREES`: a
+  passive icon opens the same popup as the overlay, gated at the LOWEST
+  floor ever served − 1 for the strict `zoom >` gate). Hiding itself is
+  slug-derived (`presenceLayerPrefix`) and needs no entry;
   `tests/unit/basemap-presence.spec.ts` checks the two lists agree.
 - Reactivity discipline is normative: targets are `markRaw` +
   `shallowRef` wire data — never cloned, never deep-proxied

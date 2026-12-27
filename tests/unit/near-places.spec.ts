@@ -65,8 +65,14 @@ describe('nearPlaceLayerIds — the layers a row can be drawn by, best first', (
     ]);
   });
 
-  it('names the overlay layer only for a family without a presence row', () => {
-    expect(nearPlaceLayerIds(place('groceries.convenience'))).toEqual(['wd-groceries']);
+  it('names the overlay layer only for a tree without a presence row (every POI family has one since 2026-12-27)', () => {
+    expect(nearPlaceLayerIds(place('groceries.convenience'))).toEqual([
+      'wd-groceries',
+      'wd-basemap-groceries-icons',
+      'wd-basemap-groceries-minor-icons',
+      'wd-basemap-groceries-labels',
+    ]);
+    expect(nearPlaceLayerIds(place('unknown.thing'))).toEqual(['wd-unknown']);
   });
 
   it('is empty without a category', () => {

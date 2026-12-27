@@ -276,10 +276,20 @@ describe('amenity POI presence claims (backend map-style-templates D5)', () => {
   const presenceIds = AMENITY_PRESENCE_LAYERS.map(({ layer }) => layer);
 
   it("names every family's block from the ONE naming source — icons, the minor band and the pre-#632 labels under one floor, no hover plates", () => {
+    // every overlay subtree, in AMENITY_SUBTREES order (tier A first, the
+    // seven newer families since 2026-12-27)
+    expect([...AMENITY_PRESENCE.keys()]).toEqual(AMENITY_SUBTREES.map(s => s.subtree));
     expect([...AMENITY_PRESENCE.keys()]).toEqual([
       'restaurant',
       'health_and_emergency',
       'outdoor_services',
+      'groceries',
+      'shopping',
+      'tourism',
+      'services',
+      'finance',
+      'utilities',
+      'automotive',
     ]);
     // the backend composes `wd-basemap-{{layer.family}}-{icons,minor-icons,labels}` — no alias
     expect(AMENITY_PRESENCE.get('health_and_emergency')).toEqual({
@@ -290,17 +300,17 @@ describe('amenity POI presence claims (backend map-style-templates D5)', () => {
       ],
       iconFloor: 12,
     });
-    expect(AMENITY_PRESENCE_LAYERS.map(({ layer }) => layer)).toEqual([
-      'wd-basemap-restaurant-icons',
-      'wd-basemap-restaurant-minor-icons',
-      'wd-basemap-restaurant-labels',
-      'wd-basemap-health_and_emergency-icons',
-      'wd-basemap-health_and_emergency-minor-icons',
-      'wd-basemap-health_and_emergency-labels',
-      'wd-basemap-outdoor_services-icons',
-      'wd-basemap-outdoor_services-minor-icons',
-      'wd-basemap-outdoor_services-labels',
-    ]);
+    const block = (family: string) => [
+      `wd-basemap-${family}-icons`,
+      `wd-basemap-${family}-minor-icons`,
+      `wd-basemap-${family}-labels`,
+    ];
+    expect(AMENITY_PRESENCE_LAYERS.map(({ layer }) => layer)).toEqual(
+      [...AMENITY_PRESENCE.keys()].flatMap(block)
+    );
+    expect(AMENITY_PRESENCE_LAYERS.map(({ layer }) => layer).slice(-3)).toEqual(
+      block('automotive')
+    );
     // The `*-hover` plates (backend #632) are NOT claimed anywhere: a
     // circle answers queryRenderedFeatures with its geometry for EVERY
     // feature while a symbol layer answers only for the symbols it
@@ -309,6 +319,19 @@ describe('amenity POI presence claims (backend map-style-templates D5)', () => {
     const claimed = derivedInteractiveLayers().map(l => l.id);
     expect(claimed.filter(id => id.endsWith('-hover'))).toEqual([]);
     expect(claimed).toContain('wd-restaurant'); // the icon layers themselves
+    // the seven newer families claim their passive presence too
+    for (const family of [
+      'groceries',
+      'shopping',
+      'tourism',
+      'services',
+      'finance',
+      'utilities',
+      'automotive',
+    ]) {
+      expect(claimed).toContain(`wd-basemap-${family}-icons`);
+      expect(claimed).toContain(`wd-basemap-${family}-minor-icons`);
+    }
     // the backend icon floor (`POI_PRESENCE_ICON_FLOOR`); the claim sits one below it
     expect(AMENITY_PRESENCE_MIN_ZOOM).toBe(12);
     expect(AMENITY_PRESENCE_LAYERS.every(({ minZoom }) => minZoom === 11)).toBe(true);
@@ -383,10 +406,11 @@ describe('amenity POI presence claims (backend map-style-templates D5)', () => {
   });
 
   it('with the overlay ON its hidden presence is skipped — only the overlay layers are queried', () => {
-    // syncPresenceVisibility set the family's presence to visibility:none
+    // syncPresenceVisibility set the family's presence to visibility:none.
+    // z14: above every overlay's claim gate (utilities/automotive sit at 13)
     const overlay = AMENITY_PRESENCE_FAMILIES.map(family => `wd-${family}`);
     const map = stubMap({
-      zoom: 13,
+      zoom: 14,
       layers: [...overlay, ...presenceIds],
       hits: 1,
       hidden: presenceIds,
