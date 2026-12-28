@@ -49,7 +49,7 @@ pnpm --dir src-pwa install
 # Generate assets (API client, icons, favicons)
 pnpm gen:api          # OpenAPI client from backend (latest) + pins the API version
 pnpm gen:api-local    # same, from the local backend (127.0.0.1:8000)
-pnpm gen:api-stg      # same, from the staging backend (hub.stg.wodore.com)
+# staging: pnpm gen:api --base https://hub.stg.wodore.com   (or: just project gen-api staging)
 pnpm gen:icons        # Custom wd icons from SVG files
 pnpm gen:favs         # Favicons from icongenie
 ```
@@ -313,8 +313,9 @@ scripts/lane-run.sh .venv/bin/python manage.py local_auth_users` (redirect
 URIs live in the lane DB — rerun after a re-clone). The local backend's CORS
 accepts `localhost:*` and `dev-vm:*`, so a Tailscale visit
 (`http://dev-vm:<PORT>`) loads too — register its callback the same way.
-`pnpm gen:api-stg` (= `just gen-api`, the default source) runs `gen:api`
-against `https://hub.stg.wodore.com` — staging schema + pin; `gen:api-local`
+`pnpm gen:api --base https://hub.stg.wodore.com` (pnpm forwards the flag; =
+`just project gen-api staging`, the default source) runs `gen:api` against
+`https://hub.stg.wodore.com` — staging schema + pin; `gen:api-local`
 still targets the shared `:8000`.
 
 **Worktree placement pitfall (vitest/vite):** a lane checked out INSIDE
@@ -387,7 +388,7 @@ Generate TypeScript types from OpenAPI schema:
 ```bash
 pnpm gen:api        # Production API (latest; also updates the API version pin)
 pnpm gen:api-local  # Local development API
-pnpm gen:api-stg    # Staging API (hub.stg.wodore.com)
+pnpm gen:api --base https://hub.stg.wodore.com  # Staging API (or: just project gen-api staging)
 ```
 
 ## Tech Stack

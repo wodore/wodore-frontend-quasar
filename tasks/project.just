@@ -18,7 +18,7 @@ version:
     #! ./.shell-wrapper.sh
     node -p "require('./package.json').version"
 
-# 🔄 Regenerate the API client (usage: just gen-api source=staging — staging | local | prod)
+# 🔄 Regenerate the API client (usage: just project gen-api source=staging — staging | local | prod)
 gen-api source="staging":
     #! ./.shell-wrapper.sh
     header "Generate API client ({{source}})"
@@ -29,7 +29,7 @@ gen-api source="staging":
         ;;
     staging)
         info "Target: staging hub.stg.wodore.com"
-        pnpm gen:api-stg
+        node scripts/gen-api.mjs --base https://hub.stg.wodore.com
         ;;
     prod)
         info "Target: production api.wodore.com"
