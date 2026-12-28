@@ -18,17 +18,28 @@ version:
     #! ./.shell-wrapper.sh
     node -p "require('./package.json').version"
 
-# 🔄 Regenerate the API client (usage: just gen-api source=local — staging | local)
+# 🔄 Regenerate the API client (usage: just gen-api source=staging — staging | local | prod)
 gen-api source="staging":
     #! ./.shell-wrapper.sh
     header "Generate API client ({{source}})"
-    if [[ "{{source}}" == "local" ]]; then
+    case "{{source}}" in
+    local)
         info "Target: local backend 127.0.0.1:8000 (must be running)"
         pnpm gen:api-local
-    else
-        info "Target: staging"
+        ;;
+    staging)
+        info "Target: staging hub.stg.wodore.com"
+        pnpm gen:api-stg
+        ;;
+    prod)
+        info "Target: production api.wodore.com"
         pnpm gen:api
-    fi
+        ;;
+    *)
+        error "unknown source '{{source}}' — use staging, local or prod"
+        exit 1
+        ;;
+    esac
     success "API client generated"
 
 # 🎨 Generate the custom icon set

@@ -50,6 +50,7 @@
     "serve": "pnpm run serve:pwa",
     "gen:api": "node scripts/gen-api.mjs",
     "gen:api-local": "node scripts/gen-api.mjs --local",
+    "gen:api-stg": "node scripts/gen-api.mjs --base https://hub.stg.wodore.com",
     "gen:api-version": "node scripts/gen-api.mjs --version",
     "preicons:fix": "npm exec -c 'mkdir -p src/extras/icons/svg/build/fixed && rm -rf src/extras/icons/svg/build/fixed/*'",
     "icons:fix": "oslllo-svg-fixer -s src/extras/icons/svg/source/ -d src/extras/icons/svg/build/fixed --sp",
