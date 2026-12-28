@@ -49,6 +49,7 @@ pnpm --dir src-pwa install
 # Generate assets (API client, icons, favicons)
 pnpm gen:api          # OpenAPI client from backend (latest) + pins the API version
 pnpm gen:api-local    # same, from the local backend (127.0.0.1:8000)
+# staging: pnpm gen:api --base https://hub.stg.wodore.com   (or: just project gen-api staging)
 pnpm gen:icons        # Custom wd icons from SVG files
 pnpm gen:favs         # Favicons from icongenie
 ```
@@ -144,8 +145,11 @@ pnpm allure:clean         # remove all results and reports
 when no port is passed — always pass one explicitly: `pnpm dev:pwa -p 9000`. When
 working in git worktrees (parallel branches/PRs), use ports **9001-9010** so multiple
 dev servers can run side by side. Note:
-`.env.local` is gitignored and does not propagate to new worktrees — copy it
-from the main checkout, or API hosts / map keys will be missing. Also run
+`.env.local` is gitignored and does not propagate to new worktrees — a plain
+`git worktree add` needs it copied from the main checkout; workz/Paseo lanes
+get theirs from workz plus an env profile (§ Worktrees / workz). The main
+checkout itself needs none: the committed `.env` is complete (local backend,
+placeholder auth). Also run
 `git submodule update --init` in new worktrees — `src/assets/wodore-design`
 (the map/overlay icon assets) is a submodule; without it the overlay and
 map-picker icons 404.
@@ -233,6 +237,8 @@ Agent worktrees are provisioned by [workz](https://github.com/rohansx/workz)
 
 - **`.env*` copied** from the main checkout (workz default — quasar/vite
   read `.env.local`) plus a workz-managed block with its isolated `PORT`.
+  That block is all a fresh lane's `.env.local` holds — backend hosts come
+  from an env profile (below).
 - **Its own `node_modules`** — built per lane by pnpm from the global
   content-addressable store (hardlinks, ~MB marginal disk — the uv model;
   `.workz.toml` sets `node_modules = "ignore"` so workz never symlinks
@@ -262,16 +268,55 @@ the `$PORT` env, hence the `--port` flag); a second start on a live lane
 port is a no-op, a foreign listener is refused. `start`/`stop` wrap
 detached `workz run`/`workz run --stop`.
 
-**Teardown:** `scripts/lane-teardown.sh` (dev server stop + workz reap,
-idempotent) — fired by `workz done` (`pre_done`) and by `paseo.json`
-`worktree.teardown` on workspace archive. The lane owns no database or
+**Teardown:** `scripts/lane-teardown.sh` (design submodule deinit + dev server
+stop + workz reap; idempotent) — fired by `workz done` (`pre_done`) and by
+`paseo.json` `worktree.teardown` on workspace archive. The deinit matters:
+`workz done` runs a plain `git worktree remove`, which refuses a worktree
+with an initialised submodule — before this step every frontend lane left
+dir + branch behind. The lane owns no database or
 containers; the port allocation is reclaimed by `workz doctor --fix` once
 the worktree is gone.
 
-**Backend pairing:** `pnpm gen:api-local` targets a hardcoded
-`http://127.0.0.1:8000` (the shared dev backend), not a backend lane
-port — see `scripts/gen-api.mjs` before pointing a frontend lane at a
-backend lane.
+**Env profiles** (`scripts/lane-env.sh staging|local|show|clear`, just:
+`just lane env …`): a lane's `.env.local` holds ONLY the workz block —
+everything else goes OUTSIDE it, as a second marked block
+`# >>> wd profile: <name> >>> … # <<< wd profile <<<` (workz rewrites its own
+block on every sync; the committed `.env` is never touched). `staging`
+applies `env/staging.env` — the public runtime values of
+https://stg.wodore.com/env.js (live staging API + CDN, staging imagor,
+staging Zitadel; no secrets) for lanes that need real data; `local` points
+at the shared dev backend (`:8000`, local auth `wodore-local-dev`,
+tile-router `:8075`, imagor `:8079`); `clear` returns to the bare `.env`. A
+profile replaces the previous one and sets every key it owns (empty values
+included — `WODORE_PUBLIC_API_URL` resets when leaving staging), so switching
+and re-running are safe; restart the dev server after switching. Caveats:
+whether Zitadel staging accepts lane-port redirect URIs
+(`http://localhost:<PORT>/auth/signin-callback`) is unverified — login may
+fail, anonymous use works; authenticated writes hit real staging data; lanes
+stay telemetry-free (no Sentry/Umami keys in the profiles).
+
+**Backend pairing** (`scripts/lane-pair.sh <backend-port> [--martin-port N]
+[--gen-api] [--force]`, just: `just lane pair 3400`): pairs the lane with a
+backend lane on the same machine by writing the `wd profile: paired` block
+(API `http://127.0.0.1:<port>`, local OIDC
+`http://localhost:<port>/oauth/local` + `wodore-local-dev`, tiles, imagor
+`:8079`/`my_key`); refuses a port nothing listens on unless `--force`,
+prints the backend-side steps with the real ports, and with `--gen-api`
+regenerates `src/clients` from the lane's schema (`git checkout -- src/clients`
+before committing unless the lane is about the contract). `--martin-port` =
+the backend lane's `PORT_END` only if `scripts/lane-martin.sh start` was run
+there, else the shared tile-router `:8075`; imagor is shared only. Backend
+side — in the backend lane, outside its workz block:
+`FRONTEND_DOMAIN=http://localhost:<FE PORT>` and
+`LOCAL_AUTH_REDIRECT_URIS=http://localhost:<FE PORT>/auth/signin-callback
+scripts/lane-run.sh .venv/bin/python manage.py local_auth_users` (redirect
+URIs live in the lane DB — rerun after a re-clone). The local backend's CORS
+accepts `localhost:*` and `dev-vm:*`, so a Tailscale visit
+(`http://dev-vm:<PORT>`) loads too — register its callback the same way.
+`pnpm gen:api --base https://hub.stg.wodore.com` (pnpm forwards the flag; =
+`just project gen-api staging`, the default source) runs `gen:api` against
+`https://hub.stg.wodore.com` — staging schema + pin; `gen:api-local`
+still targets the shared `:8000`.
 
 **Worktree placement pitfall (vitest/vite):** a lane checked out INSIDE
 the repo tree (e.g. `.worktrees/<branch>`) sits below the main checkout's
@@ -343,6 +388,7 @@ Generate TypeScript types from OpenAPI schema:
 ```bash
 pnpm gen:api        # Production API (latest; also updates the API version pin)
 pnpm gen:api-local  # Local development API
+pnpm gen:api --base https://hub.stg.wodore.com  # Staging API (or: just project gen-api staging)
 ```
 
 ## Tech Stack

@@ -48,3 +48,19 @@ teardown:
     header "Lane teardown"
     scripts/lane-teardown.sh
     success "Lane cleaned up"
+
+# 🌡️  Lane env profile: staging | local | show | clear (which backend this lane talks to)
+env target="staging":
+    #! ./.shell-wrapper.sh
+    set -e
+    header "Lane env → {{target}}"
+    scripts/lane-env.sh {{target}}
+    success "Lane profile: $(scripts/lane-env.sh show --name)"
+
+# 🔗  Pair with a backend lane: just lane pair BE_PORT [--martin-port N] [--gen-api] [--force]
+pair be_port *args:
+    #! ./.shell-wrapper.sh
+    set -e
+    header "Lane pair → backend :{{be_port}}"
+    scripts/lane-pair.sh {{be_port}} {{args}}
+    success "Lane profile: $(scripts/lane-env.sh show --name)"
