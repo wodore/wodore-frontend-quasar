@@ -11,6 +11,7 @@ import {
   clusterClickAction,
   clusterCountOf,
   clusterParamsFromTilesUrl,
+  clusterPinOf,
   clusterTargetFromFeature,
   isClusterLayerId,
   isClusterProps,
@@ -182,6 +183,51 @@ describe('clusterTargetFromFeature', () => {
       sourceLayer: 'geoplaces',
       id: 42,
     });
+  });
+
+  it("carries the cluster's pin — category_identifier, cell_x, cell_y — under the prop names the popup reads", () => {
+    // Clusters group by (category, grid cell); WdClusterPopup forwards
+    // these three props to the near request. Dropped here, the request
+    // went out unpinned and listed the members of the whole cell
+    // (advisor 2026-12-25: wrong member list on a pick in Valais).
+    const pinned = clusterTargetFromFeature(
+      {
+        ...feature,
+        properties: {
+          ...feature.properties,
+          category_identifier: 'groceries.supermarket',
+          cell_x: 13442,
+          cell_y: 9071,
+        },
+      },
+      { tileZoom: 13, nearParams: {} }
+    )!;
+    expect(pinned.props.category_identifier).toBe('groceries.supermarket');
+    expect(pinned.props.cell_x).toBe(13442);
+    expect(pinned.props.cell_y).toBe(9071);
+    // the colors/count context still travel
+    expect(pinned.props.count).toBe(3);
+    expect(pinned.props.subtree).toBe('restaurant');
+    // a tile without the pin props adds nothing (older backends)
+    const bare = clusterTargetFromFeature(feature, { tileZoom: 13, nearParams: {} })!;
+    expect(bare.props).not.toHaveProperty('category_identifier');
+    expect(bare.props).not.toHaveProperty('cell_x');
+    expect(bare.props).not.toHaveProperty('cell_y');
+  });
+
+  it('clusterPinOf keeps only well-typed pin values', () => {
+    expect(clusterPinOf({ category_identifier: 'restaurant.pizza', cell_x: 1, cell_y: 2 })).toEqual(
+      {
+        category_identifier: 'restaurant.pizza',
+        cell_x: 1,
+        cell_y: 2,
+      }
+    );
+    // an empty category is a missing one; a lone cell axis is no pin
+    expect(clusterPinOf({ category_identifier: '', cell_x: 1 })).toEqual({});
+    expect(clusterPinOf({ category_identifier: 7, cell_x: '1', cell_y: 2 })).toEqual({});
+    expect(clusterPinOf(null)).toEqual({});
+    expect(clusterPinOf(undefined)).toEqual({});
   });
 
   it('is stable for the same feature (popup toggle key)', () => {

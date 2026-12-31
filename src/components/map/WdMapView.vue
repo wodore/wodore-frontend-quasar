@@ -26,8 +26,13 @@ import { useOverlayStore } from '@stores/map/overlay-store';
 import { useMapCatalogStore } from '@stores/map/map-catalog-store';
 import { startRevealLoop } from './reveal-scheduler';
 import { createPoiPlate, namesFeature } from './poi-selection-plate';
-import { twinForMapLayer } from './selection-twins';
+import { raiseSelectedTwins, selectedTwinsFor, twinForMapLayer } from './selection-twins';
 import { createFeatureHover } from './feature-hover';
+import { createSelectionTileWatch } from './selection-tile-watch';
+import { createSelectionBeacon, placeIsPlaced } from './selection-beacon';
+import { warmTileUrls, warmupTileUrls, type WarmupSourceSpec } from './tile-warmup';
+import type { LatLng, MapTarget } from '@selection/types';
+import WdSelectionBeacon from './WdSelectionBeacon.vue';
 import {
   cameraMotion,
   freeArea,
@@ -85,17 +90,25 @@ import { targetsFromFeatures, type RenderedFeatureLike } from '@selection/props-
 import {
   CLUSTER_ZOOM_STEP,
   clusterClickAction,
+  builtTileZoom,
   clusterCountOf,
   clusterParamsFromTilesUrl,
   clusterTargetFromFeature,
   isClusterLayerId,
   isClusterProps,
+  memberRevealZoom,
   servedTileZoom,
   type ClusterClickContext,
 } from '@selection/cluster-behavior';
 import { amenityClusterEntry } from '@selection/entries/amenity-cluster';
 import { fetchWhatsHere } from '@services/cluster-members';
-import { entryForNearPlace, nearPlaceTarget } from '@selection/near-places';
+import {
+  entryForNearPlace,
+  nearPlaceLayerIds,
+  nearPlaceTarget,
+  type NearOverlayLayer,
+} from '@selection/near-places';
+import type { NearPlace } from '@services/cluster-members';
 import { useSelectionStore, resolveFromMapItems } from '@stores/map/selection-store';
 
 // MapLibre v6 resolves its web worker via import.meta.url, which breaks under
@@ -189,6 +202,9 @@ void mapCatalogStore.initOverlays();
 // cached tier gives correct constructor values immediately.
 const _cachedGpuTier = storageGet('gpuTier') as { tier: number; gpu?: string | null } | null;
 const initialMapProfile = mapProfileForTier(_cachedGpuTier);
+// maxParallelImageRequests is a MapLibre GLOBAL setter, not a Map option —
+// passing it as an <MglMap> attribute only raised Vue's extraneous-attrs warning.
+setMaxParallelImageRequests(initialMapProfile.maxParallelImageRequests);
 
 // validateStyle: schema validation only in non-production envs
 const validateStyle = getEnv('WODORE_ENV') !== 'production';
@@ -694,6 +710,7 @@ function scheduleReveal(map: Map): void {
     applyFeatureHighlights([]); // engine teardown clears all highlights
     poiPlate.reset(); // … and the plate's map is gone with it
     featureHover.reset(); // … and nobody is hovered on a fresh engine
+    selectionTiles.disarm(); // … and no tile listener outlives the engine
   });
 }
 
@@ -786,6 +803,17 @@ function onMapLoad(e: MglEvent<'load'>) {
   // each other on stacked spots and answered for hidden layers.
   e.map.on('mousemove', onMapHoverMove);
   e.map.on('mouseout', onMapHoverOut);
+  // A camera move re-places the symbols: the hover is released when the
+  // map starts moving and re-evaluated at the pointer's position once it
+  // is idle — a plate never outlives the icon it belongs to.
+  e.map.on('movestart', onMapMoveStart);
+  e.map.on('idle', onMapIdle);
+  // A picked member's beacon re-reads its placement when the camera
+  // settles, when a source finishes loading and when the map is idle
+  // (selection-beacon.ts): symbol placement follows tile parsing by a
+  // frame, so the sourcedata check waits one.
+  e.map.on('moveend', () => beacon.check());
+  e.map.on('sourcedata', onMapSourceData);
   // WHAT'S HERE is a deliberate gesture (owner 2026-11): MapLibre fires
   // ONE `contextmenu` map event for mouse right-click AND touch
   // long-press — the only paths that probe for places the active layers
@@ -1173,6 +1201,10 @@ function applyFeatureHighlights(handles: FeatureHandle[]): void {
 // callback must never touch a `let` declared further down (TDZ the day
 // it becomes `immediate`).
 const poiPlate = createPoiPlate();
+/** Re-applies the selection when the tiles of a highlighted source arrive
+ *  late (selection-tile-watch.ts) — declared with the plate, before the
+ *  watcher below that arms it. */
+const selectionTiles = createSelectionTileWatch();
 /** Bumped on every style load: feature-state lives in the style's sources,
  *  so a basemap switch (or any `setStyle`) drops the ring while the
  *  popup stays open — the highlights are re-applied onto the new style. */
@@ -1199,9 +1231,34 @@ watch(
       .filter(Boolean) as FeatureHandle[];
     applyFeatureHighlights(handles);
     const map = mapRef.map;
-    if (map) plateHighlights(map);
+    if (map) {
+      plateHighlights(map);
+      replateWhenTilesArrive(map, handles);
+    }
   }
 );
+
+/** The ring outlives tile loads (owner 2026-12-24: a picked cluster
+ *  member showed none after its fly): a feature-state write that landed
+ *  while its source was still loading tiles — or before the source was
+ *  on the style — is only REPORTED by MapLibre, so the plate stays empty.
+ *  Every highlight names its not-yet-loaded sources here; the selection
+ *  is re-applied once when their tiles arrive (and the icon twins raised
+ *  after that), and the watch is dropped on the next highlight change. */
+function replateWhenTilesArrive(map: Map, handles: FeatureHandle[]): void {
+  const sources = [...new Set(handles.map(h => h.source).filter((s): s is string => !!s))];
+  selectionTiles.arm(
+    map,
+    sources.filter(source => !map.isSourceLoaded(source)),
+    () => {
+      const live = mapRef.map;
+      if (!live) return;
+      applyFeatureHighlights(appliedHandles);
+      plateHighlights(live);
+      raiseSelectedTwins(live, [...selectedTwinsFor(live)]);
+    }
+  );
+}
 
 /** The selection plate follows the highlights and NOTHING else: the
  *  first highlighted target that carries an engine handle is plated (ring
@@ -1286,11 +1343,15 @@ function onMapClick(e: MapLayerEventType['click']): void {
       [e.point.x - t, e.point.y - t],
       [e.point.x + t, e.point.y + t],
     ];
+    // Only PLACED symbols answer: the `*-hover` plates are not claimed
+    // (a circle answers a query with its geometry for every feature,
+    // placed or culled — map-layer-ids.ts), so an unrendered place is
+    // never tappable out of nothing (owner 2026-12-25); the box covers
+    // the plate's margin around a placed icon.
     const pointHits = map.queryRenderedFeatures(e.point, { layers: ids });
-    features = ((pointHits.length > 0
-      ? pointHits
-      : map.queryRenderedFeatures(box, { layers: ids })) ??
-      []) as unknown as readonly RenderedFeatureLike[];
+    features = (
+      pointHits.length > 0 ? pointHits : map.queryRenderedFeatures(box, { layers: ids })
+    ) as readonly RenderedFeatureLike[];
   } catch {
     return; // style not loaded / mid-basemap-switch
   }
@@ -1454,7 +1515,12 @@ function clusterClickContext(map: Map, feature: RenderedFeatureLike): ClusterCli
       // style not readable (mid-swap) — floor(zoom) is still a sane grid
     }
   }
-  return { tileZoom: servedTileZoom(map.getZoom(), sourceMaxZoom), nearParams };
+  // The grid the near endpoint must snap to is the one the clicked
+  // feature's tile was BUILT for (an overzoomed ancestor), not the
+  // camera's — see builtTileZoom.
+  const cameraZoom = servedTileZoom(map.getZoom(), sourceMaxZoom);
+  const built = builtTileZoom(feature);
+  return { tileZoom: built === null ? cameraZoom : Math.min(built, cameraZoom), nearParams };
 }
 
 // ── What's here (2026-11): deliberate gesture → proximity lookup ─────
@@ -1468,6 +1534,24 @@ function clusterClickContext(map: Map, feature: RenderedFeatureLike): ClusterCli
 // site stays coordinated through the SAME timer variable (double-tap /
 // pan / wheel cancels keep working unchanged).
 let whatsHereController: AbortController | null = null;
+
+/** The layer drawing a near row, when one is on the map: its overlay's
+ *  icon layer first, then its family's shown passive presence (the
+ *  clickable `wd-basemap-<family>-icons` / `-minor-icons` — near-places.ts
+ *  names the candidates). With the overlay OFF the presence is the
+ *  family's POI layer; a row resolved against nothing carried no feature
+ *  handle, so the popup opened without ring or plate. */
+function nearOverlayLayer(place: NearPlace): NearOverlayLayer | null {
+  const map = mapRef.map;
+  if (!map) return null;
+  for (const layerId of nearPlaceLayerIds(place)) {
+    const layer = map.getLayer(layerId);
+    if (layer?.source && interactiveLayerIsShown(map, layerId)) {
+      return { layerId, source: layer.source, sourceLayer: layer.sourceLayer };
+    }
+  }
+  return null;
+}
 
 async function whatsHereLookup(lngLat: { lat: number; lng: number }): Promise<void> {
   // Single flight, latest wins: a rapid second tap aborts the first probe.
@@ -1498,7 +1582,7 @@ async function whatsHereLookup(lngLat: { lat: number; lng: number }): Promise<vo
     const anchor = { lat: lngLat.lat, lon: lngLat.lng };
     selectionStore.openFromMap(
       places.map(place => ({
-        target: nearPlaceTarget(place, anchor),
+        target: nearPlaceTarget(place, anchor, nearOverlayLayer(place)),
         entry: entryForNearPlace(place),
       }))
     );
@@ -1609,8 +1693,16 @@ function revealFrame(map: Map, assumeOpen: boolean): RevealFrame {
  *  - `initial`: a deep link / search — centre in the free area;
  *  - `sheet`: the mobile sheet snapped up under the selected place — centre in what is left.
  */
-function revealPlace(map: Map, lngLat: LngLatLike, mode: 'initial' | 'click' | 'sheet'): void {
-  const frame = revealFrame(map, true);
+function revealPlace(
+  map: Map,
+  lngLat: LngLatLike,
+  mode: 'initial' | 'click' | 'sheet',
+  /** `zoom`: also zoom IN to this level (a picked cluster member must land
+   *  where its icon renders); `popup`: the surface that opens is a popup
+   *  — no sheet/card is predicted, the free area is the bare viewport. */
+  opts: { zoom?: number; popup?: boolean } = {}
+): void {
+  const frame = revealFrame(map, !opts.popup);
   const free = freeArea(frame);
   // A map not laid out yet (0×0 canvas) has no free area either — but it
   // can still be centred; only a real viewport without room stops us.
@@ -1624,11 +1716,13 @@ function revealPlace(map: Map, lngLat: LngLatLike, mode: 'initial' | 'click' | '
     return;
   }
   const point = map.project(lngLat);
-  const centred = isMobileView() || mode !== 'click';
+  // A zoom-in the place needs to render is a move in itself: centre it.
+  const zoomsIn = opts.zoom !== undefined && opts.zoom > map.getZoom() + 0.01;
+  const centred = isMobileView() || mode !== 'click' || zoomsIn;
   // A CLICK that finds the place revealed already leaves the map alone —
   // on mobile too (deep links and the sheet re-reveal always centre).
   const target = centred
-    ? mode === 'click' && isRevealed(point, frame)
+    ? mode === 'click' && !zoomsIn && isRevealed(point, frame)
       ? null
       : freeAreaCenter(frame)
     : nudgedPoint(point, frame); // null when revealed already
@@ -1641,7 +1735,7 @@ function revealPlace(map: Map, lngLat: LngLatLike, mode: 'initial' | 'click' | '
     lngLat,
     target,
     centred,
-    revealZoom(map.getZoom(), MIN_FLY_ZOOM, INITIAL_ZOOM),
+    zoomsIn ? (opts.zoom as number) : revealZoom(map.getZoom(), MIN_FLY_ZOOM, INITIAL_ZOOM),
     mode === 'sheet' ? SHEET_REVEAL_DURATION : FLY_DURATION,
     frame
   );
@@ -1736,6 +1830,145 @@ watch(
   }
 );
 
+// A popup open that also wants the camera (a picked cluster member): the
+// ONE reveal of that selection — the member's place, at the zoom where the
+// overlay draws every place individually (so its icon + ring exist).
+watch(
+  () => selectionStore.revealIntent,
+  intent => {
+    const map = mapRef.map;
+    if (!intent || !map) return;
+    const rawLayer = map.getLayer(intent.layerId);
+    const zoom = memberRevealZoom({
+      current: map.getZoom(),
+      rawMinzoom: rawLayer?.minzoom,
+      rawFilter: rawLayer ? map.getFilter(intent.layerId) : undefined,
+      clusterMaxZoom: clusterMaxZoomOfLayer(map, intent.layerId),
+    });
+    revealPlace(map, [intent.location.lon, intent.location.lat], 'click', {
+      zoom,
+      popup: true,
+    });
+    revealedByClick = intent.id;
+    // The member's highlight at once (a DOM beacon until its tile symbol
+    // is placed) and its family's tiles ahead of the camera.
+    armMemberBeacon(map, intent, selectionStore.popupTarget);
+    warmMemberTiles(map, intent, zoom);
+  }
+);
+
+// ── Picked member: immediate beacon + tile warm-up ──────────────────────
+/** What the beacon marker renders (WdSelectionBeacon) — non-null while it is up. */
+interface BeaconView {
+  location: LatLng;
+  color: string | null;
+  iconUrl: string | null;
+}
+const beaconView = shallowRef<BeaconView | null>(null);
+let beaconRequest: BeaconView | null = null;
+/** The picked member's highlight BEFORE its tile symbol exists
+ *  (selection-beacon.ts): shown at the pick, dropped when the symbol is
+ *  placed — the probe reads the live map — or after the safety timeout.
+ *  Never a camera move: the reveal above is the selection's one. */
+const beacon = createSelectionBeacon({
+  isPlaced: place => {
+    const map = mapRef.map;
+    return !!map && placeIsPlaced(map, place);
+  },
+  show: () => {
+    beaconView.value = beaconRequest;
+  },
+  hide: () => {
+    beaconView.value = null;
+  },
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: handle => clearTimeout(handle),
+});
+// The selection moved on (popup closed, another place opened): the beacon
+// goes with it — read at flush time, so a re-arm in the same tick stands.
+watch(
+  () => selectionStore.popupTarget?.id,
+  id => {
+    if (beacon.current && id !== beacon.current.id) beacon.dismiss();
+  }
+);
+revealDisposers.push(() => beacon.dismiss()); // engine teardown
+
+/** The catalog glyph of the overlay family a layer belongs to (`wd-groceries`
+ *  → the groceries row's `icon_url`). */
+function overlayIconUrlOfLayer(layerId: string): string | null {
+  const subtree = layerId.startsWith('wd-') ? layerId.slice('wd-'.length) : layerId;
+  const overlays = overlayStore.overlays as Array<{
+    name: string;
+    catalogSlug?: string;
+    iconUrl?: string;
+  }>;
+  return overlays.find(o => o.name === subtree || o.catalogSlug === subtree)?.iconUrl ?? null;
+}
+
+/** Show the beacon for a picked member unless its symbol is placed already:
+ *  its raw icon layer + selected-icon twin are the placement probe, the
+ *  popup target's colour and the family's glyph the look. */
+function armMemberBeacon(
+  map: Map,
+  intent: { id: string; location: LatLng; layerId: string },
+  target: MapTarget | null
+): void {
+  const twin = twinForMapLayer(map, intent.layerId);
+  const props = target?.props as Record<string, unknown> | undefined;
+  beaconRequest = {
+    location: intent.location,
+    color: typeof props?.color === 'string' && props.color ? props.color : null,
+    iconUrl: overlayIconUrlOfLayer(intent.layerId),
+  };
+  beacon.arm({
+    id: intent.id,
+    idProp: twin?.id ?? 'slug',
+    layerIds: twin ? [intent.layerId, twin.twin] : [intent.layerId],
+  });
+}
+
+/** Warm the browser's HTTP cache for the picked family's tiles around the
+ *  target (tile-warmup.ts): MapLibre's own requests at the target zoom are
+ *  then cache hits. `?warmTiles=0` switches it off. */
+function warmMemberTiles(
+  map: Map,
+  intent: { location: LatLng; layerId: string },
+  zoom: number
+): void {
+  if (new URL(window.location.href).searchParams.get('warmTiles') === '0') return;
+  try {
+    const sourceId = (map.getLayer(intent.layerId) as { source?: string } | undefined)?.source;
+    const spec = (sourceId ? map.getStyle()?.sources?.[sourceId] : undefined) as
+      | WarmupSourceSpec
+      | undefined;
+    const urls = warmupTileUrls(
+      spec,
+      { lng: intent.location.lon, lat: intent.location.lat },
+      zoom,
+      map.getPixelRatio()
+    );
+    if (urls.length > 0) void warmTileUrls(urls, spec);
+  } catch {
+    // style not readable (mid-swap) — no warm-up, the fly loads as before
+  }
+}
+
+/** `cluster_max_zoom` of the tile URL behind a layer's source (null unknown). */
+function clusterMaxZoomOfLayer(map: Map, layerId: string): number | null {
+  try {
+    const sourceId = (map.getLayer(layerId) as { source?: string } | undefined)?.source;
+    const tiles = (map.getStyle()?.sources?.[sourceId ?? ''] as { tiles?: unknown } | undefined)
+      ?.tiles;
+    const url = Array.isArray(tiles) && typeof tiles[0] === 'string' ? tiles[0] : null;
+    const raw = clusterParamsFromTilesUrl(url).cluster_max_zoom;
+    const n = raw === undefined ? NaN : Number(raw);
+    return Number.isFinite(n) ? n : null;
+  } catch {
+    return null;
+  }
+}
+
 // The base padding returns when the detail closes — WITHOUT moving the
 // content: ease to the location currently at the canvas centre with zero
 // padding. (A bare setPadding would jump by half the padding; a leftover
@@ -1744,7 +1977,9 @@ watch(
   () => selectionStore.mode,
   (mode, was) => {
     const map = mapRef.map;
-    if (was !== 'detail' || mode === 'detail' || !map) return;
+    // (a popup reveal — picked cluster member — pads the same way)
+    if (was === 'closed' || mode === 'detail' || (was === 'popup' && mode === 'popup') || !map)
+      return;
     const padding = map.getPadding();
     if (!padding.top && !padding.right && !padding.bottom && !padding.left) return;
     const bounds = map.getCanvas().getBoundingClientRect();
@@ -2032,20 +2267,55 @@ watch(
   { immediate: true } // Run on component mount
 );
 
+/** The pointer's last position over the map (CSS px, canvas space) —
+ *  where hover is re-evaluated once a camera move settles. Null once the
+ *  pointer left the map. Recorded on EVERY mousemove, drags included: a
+ *  drag pans the map under a pointer that hovers nothing meanwhile, and
+ *  the position after the drag is where the re-evaluation must look. */
+let hoverPoint: ScreenPoint | null = null;
+
 /** Mouse moved over the map: hover the topmost interactive feature under
  *  the pointer (feature-hover.ts runs the pointer-kind gate, the shown /
  *  zoom-gated layer list and the selected-wins rule). `appliedHandles`
  *  are the controller's current selection highlights. */
 function onMapHoverMove(e: MapLayerEventType['mousemove']): void {
+  hoverPoint = { x: e.point.x, y: e.point.y };
   // A drag-pan fires mousemove with a button held: nothing under a moving
   // map is worth hovering (it only flickers); the next free move settles it.
   if ((e.originalEvent as MouseEvent).buttons !== 0) return;
   featureHover.move(e.target, e.point.x, e.point.y, appliedHandles);
 }
 
-/** Pointer left the map: clear cursor and hover. */
+/** Pointer left the map: clear cursor and hover — and the position a
+ *  settling move would otherwise re-evaluate. */
 function onMapHoverOut(e: MapLayerEventType['mouseout']): void {
+  hoverPoint = null;
   featureHover.leave(e.target);
+}
+
+/** The camera starts moving (wheel, drag, a reveal fly): the icons the
+ *  pointer saw are about to be re-placed — a plate left on a feature the
+ *  zoom culls out stayed lit with nothing under it (advisor measurement
+ *  2026-12-25). Released here, re-evaluated where the pointer is once
+ *  the map is idle (placement is incremental — at `moveend` the new
+ *  zoom's symbols are not placed yet). */
+function onMapMoveStart(e: { target: Map }): void {
+  featureHover.leave(e.target);
+}
+
+/** The map settled: hover whatever is under the pointer now (the same
+ *  `move()` a pointer move runs — cursor, selected-wins and all). */
+function onMapIdle(e: { target: Map }): void {
+  beacon.check();
+  if (!hoverPoint) return;
+  featureHover.move(e.target, hoverPoint.x, hoverPoint.y, appliedHandles);
+}
+
+/** A source finished loading: the beacon's placement check runs next frame
+ *  (the symbols of the new tiles place in the render that follows). */
+function onMapSourceData(e: { isSourceLoaded: boolean }): void {
+  if (!e.isSourceLoaded || !beacon.shown) return;
+  requestAnimationFrame(() => beacon.check());
 }
 
 // ── Focus mode ─────────────────────────────────────────────────────────
@@ -2415,7 +2685,6 @@ function onMapStyledata(e: MglEvent<'styledata'>) {
         :pixel-ratio="initialMapProfile.pixelRatio"
         :fade-duration="initialMapProfile.fadeDuration"
         :max-tile-cache-size="initialMapProfile.maxTileCacheSize"
-        :max-parallel-image-requests="initialMapProfile.maxParallelImageRequests"
       >
         <!-- ── Map controls (v2 clean layout) ──────────────────────────── -->
         <!-- Overlay strip lives OUTSIDE the maplibre-only subtree (after
@@ -2425,6 +2694,16 @@ function onMapStyledata(e: MglEvent<'styledata'>) {
 
         <!-- Zoom slider: focus mode only on mobile (left edge) -->
         <WdZoomSlider />
+
+        <!-- A picked cluster member's highlight before its tile symbol
+             exists (selection-beacon.ts): blind to taps, never a camera
+             move, dropped the moment the symbol is placed. -->
+        <WdSelectionBeacon
+          v-if="beaconView"
+          :location="beaconView.location"
+          :color="beaconView.color"
+          :icon-url="beaconView.iconUrl"
+        />
 
         <!-- Focus (fullscreen) toggle: desktop always visible below the
              top-right nav cluster; mobile only visible IN focus mode -->

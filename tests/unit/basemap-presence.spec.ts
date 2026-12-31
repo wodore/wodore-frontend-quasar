@@ -226,7 +226,7 @@ describe('hasBasemapPresence — the no-fade predicate', () => {
     expect(hasBasemapPresence({ name: 'accommodations' })).toBe(true);
   });
 
-  it('is true for the tier-A POI families — their overlays must not fade against the solid presence (owner 2026-11-26)', () => {
+  it('is true for every POI family — their overlays must not fade against the solid presence (owner 2026-11-26)', () => {
     for (const name of AMENITY_PRESENCE_FAMILIES) {
       expect(hasBasemapPresence({ name })).toBe(true);
     }
@@ -236,7 +236,7 @@ describe('hasBasemapPresence — the no-fade predicate', () => {
     ).toBe(true);
   });
 
-  it('stays false for the amenity overlays without a presence row — the generic zoom fade still applies', () => {
+  it('covers the seven families that gained a presence on 2026-12-27 — no POI overlay keeps the generic zoom fade', () => {
     for (const name of [
       'groceries',
       'shopping',
@@ -246,7 +246,7 @@ describe('hasBasemapPresence — the no-fade predicate', () => {
       'utilities',
       'automotive',
     ]) {
-      expect(hasBasemapPresence({ name })).toBe(false);
+      expect(hasBasemapPresence({ name }), name).toBe(true);
     }
   });
 
@@ -263,13 +263,20 @@ describe('hasBasemapPresence — the no-fade predicate', () => {
     }
   });
 
-  it('the family list matches the presence rows the backend seeds', () => {
+  it('the family list matches the presence rows the backend seeds (every POI family since 2026-12-27, backend #632)', () => {
     expect([...PRESENCE_FAMILIES].sort()).toEqual([
       'accommodations',
+      'automotive',
+      'finance',
+      'groceries',
       'health_and_emergency',
       'outdoor_services',
       'restaurant',
+      'services',
+      'shopping',
+      'tourism',
       'transport-stops',
+      'utilities',
     ]);
   });
 });
@@ -305,10 +312,42 @@ describe('presence families ↔ clickable presence claims', () => {
   });
 });
 
+// ── Backend #632 layer grammar ──────────────────────────────────────────
+// #632 moved the presence names into the icon layers, split every POI
+// family into a high band (`-icons`) and a low band under the street
+// labels (`-minor-icons`), and gave the bus stops their own layer. The
+// selection claims the new ids AND keeps the pre-#632 name layers claimed,
+// so a tap on a passive POI opens the place whichever backend is deployed
+// (a claim for a layer the applied style lacks is inert).
+describe('presence click claims across the #632 layer grammar', () => {
+  it('claims the minor band of every POI family and the accommodations presence', () => {
+    const claimed = [
+      ...AMENITY_PRESENCE_LAYERS.map(({ layer }) => layer),
+      ...ACCOMMODATIONS_PRESENCE_LAYERS,
+    ];
+    for (const family of [...AMENITY_PRESENCE_FAMILIES, 'accommodations']) {
+      expect(claimed).toContain(`wd-basemap-${family}-icons`);
+      expect(claimed).toContain(`wd-basemap-${family}-minor-icons`);
+      // the pre-#632 names — still served by older backends
+      expect(claimed).toContain(`wd-basemap-${family}-labels`);
+    }
+  });
+
+  it('claims the bus stops, the other modes and the plain rail halts next to the stations, and keeps the station names', () => {
+    expect(TRANSPORT_PRESENCE_LAYERS).toContain('wd-basemap-transit-stops');
+    expect(TRANSPORT_PRESENCE_LAYERS).toContain('wd-basemap-transit-stations');
+    expect(TRANSPORT_PRESENCE_LAYERS).toContain('wd-basemap-transit-stations-other');
+    // backend #632 26dfc51740: the third band, no hover plate
+    expect(TRANSPORT_PRESENCE_LAYERS).toContain('wd-basemap-transit-stations-halts');
+    expect(TRANSPORT_PRESENCE_LAYERS).not.toContain('wd-basemap-transit-stations-halts-hover');
+    expect(TRANSPORT_PRESENCE_LAYERS).toContain('wd-basemap-transit-stations-label');
+  });
+});
+
 // ── POI families (backend map-style-templates D5) ─────────────────────────
-// The tier-A amenity overlays' passive presence: the shared `poi-presence`
-// block — a selection plate, mono icons (floor z12) and names (z15) under
-// `wd-basemap-<family>-`, the family being the overlay's catalog slug.
+// Every amenity overlay's passive presence (all ten since 2026-12-27): the
+// shared `poi-presence` block — a selection plate, mono icons and names
+// under `wd-basemap-<family>-`, the family being the overlay's catalog slug.
 describe('POI presence families (map-style-templates D5)', () => {
   /** One POI family's composed block, in serve order. */
   const block = (family: string) => [
@@ -319,12 +358,15 @@ describe('POI presence families (map-style-templates D5)', () => {
   const families = (active: string) =>
     presenceFamilies(AMENITY_PRESENCE_FAMILIES.map(name => ({ name, active: name === active })));
 
-  it('derives the namespace straight from the overlay slug — no alias', () => {
+  it('derives the namespace straight from the overlay slug — no alias, for every family', () => {
     expect(presenceLayerPrefix({ name: 'restaurant' })).toBe('wd-basemap-restaurant-');
     expect(presenceLayerPrefix({ name: 'health_and_emergency' })).toBe(
       'wd-basemap-health_and_emergency-'
     );
     expect(presenceLayerPrefix({ name: 'outdoor_services' })).toBe('wd-basemap-outdoor_services-');
+    for (const family of AMENITY_PRESENCE_FAMILIES) {
+      expect(presenceLayerPrefix({ name: family }), family).toBe(`wd-basemap-${family}-`);
+    }
   });
 
   it('replaces exactly the active family — plate, icons and labels — and leaves the siblings as served', () => {
@@ -332,9 +374,9 @@ describe('POI presence families (map-style-templates D5)', () => {
     for (const id of block('health_and_emergency')) {
       expect(presenceVisibility(id, replaced)).toBe('none');
     }
-    for (const sibling of ['restaurant', 'outdoor_services']) {
+    for (const sibling of AMENITY_PRESENCE_FAMILIES.filter(f => f !== 'health_and_emergency')) {
       for (const id of block(sibling)) {
-        expect(presenceVisibility(id, replaced)).toBe('visible');
+        expect(presenceVisibility(id, replaced), `${sibling} ${id}`).toBe('visible');
       }
     }
     // the interactive overlay's own layers are NOT presence layers

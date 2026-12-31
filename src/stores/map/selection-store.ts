@@ -27,7 +27,7 @@ import { WD_HUTS_SOURCE } from '@selection/map-layer-ids';
 // store → entries (entries are store-free — eslint-enforced boundary).
 import '@selection/entries';
 import { stageSeed } from '@composables/usePlaceDetail';
-import type { FeatureRef, MapTarget, Presentation } from '@selection/types';
+import type { FeatureRef, LatLng, MapTarget, Presentation } from '@selection/types';
 
 /** Interim content-type kept for the legacy componentMap (removed with
  *  the PR1a entry/panel-composition task group). */
@@ -278,6 +278,52 @@ export const useSelectionStore = defineStore('selection', () => {
     () => [detailHighlightTarget.value, popupHighlightTarget.value].filter(Boolean) as MapTarget[]
   );
 
+  /** A popup open that ALSO asks the camera to go to the place (a picked
+   *  cluster member): the map watches it and reveals ONCE — the open and
+   *  its camera move are one decision (owner 2026-12-24). `layerId` names
+   *  the overlay layer whose "everything renders" zoom the reveal flies
+   *  to. Popups alone never move the map. */
+  const revealIntent = shallowRef<{
+    id: string;
+    location: LatLng;
+    layerId: string;
+    token: number;
+  } | null>(null);
+  let revealToken = 0;
+
+  /** Publish the reveal intent of ONE selection (the map consumes it
+   *  once): `open({ reveal })` for an open whose position is known, or
+   *  `revealPopup` for a popup that opened before its position was. */
+  function requestReveal(id: string, location: LatLng, layerId: string): void {
+    revealIntent.value = { id, location, layerId, token: ++revealToken };
+  }
+
+  /** The ONE camera move of an already-open popup: a picked cluster
+   *  member opened at its cluster's anchor (no coordinates on its near
+   *  row) whose exact position resolved afterwards. Same intent as
+   *  `open({ reveal })` — the map reveals once; without a popup, or with
+   *  another one open (the user moved on), nothing happens (never a
+   *  second move). */
+  function revealPopup(id: string, location: LatLng, layerId: string): void {
+    const target = popupTarget.value;
+    if (!target || target.id !== id) return;
+    requestReveal(target.id, location, layerId);
+  }
+
+  /** Move the open popup's anchor to `location`: the same place (same
+   *  target key — no refetch, no highlight change, no camera move), at its
+   *  exact position instead of the cluster anchor it was opened on.
+   *  No-op for another target or the same position. */
+  function retargetPopupLocation(id: string, location: LatLng): void {
+    const target = popupTarget.value;
+    if (!target || target.id !== id) return;
+    const at = target.location;
+    if (at && at.lat === location.lat && at.lon === location.lon) return;
+    const next = markRaw({ ...target, location }) as MapTarget;
+    setTarget(popupTarget, next);
+    if (popupHighlightTarget.value?.id === id) popupHighlightTarget.value = next;
+  }
+
   // ── Routed detail state ─────────────────────────────────────────────
   /** The target whose detail is routed (null on cold deep links — the
    *  host/resolver owns building it from the slug). */
@@ -380,7 +426,14 @@ export const useSelectionStore = defineStore('selection', () => {
    *  (the stacked-places shell flips its card on `popup` only). */
   async function open(
     target: MapTarget,
-    opts: { via?: OpenVia; entry?: Presentation; highlight?: boolean; pick?: boolean } = {}
+    opts: {
+      via?: OpenVia;
+      entry?: Presentation;
+      highlight?: boolean;
+      pick?: boolean;
+      /** Popup opens only: reveal the place at `layerId`'s all-raw zoom. */
+      reveal?: { layerId: string };
+    } = {}
   ): Promise<OpenOutcome> {
     const via: OpenVia = opts.via ?? 'map';
     const entry = opts.entry ?? defaultRegistry().resolve(target);
@@ -422,6 +475,9 @@ export const useSelectionStore = defineStore('selection', () => {
       // `highlight: false` — the stacked-places chooser opens on the first
       // candidate WITHOUT picking it: nothing is highlighted until a row is.
       applyPopupHighlight(opts.highlight === false ? null : target);
+      if (opts.reveal && target.location) {
+        requestReveal(target.id, target.location, opts.reveal.layerId);
+      }
       return 'popup';
     }
 
@@ -564,6 +620,7 @@ export const useSelectionStore = defineStore('selection', () => {
   return {
     // Ephemeral
     popupTarget,
+    revealIntent,
     popupEntry,
     candidates,
     candidateIndex,
@@ -582,6 +639,8 @@ export const useSelectionStore = defineStore('selection', () => {
     open,
     openDetail,
     openFromMap,
+    revealPopup,
+    retargetPopupLocation,
     unpickCandidate,
     selectCandidate,
     expand,

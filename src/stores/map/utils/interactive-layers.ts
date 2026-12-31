@@ -138,7 +138,7 @@ export function tapTargetsInteractiveLayer(
   const ids = interactiveLayerIdsNow(map, layers);
   if (ids.length === 0) return false;
   try {
-    return map.queryRenderedFeatures([x, y], { layers: ids }).length > 0;
+    return (map.queryRenderedFeatures([x, y], { layers: ids }) as unknown[]).length > 0;
   } catch {
     // Style not loaded / mid-basemap-switch — treat as empty map
     return false;

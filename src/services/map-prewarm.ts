@@ -66,16 +66,49 @@ export function prewarmStyleAssets(style: StyleSpecification | null | undefined)
   if (style) warm(styleAssetUrls(style));
 }
 
-/** Collect literal font-stack names from a style's symbol layers
- *  (text-font values — usually literal string arrays, occasionally
- *  buried in expressions; the recursive walk catches both). */
-function styleFontStacks(style: StyleSpecification): Set<string> {
+/** Collect the literal font stacks of a style's symbol layers, as the
+ *  comma-joined names MapLibre itself requests (`{fontstack}`).
+ *  `text-font` is either a plain string array (a stack) or an
+ *  EXPRESSION: `["literal", [...]]`, or `case` / `match` / `step` /
+ *  `coalesce` whose OUTPUT branches are `["literal", [...]]`. Only the
+ *  output branches are read — conditions, match labels (`["big_place"]`)
+ *  and inputs (`["get","category"]`) would otherwise surface as bogus
+ *  font names (404 on `/font/literal/0-255`, `/font/has/…`). Any other
+ *  operator is skipped. Zoom functions (`{stops}`) are walked too. */
+export function styleFontStacks(style: StyleSpecification): Set<string> {
   const stacks = new Set<string>();
+  const addStack = (names: unknown[]): void => {
+    if (names.length > 0 && names.every(n => typeof n === 'string' && n.length > 0)) {
+      stacks.add(names.join(','));
+    }
+  };
   const walk = (v: unknown): void => {
-    if (typeof v === 'string') {
-      stacks.add(v);
-    } else if (Array.isArray(v)) {
-      for (const x of v) walk(x);
+    if (Array.isArray(v)) {
+      const op = v[0];
+      if (typeof op !== 'string' || !EXPRESSION_OPERATORS.has(op)) {
+        addStack(v); // legacy plain stack: ["Noto Sans Regular", …]
+        return;
+      }
+      const outputs = (from: number, step: number): void => {
+        for (let i = from; i < v.length - 1; i += step) walk(v[i]);
+        walk(v[v.length - 1]); // the fallback
+      };
+      if (op === 'literal') {
+        if (Array.isArray(v[1])) addStack(v[1]);
+      } else if (op === 'case') {
+        outputs(2, 2);
+      } else if (op === 'match') {
+        outputs(3, 2);
+      } else if (op === 'step') {
+        walk(v[2]);
+        for (let i = 4; i < v.length; i += 2) walk(v[i]);
+      } else if (op === 'coalesce') {
+        for (const x of v.slice(1)) walk(x);
+      }
+    } else if (v && typeof v === 'object') {
+      for (const stop of (v as { stops?: unknown[] }).stops ?? []) {
+        if (Array.isArray(stop)) walk(stop[1]);
+      }
     }
   };
   for (const layer of style.layers ?? []) {
@@ -85,6 +118,27 @@ function styleFontStacks(style: StyleSpecification): Set<string> {
   }
   return stacks;
 }
+
+/** Style-spec operators that can head a `text-font` expression. A plain
+ *  stack never starts with one of these (no font is called "case"). */
+const EXPRESSION_OPERATORS = new Set([
+  'literal',
+  'case',
+  'match',
+  'step',
+  'interpolate',
+  'coalesce',
+  'let',
+  'var',
+  'get',
+  'has',
+  'to-string',
+  'zoom',
+  'at',
+  'config',
+  'array',
+  'format',
+]);
 
 /** Warm a style's glyph PBFs for the common 0-255 range (perf/map-boot,
  *  2026-10-31 profiling): MapLibre only requests a font stack when a

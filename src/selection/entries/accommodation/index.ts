@@ -118,6 +118,9 @@ export const accommodationEntry = definePresentation<HutDetails>({
       idProp: 'slug',
     })),
     { layer: WD_ACCOMMODATIONS_LAYER, minZoom: 5, idProp: 'slug' },
+    // (its `wd-accommodations-hover` plate is NOT claimed: a plate answers
+    // a query for every feature, placed or culled — the click's ±10 px box
+    // covers the plate's margin around a placed icon)
     // the family's passive basemap presence (accommodation icons +
     // names, backend #506) — clickable when the overlay is OFF; hidden
     // when it is ON (hidden layers are skipped at click/tap time —
