@@ -273,3 +273,56 @@ export function readGpuHardwareSignals(): GpuHardwareSignals & { unmaskedRendere
     unmaskedRenderer,
   };
 }
+
+// ── Probe-first boot decision ─────────────────────────────────────────────
+
+/** What the hardware probe alone decides on a cold cache, BEFORE
+ *  detect-gpu's benchmark table has downloaded (perf/first-visit-boot):
+ *  - `'probe-capable'`: the GPU clears the capable bar → boot on the
+ *    vector path right now (`PROBED_CAPABLE_TIER`); the benchmark table
+ *    refines the CACHE in the background for the next visit.
+ *  - `'software'`: a known software rasterizer → the raster path right
+ *    now (detect-gpu would say the same — llvmpipe via the probe, the
+ *    rest via its blocklist — after the download).
+ *  - `'defer'`: below the bar or nothing readable → decide as before
+ *    (await detect-gpu, raced against its timeout). Here the weak-GPU
+ *    raster decision is the point and the wait is justified. */
+export type ProbeFirstVerdict = 'probe-capable' | 'software' | 'defer';
+
+export function probeFirstVerdict(
+  signals: GpuHardwareSignals & { unmaskedRenderer: string | null }
+): ProbeFirstVerdict {
+  const name = (signals.unmaskedRenderer ?? '').toLowerCase();
+  if (name && SOFTWARE_GPU_NAMES.some(s => name.includes(s))) return 'software';
+  return probeHardwareCapable(signals) ? 'probe-capable' : 'defer';
+}
+
+/** Name recorded for a probe-first GPU whose renderer string the browser
+ *  withholds (Brave's strict mode, Firefox's resistFingerprinting).
+ *  classifyGpuTier answers 'no-gpu-name' — the raster path — for an
+ *  EMPTY name, so a capable verdict must carry one. */
+export const PROBE_ANONYMOUS_GPU = 'hardware-probe';
+
+/** The tier a probe-first boot starts on (both verdicts carry type
+ *  HARDWARE_PROBE so the cache, analytics and classifyGpuTier see a
+ *  definite tier; a software rasterizer keeps its tier at 0 —
+ *  classifyGpuTier reads the name and answers 'software-renderer'). */
+export function probeFirstTier(
+  verdict: Exclude<ProbeFirstVerdict, 'defer'>,
+  unmaskedRenderer: string | null
+): GpuTierResult {
+  return {
+    tier: verdict === 'software' ? 0 : PROBED_CAPABLE_TIER,
+    type: 'HARDWARE_PROBE',
+    gpu: unmaskedRenderer || PROBE_ANONYMOUS_GPU,
+  };
+}
+
+/** Whether a detect-gpu result is a MEASUREMENT worth caching for the
+ *  next visit: a benchmarked or blocklisted GPU is; the unidentified
+ *  (FALLBACK — the probe resolves those separately) and the failed
+ *  table fetch (BENCHMARK_FETCH_FAILED — retry next visit, like the
+ *  timeout) are not. Tier < 0 never reaches here. */
+export function isMeasuredTier(type: string | undefined): boolean {
+  return type === 'BENCHMARK' || type === 'BLOCKLISTED';
+}

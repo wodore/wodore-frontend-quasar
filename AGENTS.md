@@ -806,6 +806,61 @@ https://stats.wodore.com` (repeat it in any HTML location that adds
   (title/body/actions); never flatten the zones, never resolve async
   components inside a `computed`.
 
+### First-visit boot (splash rule + critical path)
+
+- **Splash rule** (`components/map/boot-reveal-rule.ts`, pure, unit-tested):
+  the splash goes once a real basemap style is applied, every visible
+  basemap source is CONTENT-settled and every ACTIVE overlay's sources are
+  mounted and content-settled — then 150 ms + one rendered frame (pixel
+  truth). Content-settled = the tile delivered and parsed once
+  (`createTileContentTracker` latches per-tile states from `sourcedata`/
+  `sourcedataloading`); MapLibre's `isSourceLoaded` is only the OR for
+  sources with nothing to load — it flips back to false while tiles
+  re-parse for glyph/icon dependencies ('reloading'), which put the
+  desktop baseline's reveal 6 s behind the parsed tiles (1.6 MB of label
+  fonts). Caps unchanged: 8 s ladder (basemap alone), 20 s unconditional.
+  Nothing else may hold it: fonts, sprites, inactive overlay styles, the
+  catalog refresh, analytics, the GPU benchmark table, the SW precache.
+- **Critical path on a cold first visit** = JS → map mount → style →
+  TileJSON → tiles. Everything whose input is known at APP boot starts
+  there instead (`services/boot-prefetch.ts`, called from MapPage setup):
+  the catalog (`fetchMapCatalog` dedupes onto the in-flight promise) and
+  the default basemap's style document under its VERSION-LESS URL
+  (`fetchMapStyle` adopts it once for the catalog's `&v=` URL — the
+  server serves the same current document for any `v`; a NEW `v` later is
+  still a new document, live refresh intact). Skipped on warm boots
+  (persisted snapshot) and when a basemap is saved.
+- **GPU tier is probe-first on a cold cache** (`probeFirstVerdict`,
+  `basemap-store.runBasemapInit`): the synchronous hardware probe
+  decides (capable → vector now; software rasterizer → raster now; below
+  the bar → detect-gpu as before). detect-gpu's benchmark table (unpkg,
+  28–155 kB, 3.5 s race) only refines the CACHE in the background — a
+  measured tier wins the NEXT visit, never the live session. A withheld
+  renderer string (Brave strict) gets the placeholder name
+  `hardware-probe` (an empty one classifies `no-gpu-name` → raster).
+- **Glyph prewarm** (`prewarmStyleGlyphs`) runs only after the reveal
+  mark (`hasBootMark('revealed')`): before it, fonts would only compete
+  with the tiles for bandwidth. **Service-worker registration** waits
+  for `wd-boot:revealed` + 1 s (`src-pwa/register-sw.ts`, 12 s fallback):
+  the workbox precache re-downloads every asset (`cache: 'reload'`) and
+  brought nothing to a first visit.
+- **Observability**: `services/boot-timeline.ts` writes `wd-boot:*`
+  performance marks (map-page, prefetch, gpu-init, gpu-tier,
+  style-fetched, style-applied, base-settled, overlays-settled,
+  revealed) and one dev-only `console.debug('[wd-boot] revealed …')` hop
+  table. **Harness**: `scripts/boot-timeline.mjs` (Playwright, fresh
+  context per run, mobile 360×800@3 + desktop, none/Fast 4G/Slow 4G
+  profiles, `--dump-chains`, `--shots`, `--block-sw`, `--gpu-tier N`,
+  `--only profile/net`) — measure a production BUILD (the dev server's
+  unminified modules distort JS cost) served statically, before AND
+  after a change, PAIR-interleaved (one before run, one after run, per
+  pair — the machine's load moves within minutes; every run records
+  `hostLoad`). Known limits: CDP throttling does not reach the service
+  worker's own fetches (the precache looks free — on a real slow link it
+  competes), and on Slow 4G BOTH builds reveal at the 20 s hard cap
+  (the cap is anchored to the map instance, so a later mount means a
+  later cap — compare the last critical byte, not the splash mark).
+
 ### i18n / Language Switch
 
 - Supported UI languages: `de`, `en`, `fr`, `it` (see `src/i18n/index.ts`; German is the master message schema, English is the fallback locale).

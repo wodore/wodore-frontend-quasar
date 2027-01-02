@@ -18,13 +18,18 @@
 // classification itself is pure.
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
+  PROBE_ANONYMOUS_GPU,
   PROBED_CAPABLE_TIER,
   classifyGpuTier,
+  isMeasuredTier,
   isUnidentifiedGpu,
   mapProfileForTier,
+  probeFirstTier,
+  probeFirstVerdict,
   probeHardwareCapable,
   readGpuHardwareSignals,
   resolveGpuTier,
+  type GpuHardwareSignals,
 } from '@stores/map/utils/gpu-tier';
 
 // ── Fixtures: real detect-gpu 6.0.32 results ────────────────────────────
@@ -341,5 +346,94 @@ describe('readGpuHardwareSignals — the browser-side reader', () => {
   it('navigator.deviceMemory is read when the browser exposes it', () => {
     Object.defineProperty(navigator, 'deviceMemory', { value: 4, configurable: true });
     expect(readGpuHardwareSignals().deviceMemory).toBe(4);
+  });
+});
+
+// ── Probe-first boot decision (perf/first-visit-boot) ─────────────────────
+// On a cold cache the synchronous hardware probe decides BEFORE detect-gpu's
+// benchmark table downloads (unpkg — on the critical path of the catalog,
+// the basemap style and the overlays; up to the 3.5 s race when the CDN is
+// slow or blocked). The vocabulary above is unchanged; this section pins
+// which verdicts the probe may decide alone.
+
+describe('probeFirstVerdict — what the probe may decide without the benchmark table', () => {
+  const capable: GpuHardwareSignals = {
+    webgl2: true,
+    maxTextureSize: 16384,
+    hardwareConcurrency: 8,
+    deviceMemory: 0,
+  };
+
+  it('a capable GPU (any renderer string) → probe-capable: boot on the vector path now', () => {
+    expect(
+      probeFirstVerdict({
+        ...capable,
+        unmaskedRenderer: 'ANGLE (Intel, Mesa Intel(R) Iris(R) Xe Graphics)',
+      })
+    ).toBe('probe-capable');
+    expect(probeFirstVerdict({ ...capable, unmaskedRenderer: null })).toBe('probe-capable');
+  });
+
+  it('a known software rasterizer → software, even with capable-looking signals (SwiftShader reports 8192+ textures)', () => {
+    for (const name of [
+      'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)',
+      'llvmpipe (LLVM 12.0.0, 256 bits)',
+      'Mesa OffScreen',
+    ]) {
+      expect(probeFirstVerdict({ ...capable, unmaskedRenderer: name })).toBe('software');
+    }
+  });
+
+  it('below the capable bar → defer: detect-gpu decides (the raster decision is the point there)', () => {
+    expect(
+      probeFirstVerdict({ ...capable, webgl2: false, unmaskedRenderer: 'Intel HD 3000' })
+    ).toBe('defer');
+    expect(
+      probeFirstVerdict({
+        ...capable,
+        maxTextureSize: 4096,
+        unmaskedRenderer: 'Qualcomm Adreno 505',
+      })
+    ).toBe('defer');
+    expect(probeFirstVerdict({ ...capable, hardwareConcurrency: 2, unmaskedRenderer: null })).toBe(
+      'defer'
+    );
+  });
+});
+
+describe('probeFirstTier + isMeasuredTier — the boot tier and what the background fetch may cache', () => {
+  it('probe-capable boots on PROBED_CAPABLE_TIER (vector, MEDIUM profile) with the probe type', () => {
+    const tier = probeFirstTier('probe-capable', 'ANGLE (Intel, Iris Xe)');
+    expect(tier).toEqual({
+      tier: PROBED_CAPABLE_TIER,
+      type: 'HARDWARE_PROBE',
+      gpu: 'ANGLE (Intel, Iris Xe)',
+    });
+    expect(classifyGpuTier(tier)).toBe('medium');
+    expect(mapProfileForTier(tier).pixelRatio).toBeLessThanOrEqual(2);
+  });
+
+  it('software boots on tier 0 with the rasterizer name — classifyGpuTier reads software-renderer', () => {
+    const tier = probeFirstTier('software', 'ANGLE (SwiftShader driver)');
+    expect(tier.tier).toBe(0);
+    expect(classifyGpuTier(tier)).toBe('software-renderer');
+  });
+
+  it('a withheld renderer string (Brave strict mode, resistFingerprinting) gets a placeholder name — an empty one would classify no-gpu-name → raster', () => {
+    const tier = probeFirstTier('probe-capable', null);
+    expect(tier).toEqual({
+      tier: PROBED_CAPABLE_TIER,
+      type: 'HARDWARE_PROBE',
+      gpu: PROBE_ANONYMOUS_GPU,
+    });
+    expect(classifyGpuTier(tier)).toBe('medium');
+  });
+
+  it('only a measured result is worth caching for the next visit', () => {
+    expect(isMeasuredTier('BENCHMARK')).toBe(true);
+    expect(isMeasuredTier('BLOCKLISTED')).toBe(true);
+    expect(isMeasuredTier('FALLBACK')).toBe(false);
+    expect(isMeasuredTier('BENCHMARK_FETCH_FAILED')).toBe(false);
+    expect(isMeasuredTier(undefined)).toBe(false);
   });
 });

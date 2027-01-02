@@ -25,6 +25,12 @@ import { useBasemapStore, mapProfileForTier } from '@stores/map/basemap-store';
 import { useOverlayStore } from '@stores/map/overlay-store';
 import { useMapCatalogStore } from '@stores/map/map-catalog-store';
 import { startRevealLoop } from './reveal-scheduler';
+import {
+  createTileContentTracker,
+  importantOverlaysSettled,
+  splashRelease,
+} from './boot-reveal-rule';
+import { bootMark, bootDebug, bootRevealed } from '@services/boot-timeline';
 import { createPoiPlate, namesFeature } from './poi-selection-plate';
 import { raiseSelectedTwins, selectedTwinsFor, twinForMapLayer } from './selection-twins';
 import { createFeatureHover } from './feature-hover';
@@ -291,9 +297,10 @@ const mapRendered = ref(false);
  * for EVERY reveal side effect, not just the scheduler's). */
 const revealTimers: number[] = [];
 
-function revealMap(_map?: Map): void {
+function revealMap(_map?: Map, reason = 'fallback'): void {
   if (mapRendered.value) return;
   mapRendered.value = true;
+  bootRevealed(reason);
   emit('rendered');
   // Blur-reveal cleanup: once the 900ms unblur transition has run,
   // drop the filter entirely (a standing blur(0) keeps the canvas
@@ -568,19 +575,6 @@ function scheduleReveal(map: Map): void {
    * events for seconds. A 50 ms poll over two trivial checks (style
    * applied + tile content seen) is immune to all of it; the 8 s/20 s
    * ladder is just elapsed time in the same poll. */
-  const SPLASH_LADDER_MS = 8000;
-  const SPLASH_HARD_CAP_MS = 20000;
-  /** PIXEL TRUTH (owner report 2026-10-31, confirmed in headed Brave on
-   *  a cold profile: EVERY event-based cut — content events, time
-   *  graces — revealed onto a WHITE canvas, because the worker can have
-   *  data long before the first painted pixel, especially with a cold
-   *  GL cache). The splash gate requires the basemap sources to be
-   *  ACTUALLY loaded (`isSourceLoaded`, NO time grace — a grace passes
-   *  tiles that are merely slow = white) AND a render frame after that.
-   *  Fonts ride along with the basemap's symbol tiles (cached fonts
-   *  make this fast; slow fonts hold the splash — accepted: white is
-   *  worse than slow). Overlay/GeoJSON sources are excluded via the
-   *  base set. */
   /** Sources that ERRORED (tile fetch failures do not retry — such a
    *  source will never load, and holding the splash for it forever is
    *  the infinite-splash hostage the original hard cap existed for).
@@ -593,18 +587,46 @@ function scheduleReveal(map: Map): void {
     if (typeof sid === 'string') erroredSources.add(sid);
   };
   map.on('error', onMapError);
-  const SPLASH_SETTLE_MS = 150;
   /** Basemap APPLIED + its sources settled. The baseLayerCount > 0
    *  guard is load-bearing (see VisibleSets): without it, overlay
    *  layers alone on the empty boot style made this vacuously true and
    *  released a basemap-less (white) map. */
+  /** Per-tile state latch (boot-reveal-rule): a source is settled once
+   *  its tiles delivered content and none is in its initial fetch —
+   *  MapLibre's `isSourceLoaded` additionally waits for every glyph/icon
+   *  dependency re-parse ('reloading'), which put the reveal behind the
+   *  1.6 MB of label fonts on the desktop baseline (tiles parsed at
+   *  5.4 s, splash gone at 11.8 s). `isSourceLoaded` stays in the OR for
+   *  sources with nothing to load (unused, out of coverage). */
+  const tileContent = createTileContentTracker();
+  map.on('sourcedata', tileContent.observe);
+  map.on('sourcedataloading', tileContent.observe);
+  const sourceSettled = (id: string): boolean =>
+    map.isSourceLoaded(id) ||
+    erroredSources.has(id) ||
+    (tileContent.hasContent(id) && !tileContent.anyLoading(id));
   const basemapSourcesLoaded = (): boolean => {
     const sets = visibleSourceSets();
     if (sets.baseLayerCount < 1) return false;
     for (const id of sets.base) {
-      if (!map.isSourceLoaded(id) && !erroredSources.has(id)) return false;
+      if (!sourceSettled(id)) return false;
     }
     return true;
+  };
+  /** The IMPORTANT overlays' sources: every ACTIVE overlay item's
+   *  sources (post-compile — placeholders contribute nothing, dropped
+   *  rows are out of the list). Read fresh per poll: the catalog swap
+   *  replaces the items under us. */
+  const activeOverlaySourceIds = (): string[] => {
+    const ids: string[] = [];
+    for (const o of overlayStore.overlays as unknown as Array<{
+      active?: boolean;
+      style?: { sources?: Record<string, unknown> };
+    }>) {
+      if (!o.active) continue;
+      ids.push(...Object.keys(o.style?.sources ?? {}));
+    }
+    return ids;
   };
   let lastRenderAt = 0;
   const onSplashRender = () => {
@@ -612,7 +634,7 @@ function scheduleReveal(map: Map): void {
   };
   map.on('render', onSplashRender);
   const splashStartedAt = Date.now();
-  let basemapContentCompleteAt: number | undefined;
+  let readySinceAt: number | undefined;
   const splashPoll = window.setInterval(() => {
     if (mapRendered.value) {
       window.clearInterval(splashPoll);
@@ -620,38 +642,48 @@ function scheduleReveal(map: Map): void {
     }
     const layers = map.getStyle()?.layers?.length ?? 0;
     const elapsed = Date.now() - splashStartedAt;
-    // NO-WHITE rule, final form (owner 2026-10-31, Fast/Slow 4G +
-    // cold cache): NO release path may ever show an unloaded basemap.
-    // The 8s ladder and the 20s cap are backups for suppressed render
-    // signals — both require the basemap loaded-or-errored. A
-    // slow-but-working network keeps the animated splash for as long
-    // as its tiles need (verified: painted reveal at ~27s Fast 4G); a
-    // base source that ERRORED counts as settled (it will never load);
-    // only a fully dead network holds the splash indefinitely — a
-    // white map is never the better outcome.
+    // NO-WHITE rule (owner 2026-10-31, Fast/Slow 4G + cold cache): no
+    // release path below the cap may show an unloaded basemap — a
+    // slow-but-working network keeps the animated splash for as long as
+    // its tiles need; a base source that ERRORED counts as settled.
+    // The 20s cap stays UNCONDITIONAL (review finding: gating it on
+    // baseSettled meant a silently-empty basemap style → both ladder AND
+    // cap permanently false → infinite splash).
     const baseSettled = basemapSourcesLoaded();
-    const allBaseSourcesLoaded = layers >= 2 && baseSettled;
-    // The 20s cap is UNCONDITIONAL (review finding: gating it on
-    // baseSettled meant a silently-empty basemap style → baseLayerCount
-    // 0 → both ladder AND cap permanently false → infinite splash with
-    // no escape. The original hard-cap intent was an unconditional
-    // last resort — a partial map always beats a branded splash after
-    // 20s, even if the only alternative is white).
-    const laddered = elapsed >= SPLASH_LADDER_MS && baseSettled;
-    const capped = elapsed >= SPLASH_HARD_CAP_MS;
-    if (allBaseSourcesLoaded && basemapContentCompleteAt === undefined) {
-      basemapContentCompleteAt = window.performance.now();
+    const overlaysSettled = importantOverlaysSettled({
+      catalogSettled: mapCatalogStore.mapStylesReady || mapCatalogStore.status === 'error',
+      activeSourceIds: activeOverlaySourceIds(),
+      mounted: id => map.getSource(id) !== undefined,
+      settled: sourceSettled,
+    });
+    if (baseSettled) bootMark('base-settled');
+    if (overlaysSettled) bootMark('overlays-settled');
+    const ready = {
+      styleApplied: layers >= 2,
+      baseSettled,
+      importantOverlaysSettled: overlaysSettled,
+    };
+    const allReady = ready.styleApplied && ready.baseSettled && ready.importantOverlaysSettled;
+    if (allReady && readySinceAt === undefined) {
+      readySinceAt = window.performance.now();
+      // Ask for the frame the pixel-truth check waits for: a map whose last
+      // frame predates this moment and then goes idle would render nothing
+      // until something changes (staged attach, a late glyph) — the splash
+      // then hung on `paintedAfterSettle` until the ladder.
+      map.triggerRepaint();
     }
-    if (!allBaseSourcesLoaded) basemapContentCompleteAt = undefined;
-    const settled =
-      basemapContentCompleteAt !== undefined &&
-      window.performance.now() - basemapContentCompleteAt >= SPLASH_SETTLE_MS;
-    const paintedAfterData =
-      basemapContentCompleteAt !== undefined && lastRenderAt > basemapContentCompleteAt;
-    if (layers >= 2 && ((settled && paintedAfterData) || laddered || capped)) {
+    if (!allReady) readySinceAt = undefined;
+    const release = splashRelease(ready, {
+      elapsedMs: elapsed,
+      settledForMs:
+        readySinceAt !== undefined ? window.performance.now() - readySinceAt : undefined,
+      paintedAfterSettle: readySinceAt !== undefined && lastRenderAt > readySinceAt,
+    });
+    if (release !== 'none') {
       window.clearInterval(splashPoll);
       map.off('render', onSplashRender);
-      revealMap(map);
+      bootDebug(`splash release: ${release}`);
+      revealMap(map, release);
       // Bridge the bar from HERE (map visible, layers maybe not) to the
       // full-ready milestone. If full-ready already landed (fast boot)
       // the debounce swallows the flash and no bar shows at all.
@@ -670,6 +702,8 @@ function scheduleReveal(map: Map): void {
   );
   revealDisposers.push(() => {
     map.off('styledata', invalidateVisibleSources);
+    map.off('sourcedata', tileContent.observe);
+    map.off('sourcedataloading', tileContent.observe);
     map.off('error', onMapError);
     map.off('render', onSplashRender);
     stopSplashPoll();
@@ -1303,6 +1337,9 @@ function plateHighlights(map: Map): void {
  *  twin, hover exclusion) onto the new one. The twins themselves are
  *  re-raised and re-prepared by the overlay control's own `style.load`. */
 function onMapStyleLoad(): void {
+  // First real style on the map (boot timeline; the empty boot style
+  // never fires style.load through here — this binding is made on load).
+  bootMark('style-applied');
   poiPlate.reset();
   styleEpoch.value++;
 }

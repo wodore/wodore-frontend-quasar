@@ -6,6 +6,7 @@ import { useMap } from '@indoorequal/vue-maplibre-gl';
 //import type { Emitter } from 'mitt';
 import { storageGet, storageSet } from '@services/storage';
 import { trackWhenUmamiReady } from '@services/analytics';
+import { bootMark, bootDebug } from '@services/boot-timeline';
 import { getGPUTier } from '@pmndrs/detect-gpu';
 import { useOverlayStore } from './overlay-store';
 import { withOverlayMinZoom } from './utils/map-constants';
@@ -35,7 +36,9 @@ import {
 import {
   absolutizeStyleUrl,
   clearMapCatalogCache,
+  DEFAULT_BASEMAP_SLUG,
   fetchMapCatalog,
+  fetchMapStyle,
   gpuSpec,
   loadPersistedLayers,
   persistLayers,
@@ -55,6 +58,9 @@ import {
 import { whenMapIdle, type IdleMapLike } from './utils/idle-apply';
 import {
   classifyGpuTier,
+  isMeasuredTier,
+  probeFirstTier,
+  probeFirstVerdict,
   readGpuHardwareSignals,
   resolveGpuTier,
   type GpuTierResult,
@@ -70,6 +76,61 @@ export {
 // NOTE: whenIdle is no longer imported here — the catalog style wave
 // fired at boot idle exactly when the map's first render runs and
 // starved it (see the catalog warm-up comment in runBasemapInit).
+
+/** detect-gpu's tier-list download has no built-in timeout; the
+ *  deadline keeps a hung CDN from holding the boot. On timeout the
+ *  race resolves the capable "detection failure" tier (tier < 0 — same
+ *  precedent as mapProfileForTier's failure branch) and `onTimeout`
+ *  lets the caller mark the outcome (never cached). */
+const GPU_DETECT_TIMEOUT_MS = 3500;
+async function detectGpuWithDeadline(onTimeout: (timedOut: true) => void): Promise<GpuTierResult> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tier = await Promise.race([
+    getGPUTier(),
+    new Promise<GpuTierResult>(resolve => {
+      timer = setTimeout(() => {
+        onTimeout(true);
+        resolve({ tier: -1, type: 'FALLBACK' });
+      }, GPU_DETECT_TIMEOUT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+  return tier;
+}
+
+/** The benchmark table for a PROBE-FIRST boot, fetched off the critical
+ *  path (perf/first-visit-boot). Only a MEASURED result is cached — a
+ *  benchmarked or blocklisted GPU is a statement about the hardware the
+ *  probe cannot make (tier 1 vs 3); an unidentified GPU keeps the probe
+ *  verdict the boot already wrote, a failed table fetch retries next
+ *  visit (like the timeout). Never touches the live session: the map
+ *  booted on the probe's tier and stays there. */
+async function detectGpuInBackground(
+  hardware: ReturnType<typeof readGpuHardwareSignals>,
+  now: number
+): Promise<void> {
+  let timedOut = false;
+  const detected = await detectGpuWithDeadline(() => {
+    timedOut = true;
+  });
+  if (timedOut) {
+    bootDebug('background benchmark table timed out — probe verdict stays cached');
+    return;
+  }
+  const resolved = resolveGpuTier(detected, hardware);
+  if (!isMeasuredTier(resolved.gpuTier.type)) {
+    bootDebug(`background benchmark table: GPU unidentified (${detected.type})`);
+    return;
+  }
+  // Same as the old inline flow, which cached a fresh detection before
+  // the ?gpuTier= override applied: the override shapes THIS session only.
+  storageSet('gpuTier', resolved.gpuTier);
+  storageSet('gpuTierTime', now);
+  bootDebug(
+    `background benchmark table: measured tier ${resolved.gpuTier.tier}` +
+      ` (${resolved.gpuTier.type}) cached for the next visit — this session keeps the probe's tier`
+  );
+}
 
 /** Compute absolute glyph/sprite URLs for a style, relative to the
  * style's own URL. With setStyle(..., { transformStyle }) MapLibre loses
@@ -145,6 +206,12 @@ async function prepareStagedStyle(style: StyleSpecification | string): Promise<S
   // Font stacks: warm the INITIAL style's glyph PBFs (label layers) so
   // they load in parallel with the tile wave instead of after the first
   // symbol render — see prewarmStyleGlyphs for the measured motivation.
+  // (perf/first-visit-boot re-measured this on Slow 4G: a symbol tile's
+  // FIRST parse blocks on its glyph ranges inside the worker — the tile
+  // is not 'loaded' until they arrive — so the ranges must be in cache
+  // when the tiles parse; without the warm the late ranges (256-511 for
+  // Barlow Italic/Regular) started only after the tiles landed and cost
+  // 1.6 s. Keep the warm.)
   prewarmStyleGlyphs(staged ? staged.initial : styleObject);
   return staged;
 }
@@ -175,9 +242,11 @@ async function loadStyleObject(styleUrl: string): Promise<StyleSpecification | n
  *  the style applies. Only the staged-OUT assets benefit from an early
  *  warm — they attach after the first render, off the critical path). */
 async function fetchStyleObject(styleUrl: string): Promise<StyleSpecification> {
-  const res = await fetch(styleUrl);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const styleObj = (await res.json()) as StyleSpecification;
+  // Through the shared style cache: the app-boot prefetch
+  // (services/boot-prefetch) already holds the default basemap's
+  //  document under its version-less URL — fetchMapStyle adopts it.
+  const styleObj = await fetchMapStyle(styleUrl);
+  bootMark('style-fetched');
   return resolveStyleForMap(styleObj, styleUrl);
 }
 
@@ -218,7 +287,7 @@ const t = i18n.global.t;
  *  country basemaps (see country-fallback.ts). Backend PR #292 moved
  *  the default to the hill variant (client raster-dem relief, per
  *  user decision); the fallback is its OpenFreeMap twin. */
-const DEFAULT_BASEMAP_NAME = 'wd-outdoor-base-mtk-hill';
+const DEFAULT_BASEMAP_NAME = DEFAULT_BASEMAP_SLUG;
 
 // ── Tier-adaptive render profile ─────────────────────────────────────────
 // The tier vocabulary (classifyGpuTier, mapProfileForTier, the software-
@@ -1255,6 +1324,7 @@ export const useBasemapStore = defineStore('basemap', () => {
   }
 
   async function runBasemapInit() {
+    bootMark('gpu-init');
     // Check if we have a cached GPU tier result (valid for 2 days)
     const cachedGpuTier = storageGet('gpuTier');
     const cachedGpuTierTime = storageGet('gpuTierTime') as number | null;
@@ -1268,11 +1338,48 @@ export const useBasemapStore = defineStore('basemap', () => {
     // Set by the GPU-detect timeout race below (function scope: the
     // gpu-tier event reports it as source 'timeout').
     let gpuDetectTimedOut = false;
+    // Probe-first boot (perf/first-visit-boot): the hardware probe alone
+    // decided this session's tier — reported as source 'probe-first'.
+    let probeFirst = false;
+
+    // The hardware probe is synchronous (one throwaway WebGL2 context,
+    // MAX_TEXTURE_SIZE, cores/memory) — read it up front: on a cold
+    // cache it decides the boot when the GPU is capable (or a known
+    // software rasterizer), and it still upgrades an UNIDENTIFIED cached
+    // entry below (the pre-probe cache class). The unmasked renderer
+    // also feeds the `[perf]` diagnostic further down.
+    const hardware = readGpuHardwareSignals();
+    const verdict = probeFirstVerdict(hardware);
 
     if (usedCache) {
       // Use cached result
       console.debug('Using cached GPU tier:', cachedGpuTier);
       gpuTier = cachedGpuTier as GpuTierResult;
+    } else if (verdict !== 'defer') {
+      // PROBE-FIRST (perf/first-visit-boot): detect-gpu's benchmark table
+      // downloads from unpkg.com (28–155 kB, no built-in timeout) and
+      // this await used to gate the WHOLE map boot — the catalog `?spec=`,
+      // the basemap style, the overlays all waited behind it; a slow or
+      // blocked CDN held the splash up to the 3.5 s race below (owner
+      // report: "first visit loads sometimes very long"). A GPU that
+      // clears the probe's capable bar boots on the vector path NOW;
+      // the benchmark table is fetched in the background and only
+      // refines the CACHE (a measured tier wins the next visit). A
+      // software rasterizer takes the raster path now — detect-gpu
+      // would answer the same after the download. Devices below the bar
+      // ('defer') keep the measured path: there the raster decision is
+      // the point and the wait is justified.
+      gpuTier = probeFirstTier(verdict, hardware.unmaskedRenderer);
+      probeFirst = true;
+      storageSet('gpuTier', gpuTier);
+      storageSet('gpuTierTime', now);
+      bootMark('gpu-tier');
+      bootDebug(
+        `probe-first GPU verdict '${verdict}' → tier ${gpuTier.tier} ` +
+          `(webgl2 ${hardware.webgl2}, max texture ${hardware.maxTextureSize}, ` +
+          `${hardware.hardwareConcurrency} cores, ${hardware.deviceMemory} GB)`
+      );
+      void detectGpuInBackground(hardware, now);
     } else {
       // Run GPU detection, raced against a deadline: detect-gpu's
       // tier-list download (unpkg.com) has no built-in timeout, and this
@@ -1284,18 +1391,10 @@ export const useBasemapStore = defineStore('basemap', () => {
       // precedent as mapProfileForTier's failure branch: never punish
       // capable hardware for a dead benchmark host) WITHOUT caching it,
       // so the next visit retries detection.
-      const GPU_DETECT_TIMEOUT_MS = 3500;
-      let gpuDetectTimer: ReturnType<typeof setTimeout> | undefined;
-      gpuTier = await Promise.race([
-        getGPUTier(),
-        new Promise<GpuTierResult>(resolve => {
-          gpuDetectTimer = setTimeout(() => {
-            gpuDetectTimedOut = true;
-            resolve({ tier: -1, type: 'FALLBACK' });
-          }, GPU_DETECT_TIMEOUT_MS);
-        }),
-      ]);
-      clearTimeout(gpuDetectTimer);
+      gpuTier = await detectGpuWithDeadline(timedOut => {
+        gpuDetectTimedOut = timedOut;
+      });
+      bootMark('gpu-tier');
       if (gpuDetectTimedOut) {
         console.warn(
           `[basemap] GPU detection timed out after ${GPU_DETECT_TIMEOUT_MS}ms — ` +
@@ -1313,9 +1412,8 @@ export const useBasemapStore = defineStore('basemap', () => {
     // so a cache entry written before the probe existed is upgraded in
     // place. Measured, blocklisted, software and failed (tier < 0,
     // the timeout race) results pass through untouched — the timeout
-    // semantics are unchanged. The one WebGL2 context also feeds the
-    // `[perf]` diagnostic below.
-    const hardware = readGpuHardwareSignals();
+    // semantics is unchanged. (A probe-first boot already carries its
+    // probe verdict with type HARDWARE_PROBE — a no-op there.)
     const resolved = resolveGpuTier(gpuTier, hardware);
     gpuTier = resolved.gpuTier;
     if (resolved.probed) {
@@ -1331,8 +1429,9 @@ export const useBasemapStore = defineStore('basemap', () => {
     // entry). The probe reads deterministic hardware state, not a network
     // lookup, so BOTH verdicts (capable and weak) are cached: Brave must
     // not re-probe on every boot, and the 2-day window re-evaluates it
-    // anyway (a browser update can change the signals).
-    if (!gpuDetectTimedOut && (!usedCache || resolved.probed)) {
+    // anyway (a browser update can change the signals). A probe-first
+    // boot cached its verdict above already.
+    if (!gpuDetectTimedOut && !probeFirst && (!usedCache || resolved.probed)) {
       storageSet('gpuTier', gpuTier);
       storageSet('gpuTierTime', now);
       console.debug('Detected and cached GPU tier:', gpuTier.tier);
@@ -1409,11 +1508,13 @@ export const useBasemapStore = defineStore('basemap', () => {
           ? 'override'
           : gpuDetectTimedOut
             ? 'timeout'
-            : resolved.probed
-              ? 'probe'
-              : usedCache
-                ? 'cached'
-                : 'detected',
+            : probeFirst
+              ? 'probe-first'
+              : resolved.probed
+                ? 'probe'
+                : usedCache
+                  ? 'cached'
+                  : 'detected',
       webgl2,
     };
     if (tierOverride !== null) gpuEventData.override = tierOverride;

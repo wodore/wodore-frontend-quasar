@@ -44,6 +44,10 @@ import type {
 import { useOverlayStore } from './overlay-store';
 import { useBasemapStore } from './basemap-store';
 import { useHutsStore } from '@stores/huts-store';
+import { useLocalPropertiesStore } from '@stores/local-properties-store';
+import { hasBootMark } from '@services/boot-timeline';
+import { prewarmStyleAssets, prewarmStyleSpriteSheets } from '@services/map-prewarm';
+import { warmTileUrls, warmupTileUrls, type WarmupSourceSpec } from '@components/map/tile-warmup';
 import { currentLocale } from '@services/locale';
 import { storageGet, storageSet } from '@services/storage';
 import { rendererProfile } from '@services/gpu-override';
@@ -645,6 +649,10 @@ export const useMapCatalogStore = defineStore('mapCatalog', () => {
      *  the microtask flush. The ≤150ms apply delay is invisible behind
      *  the splash at boot and imperceptible for background refreshes. */
     const ACTIVE_APPLY_DEBOUNCE_MS = import.meta.env.MODE === 'test' ? 0 : 150;
+    // A SINGLE active overlay has no wave to coalesce (perf/first-visit-boot:
+    // the fresh-install boot is exactly that — huts — and the 150 ms was
+    // pure latency on the splash's path).
+    const applyDebounceMs = activeLayers.length > 1 ? ACTIVE_APPLY_DEBOUNCE_MS : 0;
     const scheduleEmit = (activeArrived: boolean): void => {
       if (activeArrived) activeArrivedInBatch = true;
       if (emitScheduled) return;
@@ -661,12 +669,12 @@ export const useMapCatalogStore = defineStore('mapCatalog', () => {
       // prewarm guard): 0ms keeps the flush on the microtask so fake
       // timers never hang an awaited initOverlays().
       emitFlushed =
-        activeArrivedInBatch && ACTIVE_APPLY_DEBOUNCE_MS > 0
+        activeArrivedInBatch && applyDebounceMs > 0
           ? new Promise<void>(resolve => {
               setTimeout(() => {
                 flush();
                 resolve();
-              }, ACTIVE_APPLY_DEBOUNCE_MS);
+              }, applyDebounceMs);
             })
           : Promise.resolve().then(flush);
     };
@@ -676,6 +684,16 @@ export const useMapCatalogStore = defineStore('mapCatalog', () => {
     const load = async (layer: MapCatalogLayer, isActive: boolean): Promise<void> => {
       const bundle = await loadStyleBundle(layer);
       settled[layer.slug] = bundle ? mapCatalogOverlay(layer, bundle) : null;
+      // Boot warm-up of the ACTIVE overlays' own bytes (perf/first-visit-boot,
+      // before the reveal only): their tiles + sprite otherwise load inside
+      // the basemap's tile window once the attach lands (measured Slow 4G:
+      // huts requested 1.2 s after the basemap's style.load, the basemap
+      // tiles sharing the link with them finished ~2 s later). Warming the
+      // HTTP cache now — the bundle is in hand, the camera is known — makes
+      // MapLibre's own requests cache hits. Best-effort, nothing waits.
+      if (isActive && settled[layer.slug] && !hasBootMark('revealed')) {
+        prewarmOverlayBundle(settled[layer.slug]!.style);
+      }
       // A user may have toggled a placeholder row ON mid-compile: its
       // arrival is map content too, even though the pre-resolved wave
       // classified it as inactive (reading the live flag at settle time
@@ -708,6 +726,31 @@ export const useMapCatalogStore = defineStore('mapCatalog', () => {
       .filter(l => settled[l.slug])
       .map(l => settled[l.slug]!)
       .sort((a, b) => (orderOf[a.name] ?? 0) - (orderOf[b.name] ?? 0));
+  }
+
+  /** Warm an active overlay's first-view bytes into the HTTP cache (see
+   *  the load() comment above): the 3×3 of tiles around the initial
+   *  camera at the covering zoom of every tile source of its style
+   *  (MapLibre's own request shape — tile-warmup.ts), plus the sprite
+   *  sheets (map-prewarm.ts). Never throws, never blocks. */
+  function prewarmOverlayBundle(style: StyleSpecification | undefined): void {
+    if (!style || typeof window === 'undefined') return;
+    try {
+      const location = useLocalPropertiesStore().getInitialLocation();
+      const pixelRatio = window.devicePixelRatio > 1 ? 2 : 1;
+      for (const source of Object.values(style.sources ?? {})) {
+        const spec = source as WarmupSourceSpec;
+        const urls = warmupTileUrls(spec, location, location.zoom, pixelRatio);
+        if (urls.length) void warmTileUrls(urls, spec);
+      }
+      // Sprite sheets too: an overlay's icons cannot place until its
+      // sheet decoded — the metadata alone leaves the sheet (63 kB for
+      // huts) inside the basemap tile window.
+      prewarmStyleAssets(style);
+      prewarmStyleSpriteSheets(style);
+    } catch {
+      /* best-effort */
+    }
   }
 
   /** Fix up live geojson sources the catalog styles reference by URL

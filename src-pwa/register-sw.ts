@@ -79,6 +79,37 @@ if (
     }
   })();
 } else {
+  // FIRST-VISIT DEFERRAL (perf/first-visit-boot): the workbox precache
+  // downloads EVERY app asset again (`cache: 'reload'` — ~1.5 MB gz on
+  // top of the page's own downloads) the moment the worker installs.
+  // On a first visit that competes with the map boot for the line — the
+  // splash waited for the basemap tiles behind it (measured Slow 4G).
+  // The worker brings nothing to a first visit (nothing is cached yet),
+  // so registration waits until the map revealed the map (`wd-boot:revealed`,
+  // services/boot-timeline.ts) plus an idle slot; routes without a map
+  // (or a boot that never reveals) register after the fallback deadline.
+  // Warm visits are unaffected in practice: an already-active worker
+  // keeps serving; the registration call only re-validates sw.js.
+  // Long: a Slow 4G first visit reveals at ~26 s (measured) — a 12 s
+  // fallback put the precache back into the tile window.
+  const REVEAL_FALLBACK_MS = 45_000;
+  let registerScheduled = false;
+  const scheduleRegister = (delayMs: number) => {
+    if (registerScheduled) return;
+    registerScheduled = true;
+    window.setTimeout(() => {
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(() => registerServiceWorker(), { timeout: 3000 });
+      } else {
+        window.setTimeout(registerServiceWorker, 300);
+      }
+    }, delayMs);
+  };
+  document.addEventListener('wd-boot:revealed', () => scheduleRegister(1000), { once: true });
+  window.setTimeout(() => scheduleRegister(0), REVEAL_FALLBACK_MS);
+}
+
+function registerServiceWorker() {
   register(import.meta.env.QUASAR_SERVICE_WORKER_FILE, {
     // The registrationOptions object will be passed as the second argument
     // to ServiceWorkerContainer.register()
