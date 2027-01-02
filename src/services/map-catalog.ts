@@ -334,10 +334,15 @@ export function styleUrlKey(url: string): string {
  *  — under their version-less URLs (the `v` token is only known once the
  *  catalog answers), keyed by `styleUrlKey`. One-shot per document: the
  *  first `fetchMapStyle` whose URL differs from the key only in `v`
- *  adopts the promise (and caches it under its own URL); every later
- *  fetch goes to the network as usual, so the live-refresh contract (a
- *  new `v` is a new document) is untouched. */
-const bootStylePrefetches = new Map<string, Promise<StyleSpecification>>();
+ *  adopts the download (and caches the document under its own URL);
+ *  every later fetch goes to the network as usual, so the live-refresh
+ *  contract (a new `v` is a new document) is untouched. The slots hold
+ *  the RESPONSE, not the parsed document: the 378 kB default style's
+ *  JSON parse (~0.3 s under a 4× CPU throttle) must run when the map
+ *  store consumes it — after the canvas exists — not the moment the
+ *  prefetch lands in the middle of the map mount (measured Slow 4G: the
+ *  canvas, and with it the splash scheduler's cap timer, moved late). */
+const bootStylePrefetches = new Map<string, Promise<Response>>();
 
 /** Start the boot prefetch for a style document (no-op when one is
  *  already pending for that document). Failures are swallowed (the
@@ -345,7 +350,12 @@ const bootStylePrefetches = new Map<string, Promise<StyleSpecification>>();
 export function prefetchBootStyle(styleUrl: string): void {
   const url = styleUrlKey(absolutizeStyleUrl(styleUrl));
   if (bootStylePrefetches.has(url)) return;
-  const promise = fetchMapStyle(url);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), STYLE_FETCH_TIMEOUT_MS);
+  const promise = fetch(url, {
+    headers: { Accept: 'application/json' },
+    signal: controller.signal,
+  }).finally(() => clearTimeout(timer));
   bootStylePrefetches.set(url, promise);
   // Boot timeline: the document's arrival is the slow-link signal the
   // basemap store reads (first mark wins — the basemap's own
@@ -395,12 +405,17 @@ export function fetchMapStyle(url: string, slug = url): Promise<StyleSpecificati
   const key = styleUrlKey(url);
   const prefetched = bootStylePrefetches.get(key);
   if (prefetched) {
-    const adopted = prefetched;
     bootStylePrefetches.delete(key);
+    const adopted = prefetched
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<StyleSpecification>;
+      })
+      .catch(cause => {
+        styleCache.delete(url);
+        throw new MapStyleUnavailableError(slug, cause);
+      });
     styleCache.set(url, adopted);
-    // A failed prefetch must not poison the slot: drop it so the caller's
-    // next attempt (and the retry ladder) fetches for real.
-    adopted.catch(() => styleCache.delete(url));
     return adopted;
   }
   const controller = new AbortController();

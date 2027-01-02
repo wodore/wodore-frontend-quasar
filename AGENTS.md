@@ -853,8 +853,13 @@ https://stats.wodore.com` (repeat it in any HTML location that adds
   profiles, `--dump-chains`, `--shots`, `--block-sw`, `--gpu-tier N`,
   `--only profile/net`) — measure a production BUILD (the dev server's
   unminified modules distort JS cost) served statically, before AND
-  after a change, interleaved per cell; the machine's load moves the
-  absolute numbers, so never compare runs from different hours.
+  after a change, PAIR-interleaved (one before run, one after run, per
+  pair — the machine's load moves within minutes; every run records
+  `hostLoad`). Known limits: CDP throttling does not reach the service
+  worker's own fetches (the precache looks free — on a real slow link it
+  competes), and on Slow 4G BOTH builds reveal at the 20 s hard cap
+  (the cap is anchored to the map instance, so a later mount means a
+  later cap — compare the last critical byte, not the splash mark).
 
 ### i18n / Language Switch
 

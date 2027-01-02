@@ -35,15 +35,32 @@ const mapLibreReady = ref(false);
 // /v1/huts/{slug}), not map-seeded: nothing the crawler indexes is
 // lost. Perf-only gate — same DOM minus the map, no cloaking.
 const skipMap = isCrawlerUA();
+/** How long the boot prefetch waits for the window `load` event at most. */
+const BOOT_PREFETCH_LOAD_CAP_MS = 300;
 
 // First-visit boot prefetch (perf/first-visit-boot): the catalog and the
 // default basemap's style document — whose inputs the synchronous GPU
 // probe settles — start downloading NOW, in parallel with the idle-gated
 // map mount, instead of one serial round trip after it. No-op on every
-// warm boot and for crawlers (see services/boot-prefetch.ts).
+// warm boot and for crawlers (see services/boot-prefetch.ts). Until the
+// entry chunks' modulepreloads are in (the window `load` event), capped
+// at 300 ms: on a slow link the prefetch's ~50 kB otherwise delayed the
+// app's own JS tail by 0.3–0.4 s (measured Slow 4G), which moved the
+// mount — and with it the splash scheduler's cap timer. The cap keeps the
+// fast-link gain when `load` lingers on fonts and images.
 if (!skipMap) {
-  bootMark('map-page');
-  runBootPrefetch();
+  const startBootPrefetch = () => {
+    bootMark('map-page');
+    runBootPrefetch();
+  };
+  if (document.readyState === 'complete') startBootPrefetch();
+  else {
+    window.addEventListener('load', startBootPrefetch, { once: true });
+    window.setTimeout(() => {
+      window.removeEventListener('load', startBootPrefetch);
+      startBootPrefetch();
+    }, BOOT_PREFETCH_LOAD_CAP_MS);
+  }
 }
 
 onMounted(() => {
