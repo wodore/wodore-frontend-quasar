@@ -14,6 +14,7 @@ vi.mock('@indoorequal/vue-maplibre-gl', () => ({
 // i18n labels resolve through the app's locale service — the happy-dom
 // environment boots it; factories are imported dynamically after pinia.
 import {
+  catalogIconUrls,
   mapCatalogOverlay,
   mapCatalogBasemap,
   mergeSpritePacks,
@@ -242,6 +243,48 @@ describe('mapCatalogOverlay', () => {
     // No symbols in the projection → string category (existing API fetch)
     expect(item.config?.legend?.sections[1]?.category).toBe('accommodation');
     expect(item.config?.legend?.links).toEqual([{ name: 'More', url: 'https://example.com' }]);
+  });
+});
+
+describe('catalogIconUrls (chip glyph prefetch list)', () => {
+  it('absolutizes and dedupes the icon URLs in list order, skipping layers without one', () => {
+    process.env.WODORE_API_HOST = 'https://hub.example.com';
+    try {
+      const urls = catalogIconUrls([
+        layer({ slug: 'huts', icon_url: null }),
+        layer({
+          slug: 'nature',
+          icon_url: '/media/symbols/mono__wildlife_protection_9f425084d4.svg',
+        }),
+        layer({ slug: 'a', icon_url: 'https://cdn.example.com/glyph.svg' }),
+        layer({ slug: 'b', icon_url: '/media/symbols/mono__wildlife_protection_9f425084d4.svg' }),
+      ]);
+      expect(urls).toEqual([
+        'https://hub.example.com/media/symbols/mono__wildlife_protection_9f425084d4.svg',
+        'https://cdn.example.com/glyph.svg',
+      ]);
+    } finally {
+      delete process.env.WODORE_API_HOST;
+    }
+  });
+
+  it('agrees with the compiled iconUrl of the same rows', () => {
+    process.env.WODORE_API_HOST = 'https://hub.example.com';
+    try {
+      const rows = [
+        layer({ slug: 'x', icon_url: '/media/symbols/mono__restaurant_dc7259e61b.svg' }),
+        layer({ slug: 'y', icon_url: null }),
+      ];
+      expect(catalogIconUrls(rows)).toEqual(
+        rows.map(r => mapCatalogOverlay(r, { style: style() }).iconUrl).filter(Boolean)
+      );
+    } finally {
+      delete process.env.WODORE_API_HOST;
+    }
+  });
+
+  it('returns an empty list for an empty selection', () => {
+    expect(catalogIconUrls([])).toEqual([]);
   });
 });
 

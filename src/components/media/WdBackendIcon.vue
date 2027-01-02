@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
 
-import { getBackendIconUrl, parseIconRef } from '@services/icons';
+import { bundledIconUrl, getBackendIconUrl, parseIconRef, preloadIconImage } from '@services/icons';
 
 const props = withDefaults(
   defineProps<{
@@ -16,12 +16,20 @@ const props = withDefaults(
      *  the `@mono` suffix of an `icon` ref selects on its own). */
     mono?: boolean;
     size?: number;
+    /** `loading="eager"` + high fetch priority — for glyphs that are on
+     *  screen at mount (the overlay control's group icon and chips). The
+     *  default stays lazy: lazy-loaded images wait for a layout-dependent
+     *  intersection check, which on a busy boot main thread lands well
+     *  after the element exists — the icon "arrived after the map" on
+     *  phones (perf/overlay-chip-icon). Grids (icon picker) keep lazy. */
+    eager?: boolean;
   }>(),
   {
     icon: null,
     url: null,
     mono: false,
     size: 20,
+    eager: false,
   }
 );
 
@@ -43,8 +51,23 @@ watch(
       resolvedUrl.value = null;
       return;
     }
+    // First paint: the predefined group glyphs are bundled (services/icons
+    // bundledIconUrl) — show them at once; other refs keep the empty
+    // placeholder until the library answers.
+    resolvedUrl.value = bundledIconUrl(parsed);
     const found = await getBackendIconUrl(parsed.slug, parsed.style, parsed.pack);
-    if (seq === requestSeq) resolvedUrl.value = found;
+    if (seq !== requestSeq || !found || found === resolvedUrl.value) return;
+    if (props.eager) {
+      // The library stays authoritative: warm the asset first, THEN swap
+      // the src — the stand-in (or placeholder) stays on screen until the
+      // real glyph is in the memory cache, so the swap never blanks the
+      // box (and a glyph the library fails to deliver never replaces a
+      // good stand-in). Lazy glyphs (grids) set the src directly: the
+      // browser keeps the current image until the new one loads.
+      const warmed = await preloadIconImage(found);
+      if (!warmed || seq !== requestSeq) return;
+    }
+    resolvedUrl.value = found;
   },
   { immediate: true }
 );
@@ -59,7 +82,8 @@ watch(
     :width="size"
     :height="size"
     alt=""
-    loading="lazy"
+    :loading="eager ? 'eager' : 'lazy'"
+    :fetchpriority="eager ? 'high' : undefined"
     decoding="async"
   />
   <!-- Same-size placeholder keeps the layout while resolving (or for

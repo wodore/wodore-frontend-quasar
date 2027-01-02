@@ -378,6 +378,20 @@ function clampMinZoom(layer: LayerSpecification, minZoom: number): LayerSpecific
   return { ...layer, minzoom: minZoom } as LayerSpecification;
 }
 
+/** Chip glyph URLs of the given catalog layers — the SAME rule as the
+ *  compiled `iconUrl` (catalog `icon_url`, absolutized against the API
+ *  origin; a layer without one contributes nothing), deduped, in list
+ *  order. Read straight off the catalog rows so the glyphs can be
+ *  prefetched the moment the catalog lands, before the synchronous
+ *  compile (map-catalog-store compileCatalogOverlays — perf/overlay-chip-icon). */
+export function catalogIconUrls(layers: readonly MapCatalogLayer[]): string[] {
+  const urls = new Set<string>();
+  for (const layer of layers) {
+    if (layer.icon_url) urls.add(absolutizeCatalogUrl(layer.icon_url));
+  }
+  return [...urls];
+}
+
 // ── Basemap mapping ─────────────────────────────────────────────────────
 
 /**
