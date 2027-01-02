@@ -313,6 +313,63 @@ export function absolutizeCatalogUrl(url: string): string {
  *  the spec are part of the URL, so one entry per concrete document. */
 const styleCache = new Map<string, Promise<StyleSpecification>>();
 
+/** A style URL without its immutable version token (`&v=<hash>`): the
+ *  server serves the SAME current document for any `v` (a stale token
+ *  answers 200 + the current ETag, just without `immutable` caching —
+ *  verified on staging 2027-01), so two URLs differing only in `v` name
+ *  the same document for the purpose of the one-shot boot prefetch. */
+export function styleUrlKey(url: string): string {
+  const at = url.indexOf('?');
+  if (at === -1) return url;
+  const params = new URLSearchParams(url.slice(at + 1));
+  if (!params.has('v')) return url;
+  params.delete('v');
+  const rest = params.toString();
+  return rest ? `${url.slice(0, at)}?${rest}` : url.slice(0, at);
+}
+
+/** The boot prefetch slots (perf/first-visit-boot): the default basemap's
+ *  and the default-active overlays' style documents, requested at APP
+ *  BOOT — in parallel with the map chunk download and the catalog fetch
+ *  — under their version-less URLs (the `v` token is only known once the
+ *  catalog answers), keyed by `styleUrlKey`. One-shot per document: the
+ *  first `fetchMapStyle` whose URL differs from the key only in `v`
+ *  adopts the promise (and caches it under its own URL); every later
+ *  fetch goes to the network as usual, so the live-refresh contract (a
+ *  new `v` is a new document) is untouched. */
+const bootStylePrefetches = new Map<string, Promise<StyleSpecification>>();
+
+/** Start the boot prefetch for a style document (no-op when one is
+ *  already pending for that document). Failures are swallowed (the
+ *  regular fetch follows). */
+export function prefetchBootStyle(styleUrl: string): void {
+  const url = styleUrlKey(absolutizeStyleUrl(styleUrl));
+  if (bootStylePrefetches.has(url)) return;
+  const promise = fetchMapStyle(url);
+  bootStylePrefetches.set(url, promise);
+  // Boot timeline: the document's arrival is the slow-link signal the
+  // basemap store reads (first mark wins — the basemap's own
+  // fetchStyleObject marks the same name for non-prefetched applies).
+  if (url.includes(`/${DEFAULT_BASEMAP_SLUG}.json`)) {
+    void promise.then(
+      () => bootMark('style-fetched'),
+      () => undefined
+    );
+  }
+}
+
+/** Whether a pending boot prefetch covers this style URL (tests). */
+export function bootStylePrefetchCovers(url: string): boolean {
+  return bootStylePrefetches.has(styleUrlKey(url));
+}
+
+/** Test hook: forget every pending boot prefetch and cached style
+ *  document (the in-session cache is module state). */
+export function resetBootStylePrefetch(): void {
+  bootStylePrefetches.clear();
+  styleCache.clear();
+}
+
 /** Upper bound for one style document fetch. A hung/gateway-timeouting
  *  style endpoint must not block the overlay list forever — the fetch
  *  aborts and the layer skips loudly (map-catalog-store). */
@@ -334,6 +391,18 @@ export class MapStyleUnavailableError extends Error {
 export function fetchMapStyle(url: string, slug = url): Promise<StyleSpecification> {
   const cached = styleCache.get(url);
   if (cached) return cached;
+  // Adopt the boot prefetch (same document, version-less URL) — once.
+  const key = styleUrlKey(url);
+  const prefetched = bootStylePrefetches.get(key);
+  if (prefetched) {
+    const adopted = prefetched;
+    bootStylePrefetches.delete(key);
+    styleCache.set(url, adopted);
+    // A failed prefetch must not poison the slot: drop it so the caller's
+    // next attempt (and the retry ladder) fetches for real.
+    adopted.catch(() => styleCache.delete(url));
+    return adopted;
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), STYLE_FETCH_TIMEOUT_MS);
   const promise = fetch(url, { headers: { Accept: 'application/json' }, signal: controller.signal })
@@ -353,6 +422,7 @@ export function fetchMapStyle(url: string, slug = url): Promise<StyleSpecificati
 // ── Persistence (boot cache + version sync, design.md D1) ────────────────
 
 import { storageGet, storageRemove, storageSet } from '@services/storage';
+import { bootMark } from '@services/boot-timeline';
 
 const LAYERS_CACHE_KEY = 'mapLayersCache';
 /** The SUBSET view's snapshot key (fallback sessions, profile=subset
@@ -444,6 +514,34 @@ export function purgeLegacyStyleCaches(): void {
  *  the single detector; this maps its boolean onto the catalog tiers. */
 export function gpuSpec(useRaster: boolean): MapSpecTier {
   return useRaster ? 'low' : 'high';
+}
+
+/** Compile-time default basemap slug (backend PR #292 seed: the client
+ *  relief variant) — the catalog's `is_default` normally names it. The
+ *  cold-first-visit boot prefetch (`prefetchBoot`) requests THIS
+ *  style document speculatively; a catalog that defaults elsewhere
+ *  simply wastes that one download. */
+export const DEFAULT_BASEMAP_SLUG = 'wd-outdoor-base-mtk-hill';
+
+/** Version-less style URL of the default basemap for a device spec —
+ *  the boot prefetch target. Root-relative, like the catalog's own
+ *  `style_url`s (absolutized by `prefetchBootStyle`). */
+export function bootStylePath(spec: MapSpecTier): string {
+  return `/v1/map/styles/${DEFAULT_BASEMAP_SLUG}.json?spec=${spec}`;
+}
+
+/** The spec the backend serves OVERLAY variants at regardless of the
+ *  device tier (the catalog answers `spec: medium` for every overlay row
+ *  under a `?spec=high` request — no high overlay variants exist). The
+ *  boot prefetch of the default-active overlays' documents builds its
+ *  URLs with it; parameterized layers compile from their tokenized
+ *  sibling (`mode=tokenized`), so that is the variant requested. */
+export const OVERLAY_STYLE_SPEC: MapSpecTier = 'medium';
+
+/** Version-less, tokenized style URL of an overlay for the boot prefetch
+ *  (what `loadStyleBundle` asks for once the catalog is in). */
+export function bootOverlayStylePath(slug: string): string {
+  return `/v1/map/styles/${slug}.json?spec=${OVERLAY_STYLE_SPEC}&mode=tokenized`;
 }
 
 // ── Client-side token resolution (mirrors backend resolution.py) ─────────

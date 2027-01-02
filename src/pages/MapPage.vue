@@ -2,6 +2,8 @@
 import { defineAsyncComponent, onMounted, ref, watch } from 'vue';
 import { whenIdle } from '@services/idle';
 import { isCrawlerUA } from '@services/crawler-ua';
+import { bootMark } from '@services/boot-timeline';
+import { runBootPrefetch } from '@services/boot-prefetch';
 import { useMeteoStore } from '@stores/meteo-store';
 import WdMapLoader from 'components/map/WdMapLoader.vue';
 
@@ -33,6 +35,16 @@ const mapLibreReady = ref(false);
 // /v1/huts/{slug}), not map-seeded: nothing the crawler indexes is
 // lost. Perf-only gate — same DOM minus the map, no cloaking.
 const skipMap = isCrawlerUA();
+
+// First-visit boot prefetch (perf/first-visit-boot): the catalog and the
+// default basemap's style document — whose inputs the synchronous GPU
+// probe settles — start downloading NOW, in parallel with the idle-gated
+// map mount, instead of one serial round trip after it. No-op on every
+// warm boot and for crawlers (see services/boot-prefetch.ts).
+if (!skipMap) {
+  bootMark('map-page');
+  runBootPrefetch();
+}
 
 onMounted(() => {
   if (skipMap) {

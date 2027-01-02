@@ -66,6 +66,39 @@ export function prewarmStyleAssets(style: StyleSpecification | null | undefined)
   if (style) warm(styleAssetUrls(style));
 }
 
+/** The sprite SHEETS (PNG) MapLibre decodes for a style at the given
+ *  device pixel ratio — `sprite.png`, or `sprite@2x.png` when the ratio
+ *  is above 1 (MapLibre's choice, nothing else is requested). The boot
+ *  warm-up of the active overlays needs these: the JSON metadata alone
+ *  leaves the sheet — the bytes that gate the overlay's symbol
+ *  placement — to load inside the basemap's tile window (measured Slow
+ *  4G: huts sheets requested 3.5 s after the basemap apply, 7 s to
+ *  land). Empty for a style without sprites. */
+export function styleSpriteSheetUrls(
+  style: StyleSpecification | null | undefined,
+  pixelRatio = typeof window !== 'undefined' ? window.devicePixelRatio : 1
+): string[] {
+  if (!style) return [];
+  const spriteUrls =
+    typeof style.sprite === 'string'
+      ? [style.sprite]
+      : (style.sprite ?? []).map(entry => entry?.url);
+  const suffix = pixelRatio > 1 ? '@2x.png' : '.png';
+  const urls: string[] = [];
+  for (const sprite of spriteUrls) {
+    if (typeof sprite === 'string' && sprite) urls.push(spriteVariantUrl(sprite, suffix));
+  }
+  return urls;
+}
+
+/** Warm a style's sprite sheets for the live device pixel ratio. */
+export function prewarmStyleSpriteSheets(
+  style: StyleSpecification | null | undefined,
+  pixelRatio?: number
+): void {
+  warm(styleSpriteSheetUrls(style, pixelRatio));
+}
+
 /** Collect the literal font stacks of a style's symbol layers, as the
  *  comma-joined names MapLibre itself requests (`{fontstack}`).
  *  `text-font` is either a plain string array (a stack) or an
