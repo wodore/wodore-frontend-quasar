@@ -2013,7 +2013,7 @@ onBeforeUnmount(() => {
             :disabled="!editMode"
             @click.stop="editMode && (showIconPicker = true)"
           >
-            <WdBackendIcon :icon="overlayStore.activeGroupIcon()" :size="16" />
+            <WdBackendIcon :icon="overlayStore.activeGroupIcon()" :size="16" eager />
           </button>
           <!-- Group NAME = quick switch dropdown (expanded + edit).
                Icon → change icon (edit); name → switch group. -->
@@ -2052,7 +2052,7 @@ onBeforeUnmount(() => {
                   @click="onGroupMenuSelect(g.id)"
                 >
                   <q-item-section avatar>
-                    <WdBackendIcon :icon="g.icon" :size="16" />
+                    <WdBackendIcon :icon="g.icon" :size="16" eager />
                   </q-item-section>
                   <q-item-section>{{ groupDisplayName(g.name, t) }}</q-item-section>
                   <!-- Hidden marker (edit mode lists hidden groups too) -->
@@ -2602,7 +2602,7 @@ onBeforeUnmount(() => {
           </svg>
           <Transition :name="`wd-ovl-gswap-${groupSwapDir}`" mode="out-in">
             <span :key="overlayStore.groupSettings.activeGroupId ?? 'g'" class="wd-ovl__gswap-item">
-              <WdBackendIcon :icon="overlayStore.activeGroupIcon()" :size="20" />
+              <WdBackendIcon :icon="overlayStore.activeGroupIcon()" :size="20" eager />
             </span>
           </Transition>
           <svg

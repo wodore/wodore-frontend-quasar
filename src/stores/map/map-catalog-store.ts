@@ -66,12 +66,15 @@ import {
 } from '@services/map-catalog';
 import {
   authoredParameterValues,
+  catalogIconUrls,
   isUsableStyle as styleValid,
   mapCatalogOverlay,
   mergeSpritePacks,
 } from './utils/catalog-mapping';
 import { fixupBookingsStyle, applyBookingsToMap } from './utils/overlay-huts';
 import { whenMapIdle, type IdleMapLike } from './utils/idle-apply';
+import { getActiveGroup } from './utils/layer-groups';
+import { preloadIconImages } from '@services/icons';
 import type { OverlaySwitchItem } from './utils/interfaces';
 
 const PARAMS_KEY = 'mapParameterValues';
@@ -558,6 +561,15 @@ export const useMapCatalogStore = defineStore('mapCatalog', () => {
     onItems?: (items: OverlaySwitchItem[], meta?: { mapContentChanged: boolean }) => void
   ): Promise<OverlaySwitchItem[]> {
     const overlayLayers = layers.filter(l => l.role === 'overlay');
+    // Chip glyphs (WdLayerIcon): the active group's icon URLs are known from
+    // the catalog metadata alone — warm them BEFORE the synchronous
+    // placeholder compile below (hundreds of ms of main thread on a phone)
+    // so the fetch overlaps it instead of following the first chip render;
+    // the rows then paint from the memory cache (perf/overlay-chip-icon:
+    // the overlay glyphs arrived after the map on a first visit). Dedup
+    // lives in preloadIconImages — warm boots re-compile without refetching.
+    const chipSlugs = new Set(getActiveGroup(overlayStore.groupSettings)?.layerSlugs ?? []);
+    preloadIconImages(catalogIconUrls(overlayLayers.filter(l => chipSlugs.has(l.slug))));
     // Catalog order (role, order, slug — the backend sorts): progressive
     // batches resolve in network order; this lookup keeps the list stable.
     // (Plain record — the maplibre `Map` type import shadows the global.)
